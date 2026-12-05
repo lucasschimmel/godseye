@@ -6,6 +6,7 @@ import { DATABASE_ROLES } from "@godseye/contracts";
 import { z } from "zod";
 import { backupScheduleDetector } from "../../../packages/core/src/backup-schedule.js";
 import {
+  type CellHost,
   type CellHostConfigInput,
   type CellHostExecutor,
   parseCellHost,
@@ -45,6 +46,24 @@ const Binding = z
     host: z.record(z.string(), z.unknown()),
   })
   .strict();
+const DisposableRepositoryBinding = z
+  .object({
+    projectId: z.uuid(),
+    environmentId: z.uuid(),
+    quotaGiB: z.number().int().min(1).max(8),
+  })
+  .strict();
+
+export function cellRepositoryHost(
+  host: CellHost,
+  binding: z.infer<typeof DisposableRepositoryBinding> | undefined,
+  scope: { projectId: string; environmentId: string },
+): CellHost {
+  if (binding?.projectId !== scope.projectId || binding.environmentId !== scope.environmentId)
+    return host;
+  return { ...host, s3Repository: undefined, repositoryQuotaGiB: binding.quotaGiB };
+}
+
 const key = (value: string) => {
   z.string().uuid().parse(value);
   return value;
@@ -113,6 +132,12 @@ export function configuredCellProviders(
   if (!file) return undefined;
   const binding = Binding.parse(readPrivateJson(file));
   const host = parseCellHost(binding.host as CellHostConfigInput);
+  const localFile = env.GODSEYE_DISPOSABLE_PGBACKREST_FILE;
+  const localRepository = localFile
+    ? DisposableRepositoryBinding.parse(readPrivateJson(localFile))
+    : undefined;
+  const hostForScope = (scope: { projectId: string; environmentId: string }) =>
+    cellRepositoryHost(host, localRepository, scope);
   const executor =
     injectedExecutor ?? new HelperSocketExecutor(new UnixSocketHelperTransport(host.helperSocket));
   const provider = {
@@ -123,7 +148,12 @@ export function configuredCellProviders(
   };
   const archiveCipher = (scope: DatabaseProviderScope) =>
     repositoryPassphrase(binding.secretsDirectory, scope.allocationId);
-  const databaseTransport = new ServerPostgresTransport({ host, executor, archiveCipher });
+  const databaseTransport = new ServerPostgresTransport({
+    host,
+    hostForScope,
+    executor,
+    archiveCipher,
+  });
   const material = new FileDatabaseMaterial(binding.secretsDirectory);
   return {
     databaseProvider: new ManagedPostgresProvider(
@@ -134,7 +164,9 @@ export function configuredCellProviders(
     ),
     recoveryProvider: new ManagedPgBackRestProvider(
       provider,
-      new ServerPgBackRestTransport(host, executor),
+      new ServerPgBackRestTransport(host, executor, (scope) =>
+        hostForScope({ projectId: scope.projectId, environmentId: scope.sourceEnvironmentId }),
+      ),
       new FileRepositoryMaterial(binding.secretsDirectory),
       async () => null,
     ),

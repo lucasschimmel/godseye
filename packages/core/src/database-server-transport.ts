@@ -37,6 +37,7 @@ import {
 
 export interface ServerPostgresTransportOptions {
   host: CellHost;
+  hostForScope?: (scope: DatabaseProviderScope) => CellHost;
   executor: CellHostExecutor;
   /** Private repository cipher material for WAL archiving; delivered once into a root-only unit env file. */
   archiveCipher(scope: DatabaseProviderScope): Promise<string>;
@@ -90,20 +91,24 @@ export class ServerPostgresTransport implements PostgresInstanceTransport {
     assertDatabaseProfile(profile);
     if (profile.allocationId !== scope.allocationId)
       throw new Error("Database profile differs from the allocation scope");
-    const layout = cellLayout(this.host, scope.allocationId);
+    const host = this.options.hostForScope?.(scope) ?? this.host;
+    const layout = cellLayout(host, scope.allocationId);
     await this.exclusive(async () => {
       if ((await readCellFile(this.options.executor, layout.allocationId, "cell-env")) !== null)
         throw new Error("Cell state already exists; refusing to adopt it");
-      const port = await allocateCellPort(this.host, this.options.executor);
+      const port = await allocateCellPort(host, this.options.executor);
+      const archive = compilePgBackRest(
+        this.pgBackRestBinding(host, layout, port, scope.projectId),
+      );
       await this.call("storage-create", [
         layout.allocationId,
         String(profile.storage.dataQuotaGiB),
         String(profile.storage.walQuotaGiB),
-        String(this.host.s3Repository ? 0 : this.host.repositoryQuotaGiB),
+        String(host.s3Repository ? 0 : host.repositoryQuotaGiB),
       ]);
-      await this.writeCellFiles(scope, profile, layout, port);
+      await this.writeCellFiles(scope, profile, layout, port, archive);
       await this.call("initdb", [layout.allocationId]);
-      await this.createStanza(layout, port, scope.projectId);
+      await this.createStanza(layout, archive);
     });
   }
   /**
@@ -111,9 +116,8 @@ export class ServerPostgresTransport implements PostgresInstanceTransport {
    * it every segment fails to archive and pg_wal fills its hard quota (the cell then cannot even
    * restart). The offline form needs no running server.
    */
-  private async createStanza(layout: CellLayout, port: number, projectId: string) {
-    const policy = compilePgBackRest(this.pgBackRestBinding(layout, port, projectId));
-    const args = pgBackRestArguments(policy, "stanza-create");
+  private async createStanza(layout: CellLayout, archive: ReturnType<typeof compilePgBackRest>) {
+    const args = pgBackRestArguments(archive, "stanza-create");
     args.splice(args.length - 1, 0, "--no-online");
     await this.call("pgbackrest", [layout.allocationId, ...args]);
   }
@@ -122,6 +126,7 @@ export class ServerPostgresTransport implements PostgresInstanceTransport {
     profile: CompiledDatabaseProfile,
     layout: CellLayout,
     port: number,
+    archive: ReturnType<typeof compilePgBackRest>,
   ) {
     const { host, executor } = this.options;
     const write = (kind: CellFileKind, content: string) =>
@@ -132,11 +137,11 @@ export class ServerPostgresTransport implements PostgresInstanceTransport {
     if (cipher.length < 32 || /[\r\n\0]/.test(cipher)) throw new Error("Invalid archive cipher");
     await write("archive-env", `PGBACKREST_REPO1_CIPHER_PASS=${cipher}\n`);
     await this.call("cert", [layout.allocationId, host.servername]);
-    const { conf, hba, archive } = this.databaseFiles(scope, profile, layout, port);
+    const { conf, hba } = this.databaseFiles(profile, layout, port, archive);
     await write("config", conf);
     await write("hba", hba);
     await write("ident", "");
-    await write("pgbackrest-conf", archive);
+    await write("pgbackrest-conf", archive.config);
     await write(
       "cell-env",
       [
@@ -152,13 +157,12 @@ export class ServerPostgresTransport implements PostgresInstanceTransport {
     );
   }
   private databaseFiles(
-    scope: DatabaseProviderScope,
     profile: CompiledDatabaseProfile,
     layout: CellLayout,
     port: number,
+    archive: ReturnType<typeof compilePgBackRest>,
   ) {
     const { host } = this;
-    const archive = compilePgBackRest(this.pgBackRestBinding(layout, port, scope.projectId));
     const settings: Record<string, string> = {
       ...renderDatabaseSettings(profile),
       data_directory: layout.dataPath,
@@ -189,11 +193,11 @@ export class ServerPostgresTransport implements PostgresInstanceTransport {
         ipv6Cidr: host.clientIpv6Cidr,
         bootstrapRole: layout.bootstrapRole,
       }),
-      archive: archive.config,
     };
   }
   /** Build-time placeholder repository identity; the recovery transport installs the exact policy later. */
   private pgBackRestBinding(
+    host: CellHost,
     layout: CellLayout,
     port: number,
     projectId: string,
@@ -212,12 +216,12 @@ export class ServerPostgresTransport implements PostgresInstanceTransport {
       configIncludePath: layout.pgBackRestInclude,
       lockPath: layout.pgBackRestLock,
       logPath: layout.pgBackRestLog,
-      ...(this.host.s3Repository
+      ...(host.s3Repository
         ? {
             s3: {
-              bucket: this.host.s3Repository.bucket,
-              endpoint: this.host.s3Repository.endpoint,
-              region: this.host.s3Repository.region,
+              bucket: host.s3Repository.bucket,
+              endpoint: host.s3Repository.endpoint,
+              region: host.s3Repository.region,
             },
           }
         : {}),
@@ -312,8 +316,17 @@ export class ServerPostgresTransport implements PostgresInstanceTransport {
       readCellFile(this.options.executor, layout.allocationId, "config"),
       readCellFile(this.options.executor, layout.allocationId, "hba"),
     ]);
-    const expected = this.databaseFiles(scope, profile, layout, Number(env.PORT));
-    const exactConfiguration = conf === expected.conf && hba === expected.hba;
+    const host = this.options.hostForScope?.(scope) ?? this.host;
+    const port = Number(env.PORT);
+    const archive = compilePgBackRest(
+      this.pgBackRestBinding(host, cellLayout(host, scope.allocationId), port, scope.projectId),
+    );
+    const expected = this.databaseFiles(profile, layout, port, archive);
+    const verifyLocalRepository = this.host.s3Repository && !host.s3Repository;
+    const repositoryVerified = verifyLocalRepository
+      ? await this.inspectLocalRepository(layout, reports, host.repositoryQuotaGiB, archive.config)
+      : true;
+    const exactConfiguration = conf === expected.conf && hba === expected.hba && repositoryVerified;
     const privateNetwork =
       conf?.includes(`listen_addresses = '${this.host.bindAddress}'`) === true &&
       hba !== null &&
@@ -337,6 +350,25 @@ export class ServerPostgresTransport implements PostgresInstanceTransport {
       "policyVerified"
     >;
   }
+  private async inspectLocalRepository(
+    layout: CellLayout,
+    reports: CellVolumeReport[],
+    limitGiB: number,
+    expectedConfig: string,
+  ) {
+    const localPath = cellLayout(
+      { ...this.host, s3Repository: undefined },
+      layout.allocationId,
+    ).repositoryPath;
+    const volume = this.volume(reports, `pgrepo-${layout.suffix}`, localPath, String(limitGiB));
+    const actualConfig = await readCellFile(
+      this.options.executor,
+      layout.allocationId,
+      "pgbackrest-conf",
+    );
+    return volume.owned && volume.quotaEnforced && actualConfig === expectedConfig;
+  }
+
   /** XFS project quotas are the source of truth for limit and ownership; names alone prove nothing. */
   private volume(
     reports: CellVolumeReport[],

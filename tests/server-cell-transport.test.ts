@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { cellRepositoryHost } from "../apps/control-api/src/cell-providers.js";
 import {
   type CellHostExecutor,
   HELPER_NOT_FOUND,
@@ -91,6 +92,51 @@ const transport = (host: FakeHost) =>
 const gib = (n: number) => n * 1024 ** 3;
 
 describe("ServerPostgresTransport", () => {
+  it("uses a quota-bound local repository only for the selected project and environment", async () => {
+    const host = new FakeHost();
+    const disposable = scopeFor();
+    const ordinary = scopeFor();
+    const offsiteHost = parseCellHost({
+      ...hostConfig,
+      repositoryQuotaGiB: 0,
+      s3Repository: {
+        bucket: "test-backup-bucket",
+        endpoint: "s3.example.test",
+        region: "test-1",
+        pathPrefix: "/cells",
+      },
+    });
+    const selection = {
+      projectId: disposable.scope.projectId,
+      environmentId: disposable.scope.environmentId,
+      quotaGiB: 2,
+    };
+    const t = new ServerPostgresTransport({
+      host: offsiteHost,
+      hostForScope: (scope) => cellRepositoryHost(offsiteHost, selection, scope),
+      executor: host,
+      archiveCipher: async () => "c".repeat(43),
+    });
+    await t.create(disposable.scope, disposable.profile);
+    await t.create(ordinary.scope, ordinary.profile);
+    expect(host.file(disposable.scope.allocationId, "pgbackrest-conf")).toContain(
+      `repo1-path=/srv/godseye/pg/${disposable.scope.allocationId}/repo`,
+    );
+    expect(host.file(disposable.scope.allocationId, "pgbackrest-conf")).not.toContain(
+      "s3.example.test",
+    );
+    expect(host.file(ordinary.scope.allocationId, "pgbackrest-conf")).toContain("s3.example.test");
+    expect(
+      host.calls.filter((call) => call.verb === "storage-create").map((call) => call.args.at(-1)),
+    ).toEqual(["2", "0"]);
+    expect(
+      cellRepositoryHost(offsiteHost, selection, {
+        projectId: disposable.scope.projectId,
+        environmentId: ordinary.scope.environmentId,
+      }),
+    ).toBe(offsiteHost);
+  });
+
   it("requests hard-limited data and WAL storage plus the local repository limit", async () => {
     const host = new FakeHost();
     const { scope, profile } = scopeFor();
