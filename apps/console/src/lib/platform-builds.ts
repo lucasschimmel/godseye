@@ -85,3 +85,26 @@ export function safeBuildUrl(value: string): string | null {
     return null;
   }
 }
+
+/** Main platform job whose green builds qualify the platform's own Jenkins chain. */
+export const PLATFORM_MAIN_JOB = "godseye-platform";
+
+/**
+ * Most recent successful build of the main platform job, read from live Jenkins data. Null when
+ * Jenkins is not connected, the job is unreadable or no build has succeeded yet: the chain is
+ * then reported as still to qualify, never assumed green.
+ */
+export function lastGreenPlatformBuild(
+  data: PlatformBuildsView | undefined,
+): PlatformBuildView | null {
+  if (data?.state !== "connected") return null;
+  const job = data.jobs.find((candidate) => candidate.name === PLATFORM_MAIN_JOB);
+  if (job?.state !== "observed") return null;
+  return job.builds.find((build) => !build.building && build.result === "SUCCESS") ?? null;
+}
+
+/** Agents that can run builds right now: online with at least one executor. */
+export function onlineBuildAgents(data: PlatformBuildsView | undefined): number {
+  if (data?.state !== "connected" || data.infrastructure?.state !== "observed") return 0;
+  return data.infrastructure.agents.filter((agent) => agent.online && agent.executors > 0).length;
+}

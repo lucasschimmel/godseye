@@ -57,6 +57,8 @@ const stateLabels: Record<string, string> = {
   local: "Local",
   unconfigured: "Non configuré",
   unqualified: "À qualifier",
+  partial: "Partiellement qualifié",
+  verified: "Vérifié",
   configured: "Configuré",
   succeeded: "Terminé",
   failed: "Échec",
@@ -91,6 +93,8 @@ const stateTones: Record<string, string> = {
   queued: "warn",
   pending_verification: "warn",
   unqualified: "warn",
+  partial: "warn",
+  verified: "ok",
   suspended: "warn",
   stale: "warn",
   failed: "danger",
@@ -172,10 +176,13 @@ export function Step({
   title,
   description,
   done = false,
+  status,
 }: {
   title: string;
   description: string;
   done?: boolean;
+  /** Badge override; defaults to "local" when done and "planned" otherwise. */
+  status?: string;
 }) {
   return (
     <div className="preparation-step">
@@ -186,7 +193,7 @@ export function Step({
         <h3>{title}</h3>
         <p>{description}</p>
       </div>
-      <Status value={done ? "local" : "planned"} />
+      <Status value={status ?? (done ? "local" : "planned")} />
     </div>
   );
 }

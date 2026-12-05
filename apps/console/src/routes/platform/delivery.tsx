@@ -1,4 +1,4 @@
-import type { CiRunView } from "@godseye/contracts";
+import type { CiRunView, PlatformBuildsView } from "@godseye/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRight, Box, GitBranch, Rocket, ShieldCheck } from "lucide-react";
@@ -23,12 +23,20 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { resource, timestamp } from "@/lib/api";
+import { lastGreenPlatformBuild, onlineBuildAgents } from "@/lib/platform-builds";
 import { useDeployment } from "@/lib/use-deployment";
 
 export const Route = createFileRoute("/platform/delivery")({ component: Pipelines });
 function Pipelines() {
   const deployment = useDeployment();
   const runs = useQuery(resource<CiRunView[]>("ci-runs", "/ci/runs"));
+  const platformBuilds = useQuery({
+    ...resource<PlatformBuildsView>("platform-builds", "/infrastructure/jenkins"),
+    enabled: !deployment.isLocal,
+  });
+  const green = deployment.isLocal ? null : lastGreenPlatformBuild(platformBuilds.data);
+  const agents = onlineBuildAgents(platformBuilds.data);
+  const jenkinsQualified = green !== null && agents > 0;
   return (
     <>
       <PageHeading
@@ -39,7 +47,7 @@ function Pipelines() {
       <section className="panel pipeline-overview">
         <div className="panel-heading">
           <SectionTitle>Parcours cible</SectionTitle>
-          <Status value={deployment.isLocal ? "planned" : "unqualified"} />
+          <Status value={deployment.isLocal ? "planned" : green ? "partial" : "unqualified"} />
         </div>
         <div className="pipeline-stages">
           {[
@@ -61,7 +69,9 @@ function Pipelines() {
         <div className="panel-note">
           {deployment.isLocal
             ? "La réception des événements est disponible localement. L’exécution Jenkins et les déploiements attendent le raccordement des services."
-            : "Jenkins est installé sur le serveur dédié. La réception signée des événements GitHub, la première construction validée de la plateforme et les déploiements d’applications restent à qualifier."}
+            : green
+              ? `Le build #${green.number} de main${green.commitSha ? ` (commit ${green.commitSha.slice(0, 10)})` : ""}, démarré le ${timestamp(green.startedAt)}, est vert : la construction de la plateforme est qualifiée. La réception signée des événements GitHub et les déploiements d’applications restent à qualifier.`
+              : "Jenkins est installé sur le serveur dédié. La réception signée des événements GitHub, la première construction validée de la plateforme et les déploiements d’applications restent à qualifier."}
         </div>
       </section>
       <ReleaseVisibility />
@@ -124,7 +134,13 @@ function Pipelines() {
               ? "Installer Jenkins et ses agents"
               : "Qualifier Jenkins et ses agents"
           }
-          description="Contrôleur privé sans exécuteur. Les builds utilisent des agents isolés."
+          description={
+            jenkinsQualified
+              ? `Contrôleur privé sans exécuteur. ${agents} agent${agents > 1 ? "s" : ""} isolé${agents > 1 ? "s" : ""} en ligne ; le build #${green?.number} de main est vert.`
+              : "Contrôleur privé sans exécuteur. Les builds utilisent des agents isolés."
+          }
+          done={jenkinsQualified}
+          status={jenkinsQualified ? "verified" : undefined}
         />
         <Step
           title="Vérifier la livraison automatique"
