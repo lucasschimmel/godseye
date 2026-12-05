@@ -5,7 +5,7 @@ import {
   type ProvisionCellInput,
 } from "@godseye/contracts";
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { configureBackend } from "./backend-configuration.js";
 import type { DatabaseEngine } from "./database.js";
 import { databasePreparationFor } from "./database-state.js";
@@ -31,21 +31,45 @@ export interface CellRuntimeProvider {
   stop(environmentId: string): Promise<void>;
 }
 
+/** Error code of a failed, never-allocated cell intent that the owner abandoned. */
+export const CELL_ABANDONED = "ABANDONED";
+
+/**
+ * A composed environment's application and database plans may only be claimed for the cell's
+ * current preparations once staging completed. Plans of a superseded or abandoned intent stay
+ * unclaimable forever, so they can never provision resources for an intent nobody tracks.
+ */
 export async function provisionClaimAllowed(
   tx: DatabaseAccess,
   plan: typeof schema.executionPlans.$inferSelect,
 ) {
   if (!["local.infrastructure", "local.database"].includes(plan.adapterId)) return true;
   const [row] = await tx
-    .select({ state: schema.cellProvisioning.state })
+    .select({
+      state: schema.cellProvisioning.state,
+      errorCode: schema.cellProvisioning.errorCode,
+      applicationPreparationId: schema.cellProvisioning.applicationPreparationId,
+      databasePreparationId: schema.cellProvisioning.databasePreparationId,
+    })
     .from(schema.cellProvisioning)
+    .where(eq(schema.cellProvisioning.environmentId, plan.environmentId));
+  if (!row) return true;
+  if ([row.applicationPreparationId, row.databasePreparationId].includes(plan.targetId))
+    return row.state !== "preparing" && row.errorCode !== CELL_ABANDONED;
+  // Lifecycle plans of a live cell target allocations, not preparations: only a plan that targets
+  // another preparation of this environment belongs to a superseded intent.
+  const preparation =
+    plan.adapterId === "local.infrastructure"
+      ? schema.infrastructurePreparations
+      : schema.databasePreparations;
+  const [stale] = await tx
+    .select({ id: preparation.id })
+    .from(preparation)
     .where(
-      or(
-        eq(schema.cellProvisioning.applicationPreparationId, plan.targetId),
-        eq(schema.cellProvisioning.databasePreparationId, plan.targetId),
-      ),
+      and(eq(preparation.id, plan.targetId), eq(preparation.environmentId, plan.environmentId)),
     );
-  return row?.state !== "preparing";
+  // Once the cell is released (or abandoned) the environment is free for new standalone work.
+  return !stale || row.state === "released";
 }
 
 const rowView = (row: Row) =>
@@ -196,7 +220,8 @@ export class CellProvisioner {
       }
       await assertCurrentCellPreparations(tx, application, database, now());
       await assertUnusedCellEnvironment(tx, application.environmentId);
-      if (existing) {
+      const abandoned = existing?.state === "released" && existing.errorCode === CELL_ABANDONED;
+      if (existing && !abandoned) {
         if (existing.state !== "preparing" || !existing.errorCode)
           throw new DomainError("REVISION_CONFLICT", "The cell already has an active intent", 409);
         const previous = await Promise.all([
@@ -230,7 +255,7 @@ export class CellProvisioner {
             .where(
               and(
                 eq(schema.cellProvisioning.id, existing.id),
-                eq(schema.cellProvisioning.state, "preparing"),
+                eq(schema.cellProvisioning.state, existing.state),
               ),
             )
             .returning()
@@ -355,6 +380,7 @@ export class CellProvisioner {
     if (!runtime)
       throw new DomainError("CAPABILITY_UNAVAILABLE", "Composed runtime is unavailable", 503);
     const { action } = input;
+    if (action === "abandon") return this.abandon(actor, id, key);
     const pending = { stop: "stopping", resume: "resuming", release: "releasing" } as const;
     const row = await write(store, async (tx) => {
       this.fresh(actor);
@@ -371,12 +397,40 @@ export class CellProvisioner {
         return existing.transitionKey === key && existing.state === pending[action]
           ? existing
           : null;
-      if (existing.state !== (action === "stop" ? "ready" : "stopped"))
+      const redrive = existing.state === pending[action] && existing.transitionKey !== null;
+      if (!redrive && existing.state !== (action === "stop" ? "ready" : "stopped"))
         throw new DomainError(
           "LIFECYCLE_BLOCKED",
           "Composed cell is outside the lifecycle transition state",
           409,
         );
+      // Preconditions are checked before the pending state is written: a refused release must
+      // leave the cell stopped, not stranded in "releasing".
+      if (action === "release") {
+        const [allocation] = await tx
+          .select({ state: schema.databaseAllocations.state })
+          .from(schema.databaseAllocations)
+          .where(eq(schema.databaseAllocations.id, existing.databaseAllocationId));
+        if (allocation?.state !== "suspended")
+          throw new DomainError(
+            "LIFECYCLE_BLOCKED",
+            "PostgreSQL must be suspended before releasing the cell",
+            409,
+          );
+      }
+      // A transition left pending by an interrupted request is driven again under its original
+      // key, so every child step stays idempotent instead of the cell being stuck.
+      if (redrive) {
+        await recordRequest(
+          tx,
+          foundationState(store, { now }),
+          key,
+          receipt.digest,
+          id,
+          "cell.provisioning.transition",
+        );
+        return existing;
+      }
       await tx
         .update(schema.cellProvisioning)
         .set({ state: pending[action], transitionKey: key, errorCode: null, updatedAt: now() })
@@ -396,24 +450,14 @@ export class CellProvisioner {
         `cell.provisioning.${action}.intended`,
         `Cell ${id}`,
       );
-      return existing;
+      return { ...existing, transitionKey: key };
     });
     if (!row) return this.view(actor, id);
-    if (action === "release") {
-      const [allocation] = await store.db
-        .select({ state: schema.databaseAllocations.state })
-        .from(schema.databaseAllocations)
-        .where(eq(schema.databaseAllocations.id, row.databaseAllocationId));
-      if (allocation?.state !== "suspended")
-        throw new DomainError(
-          "LIFECYCLE_BLOCKED",
-          "PostgreSQL must be suspended before releasing the cell",
-          409,
-        );
-    }
+    // Child steps and the final state update are keyed by the transition's original key.
+    const driveKey = row.transitionKey ?? key;
     const application = await preparationFor(store.db, row.applicationPreparationId);
     const postgres = await databasePreparationFor(store.db, row.databasePreparationId);
-    const child = (name: string) => `cell:${fingerprint({ id, key })}:${name}`;
+    const child = (name: string) => `cell:${fingerprint({ id, key: driveKey })}:${name}`;
     if (action !== "resume") await runtime.stop(row.environmentId);
     if (action === "resume")
       await database.admit(
@@ -438,7 +482,10 @@ export class CellProvisioner {
           .update(schema.cellProvisioning)
           .set({ state: "stopped", errorCode: error.code, updatedAt: now() })
           .where(
-            and(eq(schema.cellProvisioning.id, id), eq(schema.cellProvisioning.transitionKey, key)),
+            and(
+              eq(schema.cellProvisioning.id, id),
+              eq(schema.cellProvisioning.transitionKey, driveKey),
+            ),
           );
       throw error;
     }
@@ -453,8 +500,61 @@ export class CellProvisioner {
         .update(schema.cellProvisioning)
         .set({ state: "released", errorCode: null, updatedAt: now() })
         .where(
-          and(eq(schema.cellProvisioning.id, id), eq(schema.cellProvisioning.transitionKey, key)),
+          and(
+            eq(schema.cellProvisioning.id, id),
+            eq(schema.cellProvisioning.transitionKey, driveKey),
+          ),
         );
+    return this.view(actor, id);
+  }
+
+  /**
+   * Owner exit for a failed staging that never allocated anything: the intent becomes released
+   * with code ABANDONED, its queued plans stay unclaimable and the environment is free again.
+   */
+  private async abandon(actor: Actor, id: string, key: string) {
+    const { store, now } = this.dependencies;
+    await write(store, async (tx) => {
+      this.fresh(actor);
+      const [existing] = await tx
+        .select()
+        .from(schema.cellProvisioning)
+        .where(eq(schema.cellProvisioning.id, id));
+      if (!existing) throw new DomainError("NOT_FOUND", "Composed cell operation not found", 404);
+      const receipt = await requestFor(tx, actor, key, "cell.provisioning.transition", {
+        id,
+        action: "abandon",
+      });
+      if (receipt.existing) return;
+      if (existing.state !== "preparing" || !existing.errorCode)
+        throw new DomainError(
+          "LIFECYCLE_BLOCKED",
+          "Only a failed staging can be abandoned; stop and release a live cell instead",
+          409,
+        );
+      await assertUnusedCellEnvironment(tx, existing.environmentId);
+      await tx
+        .update(schema.cellProvisioning)
+        .set({ state: "released", errorCode: CELL_ABANDONED, transitionKey: key, updatedAt: now() })
+        .where(
+          and(eq(schema.cellProvisioning.id, id), eq(schema.cellProvisioning.state, "preparing")),
+        );
+      await recordRequest(
+        tx,
+        foundationState(store, { now }),
+        key,
+        receipt.digest,
+        id,
+        "cell.provisioning.transition",
+      );
+      await appendAudit(
+        tx,
+        actor,
+        existing.projectId,
+        "cell.provisioning.abandoned",
+        `Cell ${id} abandoned after ${existing.errorCode}; no allocation existed`,
+      );
+    });
     return this.view(actor, id);
   }
 

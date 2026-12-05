@@ -4,6 +4,7 @@ export * from "./agents-chat.js";
 export * from "./agents-tools.js";
 export * from "./application-events.js";
 export * from "./backend-configuration.js";
+export * from "./cell-provisioning.js";
 export * from "./coding.js";
 export { LOCAL_DEFAULTS } from "./config.js";
 export * from "./database.js";
@@ -25,6 +26,4 @@ export * from "./recovery.js";
 export * from "./server-observation.js";
 export * from "./usage.js";
 export * from "./usage-query.js";
-
 export * from "./usage-resources.js";
-export * from "./cell-provisioning.js";

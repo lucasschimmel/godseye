@@ -38,6 +38,7 @@ const transitions = {
   stop: "Arrêter la cellule",
   resume: "Reprendre la cellule",
   release: "Libérer la cellule",
+  abandon: "Abandonner cette admission",
 } satisfies Record<ComposedCellTransitionInput["action"], string>;
 
 function postCell(path: string, input: unknown, key: string) {
@@ -174,12 +175,24 @@ function CellDetails({
       {cell.state === "preparing" && cell.errorCode && (
         <p>
           Pour reprendre une admission sans allocation, actualisez les mesures et préparez à nouveau
-          Docker et PostgreSQL pour cet environnement.
+          Docker et PostgreSQL pour cet environnement, ou abandonnez-la : rien n’a été alloué.
         </p>
+      )}
+      {cell.state === "released" && cell.errorCode === "ABANDONED" && (
+        <p className="muted">Admission abandonnée sans allocation ; l’environnement est libre.</p>
       )}
       <p className="mono">Allocation PostgreSQL {cell.databaseAllocationId}</p>
       {transition.isError && <Failure error={transition.error} />}
       <div className="infra-actions">
+        {cell.state === "preparing" && cell.errorCode && (
+          <Button
+            variant="outline"
+            disabled={transition.isPending}
+            onClick={() => transition.mutate("abandon")}
+          >
+            {transitions.abandon}
+          </Button>
+        )}
         {cell.state === "ready" && (
           <Button
             variant="outline"

@@ -40756,7 +40756,8 @@
                     "enum": [
                       "stop",
                       "resume",
-                      "release"
+                      "release",
+                      "abandon"
                     ]
                   }
                 },

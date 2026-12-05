@@ -33,7 +33,9 @@ export async function openLocalApplication(options: LocalApplicationOptions) {
     if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
   }
   const store = await openApplicationStore(
-    options.postgres ? { scope, ...options.postgres } : { scope, dataDir: join(directory, "database") },
+    options.postgres
+      ? { scope, ...options.postgres }
+      : { scope, dataDir: join(directory, "database") },
   );
   try {
     const state = applicationState({

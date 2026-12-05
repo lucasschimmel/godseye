@@ -23,7 +23,8 @@ export const ProvisionCell = z
 export type ProvisionCellInput = z.infer<typeof ProvisionCell>;
 export const ComposedCellTransition = z
   .object({
-    action: z.enum(["stop", "resume", "release"]),
+    /** "abandon" ends a failed staging that never allocated anything. */
+    action: z.enum(["stop", "resume", "release", "abandon"]),
   })
   .strict();
 export type ComposedCellTransitionInput = z.infer<typeof ComposedCellTransition>;
