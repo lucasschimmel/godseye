@@ -2,7 +2,7 @@ import { LOCAL_DEFAULTS } from "@godseye/contracts";
 import { z } from "zod";
 import { identityPaths } from "./identity/runtime.js";
 import { parseInngestCells } from "./inngest-config.js";
-import { readPrivateJson } from "./private-json.js";
+import { readPrivateJson, readPrivateText } from "./private-json.js";
 import { hostPort, serverSettings } from "./server-config.js";
 
 function port(value: string | undefined, fallback: number): number {
@@ -58,6 +58,15 @@ export function loadConfiguration(
     throw new Error("Invalid local jobs runtime mode");
   if (jobsDetached && (!databaseUrl || !inngestCells.length))
     throw new Error("Detached jobs require PostgreSQL and explicit existing cell bindings");
+  const webhookKeyPath = env.GODSEYE_GITHUB_WEBHOOK_KEY_FILE;
+  if (webhookKeyPath !== undefined && env.GODSEYE_GITHUB_WEBHOOK_KEY !== undefined)
+    throw new Error("Select exactly one GitHub webhook key source");
+  const githubWebhookKey =
+    webhookKeyPath === undefined
+      ? env.GODSEYE_GITHUB_WEBHOOK_KEY
+      : readPrivateText(webhookKeyPath).trim();
+  if (webhookKeyPath !== undefined && !githubWebhookKey)
+    throw new Error("GitHub webhook key file is empty");
   return {
     apiPort,
     consolePort,
@@ -80,7 +89,7 @@ export function loadConfiguration(
     jobsLocalFixtures: env.GODSEYE_JOBS_LOCAL_FIXTURES === "enabled",
     inngestCells,
     jobsDetached,
-    githubWebhookKey: env.GODSEYE_GITHUB_WEBHOOK_KEY,
+    githubWebhookKey,
     baoAddress: env.GODSEYE_BAO_ADDRESS,
     baoMount: env.GODSEYE_BAO_MOUNT,
     /** Server observations: unset paths stay unknown; only the server's own root disk and backup status directory have defaults. */

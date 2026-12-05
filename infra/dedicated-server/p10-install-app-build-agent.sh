@@ -10,6 +10,7 @@ install -m 0755 "${SOURCE}" /opt/godseye/build-app.sh
 #   GODSEYE_BASE_IMAGE_NODE     digest-pinned node base image    (name@sha256:...)
 #   TRIVY_CACHE_DIR             defaults to /var/cache/godseye-trivy
 # The agent must be a disposable guest that is NOT the pro VM production Docker daemon, and the
-# `jenkins` user needs `docker login` credentials for the registry.
-for tool in docker jq trivy sha256sum; do command -v "${tool}" >/dev/null; done
+# `jenkins-agent` user needs `docker login` credentials for the registry (or the configured agent user).
+for tool in docker git jq realpath tar trivy sha256sum; do command -v "${tool}" >/dev/null; done
+docker buildx version >/dev/null
 echo "[p10-agent] installed /opt/godseye/build-app.sh"

@@ -7,7 +7,9 @@ import type { DockerRuntime } from "./docker-runtime.js";
 export class DockerJenkinsTransport implements ManagedDeliveryTransport {
   constructor(
     private readonly builds: JenkinsBuildBackend,
-    private readonly runtime: DockerRuntime,
+    private readonly runtime: Pick<DockerRuntime, "stage" | "inspect" | "promote"> & {
+      cleanup(scope: DeliveryScope, manifest: DeliveryManifest): Promise<void>;
+    },
   ) {}
   build(scope: DeliveryScope, manifest: DeliveryManifest, guard: () => Promise<void>) {
     return this.builds.build(scope, manifest, guard);
@@ -39,8 +41,8 @@ export class DockerJenkinsTransport implements ManagedDeliveryTransport {
   inspect(scope: DeliveryScope, manifest: DeliveryManifest) {
     return this.runtime.inspect(scope, manifest);
   }
-  async cleanup(scope: DeliveryScope, _manifest: DeliveryManifest, guard: () => Promise<void>) {
+  async cleanup(scope: DeliveryScope, manifest: DeliveryManifest, guard: () => Promise<void>) {
     await guard();
-    await this.runtime.cleanup(scope);
+    await this.runtime.cleanup(scope, manifest);
   }
 }

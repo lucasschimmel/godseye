@@ -6,17 +6,20 @@ TRIVY_VERSION="${TRIVY_VERSION:-0.76.2}"            # verified latest on 2026-11
 ARCHIVE="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
 BASE_URL="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
 CACHE_DIR="${TRIVY_CACHE_DIR:-/var/cache/godseye-trivy}"
+BUILD_USER="${GODSEYE_APP_BUILD_USER:-jenkins-agent}"
+BUILD_GROUP="$(id -gn "${BUILD_USER}")"
 
 cd /tmp
 curl -fsSLO "${BASE_URL}/${ARCHIVE}"
 curl -fsSLO "${BASE_URL}/trivy_${TRIVY_VERSION}_checksums.txt"
-grep " ${ARCHIVE}\$" "trivy_${TRIVY_VERSION}_checksums.txt" | sha256sum -c -
+awk -v archive="${ARCHIVE}" '$2 == archive || $2 == "*" archive { print }' \
+  "trivy_${TRIVY_VERSION}_checksums.txt" | sha256sum -c --strict -
 tar -xzf "${ARCHIVE}" trivy
 install -m 0755 trivy /usr/local/bin/trivy
 rm -f trivy "${ARCHIVE}" "trivy_${TRIVY_VERSION}_checksums.txt"
 
-install -d -m 0750 -o jenkins -g jenkins "${CACHE_DIR}"
-sudo -u jenkins trivy --cache-dir "${CACHE_DIR}" image --download-db-only
+install -d -m 0750 -o "${BUILD_USER}" -g "${BUILD_GROUP}" "${CACHE_DIR}"
+sudo -u "${BUILD_USER}" trivy --cache-dir "${CACHE_DIR}" image --download-db-only
 trivy --version
 # build-app.sh hashes ${CACHE_DIR}/db/trivy.db into the evidence document as the scanner database digest.
-echo "[p10-trivy] installed ${TRIVY_VERSION}; schedule 'trivy image --download-db-only' (e.g. daily) as the jenkins user"
+echo "[p10-trivy] installed ${TRIVY_VERSION}; schedule 'trivy image --download-db-only' as ${BUILD_USER}"
