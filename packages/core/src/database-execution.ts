@@ -116,7 +116,7 @@ function assertPhysical(
     !result?.evidence?.trim() ||
     result.evidence.length > 256 ||
     fingerprint(result.scope) !== fingerprint(expected.scope) ||
-    !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(result.providerRef) ||
+    !/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$/.test(result.providerRef) ||
     !/^\d+$/.test(result.systemIdentifier) ||
     result.configurationHash !== expected.profile.configurationHash ||
     result.running !== running ||
@@ -254,18 +254,19 @@ export async function executeDatabase(
     if (context.command.intent === "provision")
       await provider.provision(intended.scope, intended.profile, dispatch);
     else {
+      const previousScope = intended.previousScope ?? {
+        ...intended.scope,
+        generation: intended.scope.generation - 1,
+      };
       const prior = immutableSnapshot(
-        await provider.inspect(intended.scope, intended.profile, intended.allocation.providerRef),
+        await provider.inspect(previousScope, intended.profile, intended.allocation.providerRef),
       );
       await dispatch();
       assertPhysical(
         prior,
         {
           ...intended,
-          scope: intended.previousScope ?? {
-            ...intended.scope,
-            generation: intended.scope.generation - 1,
-          },
+          scope: previousScope,
         },
         context.command.intent === "suspend",
       );

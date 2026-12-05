@@ -1,13 +1,17 @@
 import {
   AdmitInfrastructure,
+  CellLifecycleRequest,
+  ComposedCellTransition,
   DeclareInventory,
   InfrastructureRevision,
   LOCAL_DEFAULTS,
   PrepareInfrastructure,
+  ProvisionCell,
   SetAdmission,
 } from "@godseye/contracts";
 import { DomainError, type InfrastructureEngine } from "@godseye/core";
 import type { Hono } from "hono";
+import { z } from "zod";
 import type { ControlEnvironment } from "./api-types.js";
 
 export function registerInfrastructureRoutes(
@@ -25,6 +29,30 @@ export function registerInfrastructureRoutes(
     return infrastructure;
   };
   app.get(base, async (c) => c.json(await available().overview(c.get("actor"))));
+  app.post(`${base}/cell-provisioning`, async (c) =>
+    c.json(
+      await available().cells.provision(
+        c.get("actor"),
+        ProvisionCell.parse(await c.req.json()),
+        c.req.header("idempotency-key") ?? "",
+      ),
+      202,
+    ),
+  );
+  app.get(`${base}/cell-provisioning/:id`, async (c) =>
+    c.json(await available().cells.view(c.get("actor"), z.uuid().parse(c.req.param("id")))),
+  );
+  app.post(`${base}/cell-provisioning/:id/lifecycle`, async (c) =>
+    c.json(
+      await available().cells.transition(
+        c.get("actor"),
+        z.uuid().parse(c.req.param("id")),
+        ComposedCellTransition.parse(await c.req.json()),
+        c.req.header("idempotency-key") ?? "",
+      ),
+      202,
+    ),
+  );
   app.get(`${base}/headroom`, async (c) => c.json(await available().headroom(c.get("actor"))));
   app.put(`${base}/admission`, async (c) =>
     c.json(
@@ -71,6 +99,16 @@ export function registerInfrastructureRoutes(
         c.req.header("idempotency-key") ?? "",
       ),
       202,
+    ),
+  );
+  app.post(`${base}/allocations/:id/lifecycle`, async (c) =>
+    c.json(
+      await available().transitionCell(
+        c.get("actor"),
+        z.uuid().parse(c.req.param("id")),
+        CellLifecycleRequest.parse(await c.req.json()),
+        c.req.header("idempotency-key") ?? "",
+      ),
     ),
   );
 }

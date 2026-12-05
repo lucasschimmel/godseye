@@ -26,7 +26,7 @@ const blockerLabels: Record<LifecycleBlockerView["code"], string> = {
   ACTIVE_OUTBOX_EFFECTS: "Des effets sortants sont en cours ou à réconcilier.",
   ACTIVE_OPERATIONS: "Des opérations sont en cours ou à réconcilier.",
   ACTIVE_ROTATIONS: "Des rotations de rôles de base sont à résoudre.",
-  UNCONFIRMED_ALLOCATIONS: "L’état physique de certaines bases n’est pas confirmé.",
+  UNCONFIRMED_ALLOCATIONS: "L’état physique de certaines allocations reste à confirmer.",
   RETENTION_ACTIVE: "Le délai de quarantaine n’est pas écoulé.",
   RESIDUAL_RESOURCES: "Des ressources physiques doivent d’abord être libérées.",
   ALREADY_PURGED: "Ce projet est déjà purgé.",
@@ -49,12 +49,21 @@ const post = (path: string, body: unknown) =>
     body: JSON.stringify(body),
     headers: { "idempotency-key": crypto.randomUUID() },
   });
+const STOP_REFRESH_MS = 5_000;
 
-/** Suspension, export and staged deletion; the panel never implies a physical resource was stopped. */
 export function LifecyclePanel({ project }: { project: ProjectView }) {
-  const view = useQuery(
-    resource<ProjectLifecycleView>(`lifecycle-${project.id}`, `/projects/${project.id}/lifecycle`),
-  );
+  const view = useQuery({
+    ...resource<ProjectLifecycleView>(
+      `lifecycle-${project.id}`,
+      `/projects/${project.id}/lifecycle`,
+    ),
+    refetchInterval: (query) =>
+      query.state.data?.services.some(
+        (service) => service.service === "cells" && service.state === "pending-provider",
+      )
+        ? STOP_REFRESH_MS
+        : false,
+  });
   const security = useQuery(resource<OwnerSecurityView>("owner-security", "/owner/security"));
   const cache = useQueryClient();
   const [confirmation, setConfirmation] = useState("");
@@ -84,8 +93,8 @@ export function LifecyclePanel({ project }: { project: ProjectView }) {
         )}
       </div>
       <p className="muted">
-        Ces commandes agissent sur les métadonnées de contrôle. Elles ne stoppent aucune ressource
-        physique : les services signalés « Action fournisseur requise » restent à traiter.
+        La suspension bloque l’admission et demande l’arrêt des cellules vérifiées. Les ressources
+        et les données sont conservées. L’état de chaque service apparaît ci-dessous.
       </p>
       {mutation.isError && <Failure error={mutation.error} />}
       <div className="environment-grid">
@@ -94,7 +103,10 @@ export function LifecyclePanel({ project }: { project: ProjectView }) {
           <ul>
             {lifecycle.services.map((service) => (
               <li key={service.service}>
-                <strong>{serviceLabels[service.service]}</strong> · {stateLabels[service.state]}
+                <strong>{serviceLabels[service.service]}</strong> ·{" "}
+                {service.service === "cells" && service.state === "enforced"
+                  ? "Arrêt confirmé"
+                  : stateLabels[service.state]}
                 <span className="muted"> {service.detail}</span>
               </li>
             ))}
@@ -140,7 +152,7 @@ export function LifecyclePanel({ project }: { project: ProjectView }) {
         )}
         {lifecycle.phase === "suspended" && (
           <Button variant="outline" disabled={mutation.isPending} onClick={() => run("resume")}>
-            Reprendre le projet
+            Rouvrir l’admission
           </Button>
         )}
         {lifecycle.phase !== "purged" && (

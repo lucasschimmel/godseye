@@ -8,7 +8,7 @@ import {
   type OutboxIntentView,
 } from "@godseye/contracts";
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
-import { and, eq, gt, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { DomainError } from "./errors.js";
 import { environmentFor, type FoundationState } from "./foundation-data.js";
@@ -205,6 +205,11 @@ export async function heldEnvironmentIds(tx: DatabaseAccess, now: Date): Promise
       ),
     );
   for (const row of previews) held.add(row.id);
+  const composed = await tx
+    .select({ id: schema.cellProvisioning.environmentId })
+    .from(schema.cellProvisioning)
+    .where(ne(schema.cellProvisioning.state, "ready"));
+  for (const row of composed) held.add(row.id);
   return [...held].sort();
 }
 /** Ordinary job authority requires an active, unsuspended cell that belongs to the stated project. */
@@ -214,6 +219,7 @@ export async function activeCell(
   actor: Actor,
   projectId: string,
   environmentId: string,
+  definitionOnly = false,
 ) {
   if (state.managedEnvironmentIds && !state.managedEnvironmentIds.has(environmentId))
     throw new DomainError("FORBIDDEN", "Environment is not managed by this job runtime", 403);
@@ -234,6 +240,14 @@ export async function activeCell(
     throw new DomainError("PROJECT_SUSPENDED", "Suspended projects cannot run jobs", 409);
   if (environment.expiresAt && environment.expiresAt.getTime() <= state.now().getTime())
     throw new DomainError("DELIVERY_HOLD", "Expired environments cannot run jobs", 409);
+  if (!definitionOnly) {
+    const [composed] = await tx
+      .select({ state: schema.cellProvisioning.state })
+      .from(schema.cellProvisioning)
+      .where(eq(schema.cellProvisioning.environmentId, environmentId));
+    if (composed && composed.state !== "ready")
+      throw new DomainError("DELIVERY_HOLD", "Composed application services are held", 409);
+  }
   return { environment, project };
 }
 

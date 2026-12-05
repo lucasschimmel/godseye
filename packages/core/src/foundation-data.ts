@@ -182,6 +182,20 @@ export async function environmentFor(
     );
   return environment;
 }
+export async function assertCellAdmission(
+  tx: DatabaseAccess,
+  environment: typeof schema.environments.$inferSelect,
+  now: Date,
+) {
+  const [project] = await tx
+    .select({ status: schema.projects.status })
+    .from(schema.projects)
+    .where(eq(schema.projects.id, environment.projectId));
+  if (!project || project.status === "suspended")
+    throw new DomainError("PROJECT_SUSPENDED", "Project cannot admit a cell", 409);
+  if (environment.expiresAt && environment.expiresAt <= now)
+    throw new DomainError("ENVIRONMENT_EXPIRED", "Expired environment cannot admit a cell", 409);
+}
 export async function planFor(tx: DatabaseAccess, actor: Actor, id: string) {
   const [plan] = await tx
     .select()

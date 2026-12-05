@@ -40,8 +40,8 @@ test("walks suspension, export, quarantine and release without claiming physical
   await expect(lifecycle.getByRole("form", { name: "Purger le projet" })).toBeVisible();
 
   await lifecycle.getByRole("button", { name: "Annuler la quarantaine" }).click();
-  await expect(lifecycle.getByRole("button", { name: "Reprendre le projet" })).toBeVisible();
-  await lifecycle.getByRole("button", { name: "Reprendre le projet" }).click();
+  await expect(lifecycle.getByRole("button", { name: "Rouvrir l’admission" })).toBeVisible();
+  await lifecycle.getByRole("button", { name: "Rouvrir l’admission" }).click();
   await expect(lifecycle.getByRole("button", { name: "Suspendre le projet" })).toBeVisible();
 });
 

@@ -20,6 +20,7 @@ import { assertFresh, foundationState, recordRequest, requestFor } from "./found
 import { appendAudit, fingerprint, write } from "./journal.js";
 import { type Actor, assertOwner } from "./policy.js";
 import {
+  cellsAwaitingStop,
   describeBlockers,
   exportView,
   lifecycleBlockers,
@@ -47,10 +48,8 @@ function needPhase(phase: Phase, ...allowed: Phase[]) {
 }
 
 /**
- * Staged project deletion and control-metadata export (F03/F41, D10). Commands are metadata-only and
- * run beside the Foundation queue like database rotation: the lifecycle row, revision bump, idempotency
- * receipt and audit entry are the journal. They never stop physical resources; the view reports which
- * services are gated by the platform and which still need a qualified provider.
+ * Commands journal project admission changes before provider maintenance can act.
+ * Export and deletion apply to control metadata and report retained physical resources separately.
  */
 export class ProjectLifecycleEngine {
   constructor(
@@ -106,6 +105,11 @@ export class ProjectLifecycleEngine {
     return this.command(actorInput, projectId, "project.resume", data, key, async (ctx) => {
       needPhase(ctx.phase, "suspended");
       sameRevision(ctx.project.revision, data.expectedRevision);
+      if ((await cellsAwaitingStop(ctx.tx, projectId)).length)
+        conflict(
+          "LIFECYCLE_BLOCKED",
+          "Wait for outstanding runtime cell stops before resuming admission",
+        );
       const resume = ctx.lifecycle?.resumeStatus ?? "draft";
       await ctx.tx
         .delete(schema.projectLifecycles)

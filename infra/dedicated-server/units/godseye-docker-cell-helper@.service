@@ -1,0 +1,19 @@
+[Unit]
+Description=G.O.D.S.E.Y.E restricted Docker cell request %i
+Requires=docker.service
+After=docker.service
+
+[Service]
+User=root
+ExecStart=/usr/bin/flock -w 15 /var/lib/godseye/docker-cells/helper.lock /usr/bin/node /usr/local/lib/godseye/docker-cell-helper.mjs /etc/godseye/docker-cells.json
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=30s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/godseye/docker-cells /srv/godseye/pg/docker-apps
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+UMask=0077

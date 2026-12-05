@@ -6,7 +6,7 @@ import {
   QUARANTINE_RETENTION_DAYS,
 } from "@godseye/contracts";
 import { type DatabaseAccess, schema } from "@godseye/store";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 import { DomainError } from "./errors.js";
 import { type Actor, assertProjectAccess } from "./policy.js";
 
@@ -71,6 +71,25 @@ export const exportView = (row: ExportRow): ProjectExportView => ({
   manifest: row.manifest,
 });
 
+export async function cellsAwaitingStop(tx: DatabaseAccess, projectId: string) {
+  return tx
+    .select({ id: schema.infrastructureAllocations.id })
+    .from(schema.infrastructureAllocations)
+    .where(
+      and(
+        eq(schema.infrastructureAllocations.projectId, projectId),
+        ne(schema.infrastructureAllocations.state, "released"),
+        or(
+          eq(schema.infrastructureAllocations.cleanupState, "pending"),
+          and(
+            inArray(schema.infrastructureAllocations.state, ["verified", "provisioning"]),
+            ne(schema.infrastructureAllocations.cleanupState, "stopped"),
+          ),
+        ),
+      ),
+    );
+}
+
 async function residualResources(tx: DatabaseAccess, id: string) {
   const databases = await tx
     .select()
@@ -107,7 +126,11 @@ async function residualResources(tx: DatabaseAccess, id: string) {
       .map((row) => ({ kind: "preview" as const, id: row.id, state: row.state })),
     ...backups.map((row) => ({ kind: "backup" as const, id: row.id, state: "retained" })),
   ];
-  return { residual, databaseStates: databases.filter((row) => row.state !== "released") };
+  return {
+    residual,
+    databaseStates: databases.filter((row) => row.state !== "released"),
+    cellStates: cells.filter((row) => row.state !== "released"),
+  };
 }
 /** Work that may still be running or whose outcome is unknown; staged deletion never starts over it. */
 export async function lifecycleBlockers(tx: DatabaseAccess, id: string) {
@@ -153,7 +176,7 @@ export async function lifecycleBlockers(tx: DatabaseAccess, id: string) {
   add(outbox.length, "ACTIVE_OUTBOX_EFFECTS");
   add(operations.length, "ACTIVE_OPERATIONS");
   add(rotations.length, "ACTIVE_ROTATIONS");
-  add(unknownAllocations, "UNCONFIRMED_ALLOCATIONS");
+  add(unknownAllocations + (await cellsAwaitingStop(tx, id)).length, "UNCONFIRMED_ALLOCATIONS");
   return blockers;
 }
 const DESCRIPTIONS: Record<LifecycleBlockerView["code"], string> = {
@@ -163,14 +186,19 @@ const DESCRIPTIONS: Record<LifecycleBlockerView["code"], string> = {
   ACTIVE_OUTBOX_EFFECTS: "outbox effect(s) in flight or unresolved",
   ACTIVE_OPERATIONS: "operation(s) still running or unresolved",
   ACTIVE_ROTATIONS: "database rotation(s) unresolved",
-  UNCONFIRMED_ALLOCATIONS: "database allocation(s) with unconfirmed physical state",
+  UNCONFIRMED_ALLOCATIONS: "allocation(s) with unconfirmed physical state",
   RETENTION_ACTIVE: "quarantine retention has not ended",
   RESIDUAL_RESOURCES: "physical resource(s) remain and must be released first",
   ALREADY_PURGED: "project is already purged",
 };
 export const describeBlockers = (blockers: LifecycleBlockerView[]) =>
   blockers.map((item) => `${item.count} ${DESCRIPTIONS[item.code]}`).join("; ");
-function services(phase: string, residual: Residual, suspendedAll: boolean): Service[] {
+function services(
+  phase: string,
+  residual: Residual,
+  suspendedDatabases: boolean,
+  stoppedCells: boolean,
+): Service[] {
   const idle = phase === "active";
   const gate = (service: Service["service"], detail: string): Service => ({
     service,
@@ -186,21 +214,26 @@ function services(phase: string, residual: Residual, suspendedAll: boolean): Ser
     };
     if (!idle && count > 0) {
       result.state = "pending-provider";
-      result.detail = `${count} ${noun} still need qualified provider action; this command stopped none of them`;
+      result.detail = `${count} ${noun} retained; provider state still needs confirmation`;
     }
     return result;
   };
   const databases = physical("databases", "database", "database allocation(s)");
-  if (databases.state === "pending-provider" && suspendedAll) {
+  if (databases.state === "pending-provider" && suspendedDatabases) {
     databases.state = "enforced";
     databases.detail = "Every database allocation is recorded as suspended";
+  }
+  const cells = physical("cells", "cell", "runtime cell allocation(s)");
+  if (cells.state === "pending-provider" && stoppedCells) {
+    cells.state = "enforced";
+    cells.detail = "Every retained runtime cell has a confirmed stop";
   }
   return [
     gate("jobs", "Scheduling and outbox dispatch are blocked for this project"),
     gate("backend", "Application backend admission is refused for this project"),
     gate("delivery", "Delivery admission is refused for this project"),
     databases,
-    physical("cells", "cell", "runtime cell allocation(s)"),
+    cells,
     physical("backups", "backup", "retained backup(s)"),
   ];
 }
@@ -212,7 +245,7 @@ export async function lifecycleView(
 ): Promise<ProjectLifecycleView> {
   const { project, lifecycle } = await loadProject(tx, actor, id);
   const phase = lifecycle?.phase ?? "active";
-  const { residual, databaseStates } = await residualResources(tx, id);
+  const { residual, databaseStates, cellStates } = await residualResources(tx, id);
   const exports = await tx
     .select()
     .from(schema.projectExports)
@@ -247,6 +280,7 @@ export async function lifecycleView(
       phase,
       residual,
       databaseStates.length > 0 && databaseStates.every((row) => row.state === "suspended"),
+      cellStates.length > 0 && cellStates.every((row) => row.cleanupState === "stopped"),
     ),
     residual,
     exports: exports.map(summary),

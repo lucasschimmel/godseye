@@ -12,6 +12,10 @@ export interface LocalApplicationOptions
   extends Omit<ApplicationBackendOptions, "store" | "authMaterial" | "filesRoot" | "scope"> {
   directory: string;
   scope: ApplicationScopeInput;
+  postgres?: Pick<
+    Parameters<typeof openApplicationStore>[0],
+    "databaseUrl" | "migrationDatabaseUrl" | "tls"
+  >;
 }
 /** Explicit local operator helper. Creates only project-owned private state; never owner accounts. */
 export async function openLocalApplication(options: LocalApplicationOptions) {
@@ -28,7 +32,11 @@ export async function openLocalApplication(options: LocalApplicationOptions) {
   } catch (error) {
     if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
   }
-  const store = await openApplicationStore({ scope, dataDir: join(directory, "database") });
+  const store = await openApplicationStore(
+    options.postgres
+      ? { scope, ...options.postgres }
+      : { scope, dataDir: join(directory, "database") },
+  );
   try {
     const state = applicationState({
       ...options,

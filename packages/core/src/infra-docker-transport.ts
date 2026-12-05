@@ -1,16 +1,36 @@
 import { request } from "node:http";
+import { ApplicationWorkload } from "@godseye/contracts";
 import { z } from "zod";
 import { DomainError } from "./errors.js";
-import type { renderDockerNetwork, renderDockerSandbox } from "./infra-docker-policy.js";
+import {
+  dockerOwnershipLabels,
+  renderDockerNetwork,
+  renderDockerSandbox,
+} from "./infra-docker-policy.js";
+import type { CompiledApplication } from "./infra-policy.js";
+import type { ProviderScope } from "./infra-provider.js";
 
 const DockerId = z.string().regex(/^[a-f0-9]{64}$/);
 const Created = z.object({ Id: DockerId });
+export const DockerImageInspection = z.object({
+  Id: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  RepoDigests: z.array(z.string()).nullable(),
+  Os: z.literal("linux"),
+  Config: z.object({ Volumes: z.record(z.string(), z.unknown()).nullish() }),
+});
+export const DockerVolumeInspection = z.object({
+  Name: z.string(),
+  Driver: z.string(),
+  Options: z.record(z.string(), z.string()).nullable(),
+  Labels: z.record(z.string(), z.string()).nullable(),
+});
 export const DockerNetworkInspection = z.object({
   Id: DockerId,
   Name: z.string(),
   Driver: z.string(),
   Internal: z.boolean(),
   EnableIPv6: z.boolean(),
+  Options: z.record(z.string(), z.string()),
   Labels: z.record(z.string(), z.string()),
   IPAM: z.object({
     Driver: z.string(),
@@ -105,7 +125,11 @@ export class DockerEngineTransport {
     )
       throw new Error("Invalid bounded Docker transport policy");
   }
-  private async call(method: "GET" | "POST", path: string, body?: object): Promise<unknown> {
+  private async call(
+    method: "GET" | "POST" | "DELETE",
+    path: string,
+    body?: object,
+  ): Promise<unknown> {
     const encoded = body ? Buffer.from(JSON.stringify(body)) : undefined;
     if ((encoded?.length ?? 0) > this.maxResponseBytes)
       throw new DomainError(
@@ -172,6 +196,14 @@ export class DockerEngineTransport {
   async createNetwork(body: ReturnType<typeof renderDockerNetwork>) {
     return Created.parse(await this.call("POST", "/networks/create", body)).Id;
   }
+  createCellNetwork(scope: ProviderScope, manifest: CompiledApplication) {
+    return this.createNetwork(renderDockerNetwork(scope, manifest));
+  }
+  async inspectImage(reference: string) {
+    const image = ApplicationWorkload.shape.image.parse(reference);
+    const result = await this.call("GET", `/images/${encodeURIComponent(image)}/json`);
+    return result === null ? null : DockerImageInspection.parse(result);
+  }
   async inspectNetwork(id: string) {
     const result = await this.call("GET", `/networks/${DockerId.parse(id)}`);
     return result === null ? null : DockerNetworkInspection.parse(result);
@@ -187,6 +219,17 @@ export class DockerEngineTransport {
       await this.call("POST", `/containers/create?name=${encodeURIComponent(name)}`, body),
     ).Id;
   }
+  createCellSandbox(
+    scope: ProviderScope,
+    manifest: CompiledApplication,
+    networkId: string,
+    volumeName: string,
+  ) {
+    return this.createSandbox(
+      manifest.names.sandbox,
+      renderDockerSandbox(scope, manifest, networkId, volumeName),
+    );
+  }
   async inspectSandbox(id: string) {
     const result = await this.call("GET", `/containers/${DockerId.parse(id)}/json`);
     return result === null ? null : DockerSandboxInspection.parse(result);
@@ -201,5 +244,34 @@ export class DockerEngineTransport {
   }
   async stopSandbox(id: string) {
     await this.call("POST", `/containers/${DockerId.parse(id)}/stop?t=3`);
+  }
+  async removeSandbox(id: string) {
+    await this.call("DELETE", `/containers/${DockerId.parse(id)}?force=false&v=false`);
+  }
+  async removeNetwork(id: string) {
+    await this.call("DELETE", `/networks/${DockerId.parse(id)}`);
+  }
+  async inspectCellVolume(name: string) {
+    if (!/^gse-[a-f0-9-]{36}-data$/.test(name)) throw new Error("Invalid cell volume name");
+    const result = await this.call("GET", `/volumes/${name}`);
+    return result === null ? null : DockerVolumeInspection.parse(result);
+  }
+  async createCellVolume(scope: ProviderScope, mountPath: string) {
+    const name = `gse-${scope.allocationId}-data`;
+    return DockerVolumeInspection.parse(
+      await this.call("POST", "/volumes/create", {
+        Name: name,
+        Driver: "local",
+        DriverOpts: { type: "none", o: "bind", device: mountPath },
+        Labels: dockerOwnershipLabels(scope),
+      }),
+    );
+  }
+  async removeCellVolume(name: string) {
+    if (!/^gse-[a-f0-9-]{36}-data$/.test(name)) throw new Error("Invalid cell volume name");
+    await this.call("DELETE", `/volumes/${name}?force=false`);
+  }
+  async releaseCell(_scope: ProviderScope): Promise<void> {
+    throw new Error("Cell release requires the restricted host helper");
   }
 }

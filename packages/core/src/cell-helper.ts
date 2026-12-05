@@ -67,6 +67,14 @@ const FILES: Record<CellFileKind, FileSpec> = {
     read: true,
     write: true,
   },
+  "tls-ca": {
+    path: (layout) => layout.tlsCa,
+    mode: 0o644,
+    owner: root,
+    group: (host) => host.serviceUser,
+    read: true,
+    write: false,
+  },
   config: {
     path: (l) => l.configFile,
     mode: 0o640,

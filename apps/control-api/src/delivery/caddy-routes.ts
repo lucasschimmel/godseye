@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { z } from "zod";
 import type { CommandRunner } from "./command-runner.js";
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -90,4 +91,78 @@ export async function reloadCaddy(
   if (validated.code !== 0) throw new Error("Caddy configuration validation failed");
   const reloaded = await run(commands.reload);
   if (reloaded.code !== 0) throw new Error("Caddy reload failed");
+}
+
+interface CaddyRoute {
+  match?: { host?: string[] | undefined }[] | undefined;
+  handle?:
+    | {
+        handler: string;
+        routes?: CaddyRoute[] | undefined;
+        upstreams?: { dial: string }[] | undefined;
+      }[]
+    | undefined;
+}
+const CaddyRouteView: z.ZodType<CaddyRoute> = z.object({
+  match: z.array(z.object({ host: z.array(z.string()).optional() })).optional(),
+  handle: z
+    .array(
+      z.object({
+        handler: z.string(),
+        routes: z.array(z.lazy(() => CaddyRouteView)).optional(),
+        upstreams: z.array(z.object({ dial: z.string() })).optional(),
+      }),
+    )
+    .optional(),
+});
+const CaddyServers = z.record(
+  z.string(),
+  z.object({
+    listen: z.array(z.string()),
+    routes: z.array(CaddyRouteView).optional(),
+  }),
+);
+
+function collectUpstreams(
+  routes: CaddyRoute[],
+  upstreams: Set<string>,
+  hostname: string,
+  inherited = false,
+) {
+  for (const route of routes) {
+    const selected = route.match?.length
+      ? route.match.some(({ host }) => host?.includes(hostname) ?? inherited)
+      : inherited;
+    for (const handler of route.handle ?? []) {
+      if (handler.handler === "subroute" && handler.routes)
+        collectUpstreams(handler.routes, upstreams, hostname, selected);
+      if (selected && handler.handler === "reverse_proxy")
+        for (const upstream of handler.upstreams ?? []) upstreams.add(upstream.dial);
+    }
+  }
+}
+
+/** Observe the loaded HTTPS route in Caddy, including after a missing reload acknowledgment. */
+export async function caddyUpstreams(run: CommandRunner, container: string, hostname: string) {
+  const result = await run([
+    "docker",
+    "exec",
+    container,
+    "wget",
+    "-q",
+    "-T",
+    "3",
+    "-O",
+    "-",
+    "http://127.0.0.1:2019/config/apps/http/servers",
+  ]);
+  if (result.code !== 0) throw new Error("Caddy active route inspection failed");
+  const servers = CaddyServers.parse(JSON.parse(result.stdout));
+  const https = Object.values(servers).filter((server) =>
+    server.listen.some((address) => address.endsWith(":443")),
+  );
+  if (!https.length) throw new Error("Caddy HTTPS listener inspection failed");
+  const upstreams = new Set<string>();
+  for (const server of https) collectUpstreams(server.routes ?? [], upstreams, hostname);
+  return upstreams;
 }

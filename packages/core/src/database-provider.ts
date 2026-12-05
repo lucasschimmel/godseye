@@ -88,6 +88,7 @@ export interface PostgresInstanceTransport {
   inspect(
     scope: DatabaseProviderScope,
     providerRef: string | null,
+    profile: CompiledDatabaseProfile,
   ): Promise<Omit<DatabasePhysicalInspection, "policyVerified"> | null>;
 }
 /** Concrete policy/bootstrap/catalog adapter reused by the native lab and future isolated transport. */
@@ -153,7 +154,7 @@ export class ManagedPostgresProvider implements DatabaseProvider {
     profile: CompiledDatabaseProfile,
     providerRef: string | null,
   ): Promise<DatabasePhysicalInspection | null> {
-    const physical = immutableSnapshot(await this.transport.inspect(scope, providerRef));
+    const physical = immutableSnapshot(await this.transport.inspect(scope, providerRef, profile));
     if (!physical) return null;
     let policyVerified = false;
     if (physical.running) {

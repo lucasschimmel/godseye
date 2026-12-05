@@ -13,7 +13,7 @@ jenkins:
         - id: "${JENKINS_READER_ID}"
           password: "${JENKINS_READER_PASSWORD}"
   authorizationStrategy:
-    globalMatrix:
+    projectMatrix:
       entries:
         - user:
             name: "${JENKINS_OWNER_ID}"
@@ -24,6 +24,13 @@ jenkins:
             permissions:
               - "Overall/Read"
               - "Job/Read"
+        # Fixture dispatch identity: global read only. Its Item/Read and Item/Build grants live on the
+        # godseye-preview-fixture-build job, which is managed outside this file (see
+        # docs/development/application-delivery.md); project matrix keeps those per-job grants.
+        - user:
+            name: "godseye-fixture-dispatch"
+            permissions:
+              - "Overall/Read"
 security:
   gitHostKeyVerificationConfiguration:
     sshHostKeyVerificationStrategy: "knownHostsFileVerificationStrategy"
@@ -81,6 +88,26 @@ jobs:
         }
       }
   - script: |
+      pipelineJob('godseye-registry-probe') {
+        description('Manually verifies authenticated OCI publication and digest pull through private Zot.')
+        definition {
+          cps {
+            sandbox(true)
+            script('''
+              pipeline {
+                agent { label 'godseye-app-build' }
+                options { skipDefaultCheckout(true); disableConcurrentBuilds(); timeout(time: 5, unit: 'MINUTES') }
+                stages {
+                  stage('Publish and pull an inert OCI fixture') {
+                    steps { sh '/opt/godseye/probe-registry.sh' }
+                  }
+                }
+              }
+            '''.stripIndent())
+          }
+        }
+      }
+  - script: |
       // Per-project delivery build template. The control API is the only expected caller: it submits
       // with IDEMPOTENCY_TOKEN (deterministic per delivery scope) and reads the job's api/json to
       // reconcile, so the parameter value must stay visible in the build record. The job never runs
@@ -110,10 +137,18 @@ jobs:
                   stage('Checkout verified commit') {
                     steps {
                       deleteDir()
-                      checkout([$class: 'GitSCM',
-                        userRemoteConfigs: [[url: "https://github.com/^${params.REPOSITORY_FULL_NAME}.git",
-                          credentialsId: 'godseye-github-app-read']],
-                        branches: [[name: params.SOURCE_COMMIT]]])
+                      script {
+                        if (!(params.REPOSITORY_FULL_NAME ==~ '(?![.]{1,2}/)[A-Za-z0-9_.-]+/(?![.]{1,2}$)[A-Za-z0-9_.-]+') ||
+                            !(params.SOURCE_COMMIT ==~ /[a-f0-9]{40}/)) {
+                          error('Invalid repository or source commit')
+                        }
+                        dir('source') {
+                          checkout([$class: 'GitSCM',
+                            userRemoteConfigs: [[url: "https://github.com/^${params.REPOSITORY_FULL_NAME}.git",
+                              credentialsId: 'godseye-github-app-read']],
+                            branches: [[name: params.SOURCE_COMMIT]]])
+                        }
+                      }
                     }
                   }
                   stage('Build, push and scan') {

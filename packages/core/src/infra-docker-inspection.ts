@@ -1,5 +1,5 @@
 import { DomainError } from "./errors.js";
-import { dockerOwnershipLabels } from "./infra-docker-policy.js";
+import { dockerOwnershipLabels, ISOLATED_BRIDGE_OPTIONS } from "./infra-docker-policy.js";
 import type { DockerProviderDependencies } from "./infra-docker-provider.js";
 import type { DockerEngineTransport } from "./infra-docker-transport.js";
 import { subnetContains } from "./infra-network.js";
@@ -39,6 +39,7 @@ export function verifyDockerConfiguration(
     network.Driver !== "bridge" ||
     !network.Internal ||
     !network.EnableIPv6 ||
+    Object.entries(ISOLATED_BRIDGE_OPTIONS).some(([key, mode]) => network.Options[key] !== mode) ||
     network.IPAM.Driver !== "default" ||
     fingerprint(subnets) !==
       fingerprint([manifest.network.ipv4Subnet, manifest.network.ipv6Subnet].sort()) ||

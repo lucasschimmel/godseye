@@ -134,6 +134,59 @@ describe("transactional isolated cell admission", () => {
     expect(fixture.provider.effects.filter(({ action }) => action === "start")).toHaveLength(1);
   });
 
+  it("T05 does not reserve networks for drafts and releases a cancelled queued reservation", async () => {
+    const first = await fixture.prepare();
+    const competing = await fixture.prepare(fixtureWorkload, fixture.production.id);
+    const admit = (preparation: typeof first) =>
+      fixture.infrastructure.admit(
+        fixture.freshOwner(),
+        { preparationId: preparation.id, expectedHash: preparation.hash },
+        randomUUID(),
+      );
+    const allocation = await admit(first);
+    if (!allocation.runId) throw new Error("Admitted fixture run missing");
+
+    await expect(admit(competing)).rejects.toMatchObject({ code: "ADDRESS_COLLISION" });
+    const whileReserved = await fixture.prepare(fixtureWorkload, fixture.production.id);
+    await fixture.infrastructure.foundation.cancel(
+      fixture.freshOwner(),
+      allocation.runId,
+      randomUUID(),
+    );
+    const replacement = await admit(competing);
+
+    expect(whileReserved.manifest.network.ipv4Subnet).not.toBe(allocation.ipv4Subnet);
+    expect(whileReserved.manifest.network.ipv6Subnet).not.toBe(allocation.ipv6Subnet);
+    expect(replacement.ipv4Subnet).toBe(allocation.ipv4Subnet);
+    expect(replacement.ipv6Subnet).toBe(allocation.ipv6Subnet);
+    expect(fixture.provider.effects).toEqual([]);
+  });
+
+  it("T05 rejects an environment budget below an existing cell reservation", async () => {
+    const { allocation } = await fixture.admit();
+    const { development, project } = fixture;
+
+    await expect(
+      fixture.core.updateEnvironment(
+        fixture.freshOwner(),
+        project.id,
+        development.id,
+        {
+          name: development.name,
+          expiresAt: null,
+          cpuMilliCores: fixtureWorkload.cpuMilliCores - 1,
+          memoryMiB: development.memoryMiB,
+          diskGiB: development.diskGiB,
+          expectedProjectRevision: project.revision,
+          expectedRevision: development.revision,
+        },
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({ code: "CAPACITY_EXCEEDED" });
+
+    expect(await allocationState(fixture, allocation.id)).toMatchObject({ state: "reserved" });
+  });
+
   it("T-AC-21 T05 preserves host headroom without double counting cells inside the professional VM", async () => {
     const desired = desiredInventory();
     const professional = desired.guests.find(({ role }) => role === "professional");

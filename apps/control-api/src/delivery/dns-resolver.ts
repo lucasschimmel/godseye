@@ -23,6 +23,7 @@ export function createDnsResolver(servers?: string[]): DomainResolver {
   return {
     cname: (name) => read(name, (resolver, host) => resolver.resolveCname(host), servers),
     ipv4: (name) => read(name, (resolver, host) => resolver.resolve4(host), servers),
+    ipv6: (name) => read(name, (resolver, host) => resolver.resolve6(host), servers),
     txt: async (name) =>
       (await read(name, (resolver, host) => resolver.resolveTxt(host), servers)).map((chunks) =>
         chunks.join(""),
