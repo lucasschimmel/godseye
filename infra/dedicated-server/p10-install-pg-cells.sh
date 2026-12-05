@@ -79,13 +79,13 @@ LIBPQ_PGDG="$(apt-cache madison libpq5 | awk -F'|' '$3 ~ /pgdg/ {gsub(/ /, "", $
 if ! dpkg-query -W -f='${Version}\n' libpq5 | grep -q pgdg; then
   apt-get install -y -qq --no-install-recommends "libpq5=${LIBPQ_PGDG}"
 fi
-SIMULATION="$(apt-get -s install --no-install-recommends postgresql-18 postgresql-client-18 xfsprogs jq)"
+SIMULATION="$(apt-get -s install --no-install-recommends postgresql-18 postgresql-client-18 xfsprogs jq acl)"
 if grep -E '^(Remv|Inst) (postgresql-17|postgresql-client-17|postgresql-common|postgresql-client-common)' <<<"${SIMULATION}" >/dev/null; then
   echo "refusing: the install would change PostgreSQL 17 or common packages" >&2
   grep -E '^(Remv|Inst) ' <<<"${SIMULATION}" >&2
   exit 66
 fi
-apt-get install -y -qq --no-install-recommends postgresql-18 postgresql-client-18 xfsprogs jq
+apt-get install -y -qq --no-install-recommends postgresql-18 postgresql-client-18 xfsprogs jq acl
 apt-mark hold postgresql-18 postgresql-client-18 >/dev/null
 # A packaged "18 main" cluster must never exist; remove it only if the package created one.
 if pg_lsclusters -h | awk '$1==18 && $2=="main" {found=1} END {exit !found}'; then
@@ -132,7 +132,10 @@ systemctl enable --now fstrim.timer >/dev/null 2>&1 || true
 
 echo "[p10] Accounts, directories, private cell CA"
 id -u godseye >/dev/null 2>&1 || { echo "godseye user missing (run p07 first)" >&2; exit 65; }
-install -d -m 0755 /etc/godseye /etc/godseye/pg /usr/local/lib/godseye
+mkdir -p -m 0750 /etc/godseye
+install -d -m 0755 /etc/godseye/pg /usr/local/lib/godseye
+# The helper's offline initdb and pgBackRest run as postgres, outside the unit's supplemental group.
+setfacl -m u:postgres:--x /etc/godseye
 install -d -m 0750 -o root -g postgres /etc/godseye/pki
 install -d -m 0750 -o postgres -g godseye /var/lib/godseye/pg-backup
 install -d -m 0711 -o root -g root /run/godseye-pg

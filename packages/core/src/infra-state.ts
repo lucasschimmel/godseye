@@ -240,15 +240,22 @@ export function databaseCapacity(profile: {
 export async function validateEnvironmentCapacity(
   tx: DatabaseAccess,
   environmentId: string,
-  requested: InfrastructureCapacityInput,
-  existingId?: string,
+  requested: InfrastructureCapacityInput | null,
+  options: {
+    existingId?: string;
+    limits?: Pick<
+      typeof schema.environments.$inferSelect,
+      "cpuMilliCores" | "memoryMiB" | "diskGiB"
+    >;
+  } = {},
 ) {
+  const { existingId } = options;
   const [env] = await tx
     .select()
     .from(schema.environments)
     .where(eq(schema.environments.id, environmentId));
   if (!env) throw new DomainError("JOURNAL_INCONSISTENT", "Environment capacity is missing", 500);
-  const requirements = [{ ...requested }];
+  const requirements = requested ? [requested] : [];
   const applications = await tx
     .select()
     .from(schema.infrastructureAllocations)
@@ -280,10 +287,11 @@ export async function validateEnvironmentCapacity(
   requirements.push(...(await deliveryCommitments(tx, existingId, environmentId)));
   const sum = (key: "cpuMilliCores" | "memoryMiB" | "storageGiB") =>
     requirements.reduce((total, item) => total + item[key], 0);
+  const limits = options.limits ?? env;
   if (
-    sum("cpuMilliCores") > env.cpuMilliCores ||
-    sum("memoryMiB") > env.memoryMiB ||
-    sum("storageGiB") > env.diskGiB
+    sum("cpuMilliCores") > limits.cpuMilliCores ||
+    sum("memoryMiB") > limits.memoryMiB ||
+    sum("storageGiB") > limits.diskGiB
   )
     throw new DomainError(
       "CAPACITY_EXCEEDED",

@@ -31,9 +31,11 @@ export class ServerPgBackRestTransport implements PgBackRestTransport {
   constructor(
     private readonly host: CellHost,
     private readonly executor: CellHostExecutor,
+    private readonly sourceHost: (scope: RecoveryScope) => CellHost = () => host,
   ) {}
   async binding(scope: RecoveryScope): Promise<PgBackRestBinding> {
-    const layout = cellLayout(this.host, scope.sourceAllocationId);
+    const host = this.sourceHost(scope);
+    const layout = cellLayout(host, scope.sourceAllocationId);
     const env = parseEnv(await readCellFile(this.executor, layout.allocationId, "cell-env"));
     const port = Number(env.PORT);
     if (!Number.isInteger(port)) throw new Error("Source cell is not provisioned on this host");
@@ -51,22 +53,23 @@ export class ServerPgBackRestTransport implements PgBackRestTransport {
       configIncludePath: layout.pgBackRestInclude,
       lockPath: layout.pgBackRestLock,
       logPath: layout.pgBackRestLog,
-      ...(this.host.s3Repository
+      ...(host.s3Repository
         ? {
             s3: {
-              bucket: this.host.s3Repository.bucket,
-              endpoint: this.host.s3Repository.endpoint,
-              region: this.host.s3Repository.region,
+              bucket: host.s3Repository.bucket,
+              endpoint: host.s3Repository.endpoint,
+              region: host.s3Repository.region,
             },
           }
         : {}),
     };
   }
   async installConfiguration(scope: RecoveryScope, policy: CompiledPgBackRest) {
-    const layout = cellLayout(this.host, scope.sourceAllocationId);
+    const host = this.sourceHost(scope);
+    const layout = cellLayout(host, scope.sourceAllocationId);
     if (policy.binding.configPath !== layout.pgBackRestConfig)
       throw new Error("Backup policy path differs from the source cell layout");
-    if ((scope.kind === "full" || scope.kind === "diff") && !this.host.s3Repository)
+    if ((scope.kind === "full" || scope.kind === "diff") && !host.s3Repository)
       await this.executor.call("storage-resize", [
         layout.allocationId,
         "repo",

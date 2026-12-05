@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { cellRepositoryHost } from "../apps/control-api/src/cell-providers.js";
 import {
   type CellHostExecutor,
   HELPER_NOT_FOUND,
@@ -91,6 +92,51 @@ const transport = (host: FakeHost) =>
 const gib = (n: number) => n * 1024 ** 3;
 
 describe("ServerPostgresTransport", () => {
+  it("uses a quota-bound local repository only for the selected project and environment", async () => {
+    const host = new FakeHost();
+    const disposable = scopeFor();
+    const ordinary = scopeFor();
+    const offsiteHost = parseCellHost({
+      ...hostConfig,
+      repositoryQuotaGiB: 0,
+      s3Repository: {
+        bucket: "test-backup-bucket",
+        endpoint: "s3.example.test",
+        region: "test-1",
+        pathPrefix: "/cells",
+      },
+    });
+    const selection = {
+      projectId: disposable.scope.projectId,
+      environmentId: disposable.scope.environmentId,
+      quotaGiB: 2,
+    };
+    const t = new ServerPostgresTransport({
+      host: offsiteHost,
+      hostForScope: (scope) => cellRepositoryHost(offsiteHost, selection, scope),
+      executor: host,
+      archiveCipher: async () => "c".repeat(43),
+    });
+    await t.create(disposable.scope, disposable.profile);
+    await t.create(ordinary.scope, ordinary.profile);
+    expect(host.file(disposable.scope.allocationId, "pgbackrest-conf")).toContain(
+      `repo1-path=/srv/godseye/pg/${disposable.scope.allocationId}/repo`,
+    );
+    expect(host.file(disposable.scope.allocationId, "pgbackrest-conf")).not.toContain(
+      "s3.example.test",
+    );
+    expect(host.file(ordinary.scope.allocationId, "pgbackrest-conf")).toContain("s3.example.test");
+    expect(
+      host.calls.filter((call) => call.verb === "storage-create").map((call) => call.args.at(-1)),
+    ).toEqual(["2", "0"]);
+    expect(
+      cellRepositoryHost(offsiteHost, selection, {
+        projectId: disposable.scope.projectId,
+        environmentId: ordinary.scope.environmentId,
+      }),
+    ).toBe(offsiteHost);
+  });
+
   it("requests hard-limited data and WAL storage plus the local repository limit", async () => {
     const host = new FakeHost();
     const { scope, profile } = scopeFor();
@@ -194,16 +240,22 @@ describe("ServerPostgresTransport", () => {
       "",
     ].join("\n");
 
-    const inspection = await t.inspect(scope, null);
+    const inspection = await t.inspect(scope, null, profile);
 
     expect(inspection).toMatchObject({
       running: true,
       quotaEnforced: true,
       independentInstance: true,
       privateNetwork: true,
+      configurationHash: profile.configurationHash,
       dataVolume: profile.dataVolume,
       systemIdentifier: "7400000000000001",
     });
+    await host.call("file-write", [scope.allocationId, "config"], {
+      stdin: "listen_addresses = '127.0.0.1'\n",
+    });
+    const drift = await t.inspect(scope, null, profile);
+    expect(drift?.configurationHash).not.toBe(profile.configurationHash);
   });
   it("reports an unenforced quota when the project limit is zero", async () => {
     const host = new FakeHost();
@@ -214,7 +266,7 @@ describe("ServerPostgresTransport", () => {
     const base = `/srv/godseye/pg/${scope.allocationId}`;
     host.storage = `${profile.dataVolume}\t${base}/data\t0\t0\n${profile.walVolume}\t${base}/wal\t0\t0\n`;
 
-    const inspection = await t.inspect(scope, null);
+    const inspection = await t.inspect(scope, null, profile);
 
     expect(inspection?.quotaEnforced).toBe(false);
   });
@@ -225,7 +277,7 @@ describe("ServerPostgresTransport", () => {
     await t.create(scope, profile);
     host.storage = `${profile.dataVolume}\t/elsewhere/data\t${gib(profile.storage.dataQuotaGiB)}\t0\n${profile.walVolume}\t/elsewhere/wal\t${gib(profile.storage.walQuotaGiB)}\t0\n`;
 
-    const inspection = await t.inspect(scope, null);
+    const inspection = await t.inspect(scope, null, profile);
 
     expect(inspection?.independentInstance).toBe(false);
   });
@@ -242,7 +294,8 @@ describe("ServerPostgresTransport", () => {
     expect(host.calls.at(-1)?.args).toEqual([scope.allocationId, "enable"]);
   });
   it("returns null for an unknown allocation", async () => {
-    await expect(transport(new FakeHost()).inspect(scopeFor().scope, null)).resolves.toBeNull();
+    const { scope, profile } = scopeFor();
+    await expect(transport(new FakeHost()).inspect(scope, null, profile)).resolves.toBeNull();
   });
   it("disables the timers before stopping the allocation's own systemd instance", async () => {
     const host = new FakeHost();

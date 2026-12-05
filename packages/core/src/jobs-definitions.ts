@@ -50,7 +50,14 @@ export async function registerJobDefinition(
   return write(state.store, async (tx) => {
     const receipt = await requestFor(tx, actor, key, "job.register", data);
     if (receipt.existing) return replay(tx, actor, receipt.existing.resourceId);
-    const { environment } = await activeCell(state, tx, actor, data.projectId, data.environmentId);
+    const { environment } = await activeCell(
+      state,
+      tx,
+      actor,
+      data.projectId,
+      data.environmentId,
+      true,
+    );
     if (environment.revision !== data.expectedEnvironmentRevision)
       throw new DomainError("REVISION_CONFLICT", "Environment changed before registration", 409);
     const [current] = await tx

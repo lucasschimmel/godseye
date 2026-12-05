@@ -113,6 +113,23 @@ describe("project suspension, metadata export and staged deletion (D10)", () => 
     );
   });
 
+  it("T09 keeps local validation from reopening a suspended project's admission", async () => {
+    await suspend();
+    const view = await lifecycle();
+
+    const response = await request(`/projects/${projectId}/operations`, "POST", {
+      action: "project.validate",
+      expectedRevision: view.revision,
+    });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code: "PROJECT_SUSPENDED" } });
+    expect(await lifecycle()).toMatchObject({ phase: "suspended", revision: view.revision });
+    expect(await (await request(`/projects/${projectId}`)).json()).toMatchObject({
+      status: "suspended",
+    });
+  });
+
   it("replays the same idempotency key without bumping the revision twice", async () => {
     const view = await lifecycle();
     const key = randomUUID();
