@@ -172,10 +172,15 @@ export function applicationLifecycleGuard(
         .select()
         .from(schema.backendConfigurations)
         .where(eq(schema.backendConfigurations.environmentId, binding.environmentId));
+      const [composed] = await tx
+        .select({ state: schema.cellProvisioning.state })
+        .from(schema.cellProvisioning)
+        .where(eq(schema.cellProvisioning.environmentId, binding.environmentId));
       return {
         epoch: await currentEpoch(tx, binding.environmentId),
         available: Boolean(
           configuration &&
+            (!composed || composed.state === "ready") &&
             configuration.projectId === binding.projectId &&
             configuration.revision === binding.configurationRevision &&
             configuration.projectRevision === project.revision &&

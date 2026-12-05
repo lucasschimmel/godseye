@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { LocalApplicationOptions } from "@godseye/app-backend";
 import { DATABASE_ROLES } from "@godseye/contracts";
 import { z } from "zod";
 import { backupScheduleDetector } from "../../../packages/core/src/backup-schedule.js";
@@ -8,7 +9,10 @@ import {
   type CellHostConfigInput,
   type CellHostExecutor,
   parseCellHost,
+  parseEnv,
+  readCellFile,
 } from "../../../packages/core/src/cell-host.js";
+import type { CompiledDatabaseProfile } from "../../../packages/core/src/database-policy.js";
 import {
   createDatabaseMaterial,
   type DatabaseMaterial,
@@ -120,11 +124,12 @@ export function configuredCellProviders(
   const archiveCipher = (scope: DatabaseProviderScope) =>
     repositoryPassphrase(binding.secretsDirectory, scope.allocationId);
   const databaseTransport = new ServerPostgresTransport({ host, executor, archiveCipher });
+  const material = new FileDatabaseMaterial(binding.secretsDirectory);
   return {
     databaseProvider: new ManagedPostgresProvider(
       provider,
       databaseTransport,
-      new FileDatabaseMaterial(binding.secretsDirectory),
+      material,
       hostQualification(host, executor, provider),
     ),
     recoveryProvider: new ManagedPgBackRestProvider(
@@ -134,5 +139,53 @@ export function configuredCellProviders(
       async () => null,
     ),
     backupSchedule: backupScheduleDetector({ executor }),
+    async applicationPostgres(
+      scope: DatabaseProviderScope,
+      profile: CompiledDatabaseProfile,
+    ): Promise<NonNullable<LocalApplicationOptions["postgres"]>> {
+      if (
+        scope.allocationId !== profile.allocationId ||
+        scope.projectId !== profile.projectId ||
+        scope.environmentId !== profile.environmentId
+      )
+        throw new Error("Application database profile differs from its verified allocation");
+      const info = parseEnv(await readCellFile(executor, scope.allocationId, "cell-env"));
+      const port = Number(info.PORT);
+      if (
+        info.PROJECT !== scope.projectId ||
+        info.ENVIRONMENT !== scope.environmentId ||
+        info.CONFIGURATION_HASH !== profile.configurationHash ||
+        !Number.isInteger(port) ||
+        port < 1024 ||
+        port > 65535
+      )
+        throw new Error("Application database endpoint is unverified");
+      const ca = await readCellFile(executor, scope.allocationId, "tls-ca");
+      if (!ca) throw new Error("Application database TLS authority is unavailable");
+      let result: LocalApplicationOptions["postgres"];
+      await material.withMaterial(
+        scope,
+        DATABASE_ROLES,
+        async (roles) => {
+          const url = (role: "api" | "migration") => {
+            const address = host.bindAddress.includes(":")
+              ? `[${host.bindAddress}]`
+              : host.bindAddress;
+            const url = new URL(`postgresql://${address}:${port}/${profile.applicationDatabase}`);
+            url.username = profile.roles[role].name;
+            url.password = roles[role];
+            return url.toString();
+          };
+          result = {
+            databaseUrl: url("api"),
+            migrationDatabaseUrl: url("migration"),
+            tls: { ca, servername: host.servername },
+          };
+        },
+        async () => undefined,
+      );
+      if (!result) throw new Error("Application database material is unavailable");
+      return result;
+    },
   };
 }

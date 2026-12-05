@@ -231,7 +231,7 @@ function ProjectDetail() {
         <div className="hero-actions">
           <Button
             variant="outline"
-            disabled={validation.isPending}
+            disabled={validation.isPending || project.status === "suspended"}
             onClick={() => validation.mutate()}
           >
             <CheckCheck />

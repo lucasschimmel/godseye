@@ -132,6 +132,32 @@ export class ServerPostgresTransport implements PostgresInstanceTransport {
     if (cipher.length < 32 || /[\r\n\0]/.test(cipher)) throw new Error("Invalid archive cipher");
     await write("archive-env", `PGBACKREST_REPO1_CIPHER_PASS=${cipher}\n`);
     await this.call("cert", [layout.allocationId, host.servername]);
+    const { conf, hba, archive } = this.databaseFiles(scope, profile, layout, port);
+    await write("config", conf);
+    await write("hba", hba);
+    await write("ident", "");
+    await write("pgbackrest-conf", archive);
+    await write(
+      "cell-env",
+      [
+        `ALLOCATION=${layout.allocationId}`,
+        `PROJECT=${scope.projectId}`,
+        `ENVIRONMENT=${scope.environmentId}`,
+        `PORT=${port}`,
+        `QUOTA_DATA_GIB=${profile.storage.dataQuotaGiB}`,
+        `QUOTA_WAL_GIB=${profile.storage.walQuotaGiB}`,
+        `CONFIGURATION_HASH=${profile.configurationHash}`,
+        "",
+      ].join("\n"),
+    );
+  }
+  private databaseFiles(
+    scope: DatabaseProviderScope,
+    profile: CompiledDatabaseProfile,
+    layout: CellLayout,
+    port: number,
+  ) {
+    const { host } = this;
     const archive = compilePgBackRest(this.pgBackRestBinding(layout, port, scope.projectId));
     const settings: Record<string, string> = {
       ...renderDatabaseSettings(profile),
@@ -156,30 +182,15 @@ export class ServerPostgresTransport implements PostgresInstanceTransport {
     const conf = Object.entries(settings)
       .map(([key, value]) => `${key} = '${value.replaceAll("'", "''")}'`)
       .join("\n");
-    await write("config", `${conf}\n`);
-    await write(
-      "hba",
-      renderDatabaseHba(profile, {
+    return {
+      conf: `${conf}\n`,
+      hba: renderDatabaseHba(profile, {
         ipv4Cidr: host.clientIpv4Cidr,
         ipv6Cidr: host.clientIpv6Cidr,
         bootstrapRole: layout.bootstrapRole,
       }),
-    );
-    await write("ident", "");
-    await write("pgbackrest-conf", archive.config);
-    await write(
-      "cell-env",
-      [
-        `ALLOCATION=${layout.allocationId}`,
-        `PROJECT=${scope.projectId}`,
-        `ENVIRONMENT=${scope.environmentId}`,
-        `PORT=${port}`,
-        `QUOTA_DATA_GIB=${profile.storage.dataQuotaGiB}`,
-        `QUOTA_WAL_GIB=${profile.storage.walQuotaGiB}`,
-        `CONFIGURATION_HASH=${profile.configurationHash}`,
-        "",
-      ].join("\n"),
-    );
+      archive: archive.config,
+    };
   }
   /** Build-time placeholder repository identity; the recovery transport installs the exact policy later. */
   private pgBackRestBinding(
@@ -276,7 +287,11 @@ export class ServerPostgresTransport implements PostgresInstanceTransport {
       }
     };
   }
-  async inspect(scope: DatabaseProviderScope, providerRef: string | null) {
+  async inspect(
+    scope: DatabaseProviderScope,
+    providerRef: string | null,
+    profile: CompiledDatabaseProfile,
+  ) {
     const { layout, env } = await this.cell(scope);
     if (!env.PORT) return null;
     if (providerRef !== null && providerRef !== layout.unit)
@@ -297,6 +312,8 @@ export class ServerPostgresTransport implements PostgresInstanceTransport {
       readCellFile(this.options.executor, layout.allocationId, "config"),
       readCellFile(this.options.executor, layout.allocationId, "hba"),
     ]);
+    const expected = this.databaseFiles(scope, profile, layout, Number(env.PORT));
+    const exactConfiguration = conf === expected.conf && hba === expected.hba;
     const privateNetwork =
       conf?.includes(`listen_addresses = '${this.host.bindAddress}'`) === true &&
       hba !== null &&
@@ -305,7 +322,9 @@ export class ServerPostgresTransport implements PostgresInstanceTransport {
       scope,
       providerRef: layout.unit,
       systemIdentifier,
-      configurationHash: fingerprint({ conf, hba }),
+      configurationHash: exactConfiguration
+        ? profile.configurationHash
+        : fingerprint({ conf, hba }),
       running: state === "active",
       dataVolume: volume.volume,
       walVolume: wal.volume,

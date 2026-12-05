@@ -12,9 +12,12 @@ const workspace = {
     }));
   },
 };
+const proof = process.argv.includes("--docker-api-proof");
 for (const [entry, outfile] of [
   ["apps/control-api/src/cell-helper-main.ts", "dist/cell-helper/cell-helper.mjs"],
+  ["apps/control-api/src/docker-cell-helper-main.ts", "dist/cell-helper/docker-cell-helper.mjs"],
   ["apps/control-api/src/cells-proof-cli.ts", "dist/cell-helper/cells-proof.mjs"],
+  ...(proof ? [["tests/docker-cell-api-proof.ts", "dist/cell-helper/docker-cell-api-proof.mjs"]] : []),
 ]) {
   await build({
     entryPoints: [entry],
@@ -24,6 +27,7 @@ for (const [entry, outfile] of [
     target: "node24",
     format: "esm",
     external: ["pg-native"],
+    ...(entry === "tests/docker-cell-api-proof.ts" ? { packages: "external" } : {}),
     banner: {
       js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
     },

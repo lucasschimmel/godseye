@@ -27,3 +27,4 @@ export * from "./usage.js";
 export * from "./usage-query.js";
 
 export * from "./usage-resources.js";
+export * from "./cell-provisioning.js";

@@ -1,0 +1,504 @@
+import {
+  type CellLifecycleRequestInput,
+  CellProvision,
+  type ComposedCellTransitionInput,
+  type ProvisionCellInput,
+} from "@godseye/contracts";
+import { type DatabaseAccess, type Store, schema } from "@godseye/store";
+import { and, eq, inArray, or } from "drizzle-orm";
+import { configureBackend } from "./backend-configuration.js";
+import type { DatabaseEngine } from "./database.js";
+import { databasePreparationFor } from "./database-state.js";
+import { DomainError } from "./errors.js";
+import { assertFresh, foundationState, recordRequest, requestFor } from "./foundation-data.js";
+import { preparationFor } from "./infra-state.js";
+import type { JobEngine } from "./jobs.js";
+import { appendAudit, fingerprint, write } from "./journal.js";
+import type { Actor } from "./policy.js";
+
+type Row = typeof schema.cellProvisioning.$inferSelect;
+type Operation = Pick<Row, "id" | "projectId" | "environmentId" | "databaseAllocationId"> & {
+  backendRevision: number;
+  jobId: string;
+};
+
+/** Server-owned attachment for an application identity and a live job worker. */
+export interface CellRuntimeProvider {
+  /** A read-only preflight checks whether the provider can host the exact environment. */
+  available(scope: Pick<Operation, "projectId" | "environmentId">): Promise<boolean>;
+  /** Recoverable, idempotent activation keyed by the cell allocation. */
+  ensure(scope: Operation): Promise<{ identity: string; jobs: string }>;
+  stop(environmentId: string): Promise<void>;
+}
+
+export async function provisionClaimAllowed(
+  tx: DatabaseAccess,
+  plan: typeof schema.executionPlans.$inferSelect,
+) {
+  if (!["local.infrastructure", "local.database"].includes(plan.adapterId)) return true;
+  const [row] = await tx
+    .select({ state: schema.cellProvisioning.state })
+    .from(schema.cellProvisioning)
+    .where(
+      or(
+        eq(schema.cellProvisioning.applicationPreparationId, plan.targetId),
+        eq(schema.cellProvisioning.databasePreparationId, plan.targetId),
+      ),
+    );
+  return row?.state !== "preparing";
+}
+
+const rowView = (row: Row) =>
+  CellProvision.parse({
+    id: row.id,
+    projectId: row.projectId,
+    environmentId: row.environmentId,
+    databaseAllocationId: row.databaseAllocationId,
+    state: row.state,
+    errorCode: row.errorCode,
+  });
+
+export class CellProvisioner {
+  private readonly activating = new Set<string>();
+  constructor(
+    private readonly dependencies: {
+      store: Store;
+      now: () => Date;
+      database: Pick<DatabaseEngine, "admit">;
+      jobs: Pick<JobEngine, "registerDefinition">;
+      application: (
+        actor: Actor,
+        input: ProvisionCellInput["application"],
+        key: string,
+      ) => Promise<unknown>;
+      changeApplication(
+        actor: Actor,
+        id: string,
+        input: CellLifecycleRequestInput,
+        key: string,
+      ): Promise<unknown>;
+      runtime?: CellRuntimeProvider;
+    },
+  ) {}
+
+  private fresh(actor: Actor) {
+    assertFresh(actor, foundationState(this.dependencies.store, { now: this.dependencies.now }));
+  }
+
+  private async intent(actor: Actor, input: ProvisionCellInput, key: string) {
+    const { store, now, runtime } = this.dependencies;
+    const application = await preparationFor(store.db, input.application.preparationId);
+    const database = await databasePreparationFor(store.db, input.database.preparationId);
+    if (
+      application.hash !== input.application.expectedHash ||
+      database.hash !== input.database.expectedHash ||
+      application.projectId !== database.projectId ||
+      application.environmentId !== database.environmentId ||
+      database.expectedProjectRevision !== input.backend.expectedProjectRevision ||
+      application.expectedProjectRevision !== input.backend.expectedProjectRevision ||
+      database.expectedEnvironmentRevision !== input.backend.expectedEnvironmentRevision ||
+      database.expectedEnvironmentRevision !== input.job.expectedEnvironmentRevision ||
+      !input.backend.configuration.enabled
+    )
+      throw new DomainError(
+        "PLAN_TAMPERED",
+        "Every component must bind the exact prepared project environment",
+        409,
+      );
+    if (!runtime || !(await runtime.available(application)))
+      throw new DomainError(
+        "CAPABILITY_UNAVAILABLE",
+        "Application identity and jobs runtime is unavailable for this environment",
+        503,
+      );
+    const intentHash = fingerprint({ actorId: actor.id, input });
+    return write(store, async (tx) => {
+      this.fresh(actor);
+      const receipt = await requestFor(tx, actor, key, "cell.provisioning", input);
+      const [existing] = await tx
+        .select()
+        .from(schema.cellProvisioning)
+        .where(eq(schema.cellProvisioning.environmentId, application.environmentId));
+      if (existing) {
+        if (existing.intentHash !== intentHash)
+          throw new DomainError(
+            "REVISION_CONFLICT",
+            "The environment already has a different composed operation",
+            409,
+          );
+        if (!receipt.existing)
+          await recordRequest(
+            tx,
+            foundationState(store, { now }),
+            key,
+            receipt.digest,
+            existing.id,
+            "cell.provisioning",
+          );
+        return existing;
+      }
+      const [appAllocation] = await tx
+        .select()
+        .from(schema.infrastructureAllocations)
+        .where(eq(schema.infrastructureAllocations.id, application.allocationId));
+      const [dbAllocation] = await tx
+        .select()
+        .from(schema.databaseAllocations)
+        .where(eq(schema.databaseAllocations.id, database.allocationId));
+      if (appAllocation || dbAllocation)
+        throw new DomainError(
+          "ENVIRONMENT_ALLOCATED",
+          "Composed admission requires unused preparations",
+          409,
+        );
+      const [row] = await tx
+        .insert(schema.cellProvisioning)
+        .values({
+          id: application.allocationId,
+          projectId: application.projectId,
+          environmentId: application.environmentId,
+          applicationPreparationId: application.id,
+          databasePreparationId: database.id,
+          databaseAllocationId: database.allocationId,
+          intentHash,
+          state: "preparing",
+          updatedAt: now(),
+        })
+        .returning();
+      if (!row)
+        throw new DomainError("JOURNAL_INCONSISTENT", "Cell intent could not be recorded", 500);
+      await recordRequest(
+        tx,
+        foundationState(store, { now }),
+        key,
+        receipt.digest,
+        row.id,
+        "cell.provisioning",
+      );
+      await appendAudit(tx, actor, row.projectId, "cell.provisioning.intended", `Cell ${row.id}`);
+      return row;
+    });
+  }
+
+  async provision(actor: Actor, input: ProvisionCellInput, idempotencyKey: string) {
+    this.fresh(actor);
+    const { store, now, jobs, database, application } = this.dependencies;
+    const row = await this.intent(actor, input, idempotencyKey);
+    if (row.state !== "preparing") return rowView(row);
+    const { projectId, environmentId } = row;
+    const key = (phase: string) => `cell:${row.intentHash}:${phase}`;
+    try {
+      const backend = await configureBackend(
+        store,
+        actor,
+        projectId,
+        environmentId,
+        input.backend,
+        key("backend"),
+      );
+      const job = await jobs.registerDefinition(
+        actor,
+        { ...input.job, projectId, environmentId },
+        key("job"),
+      );
+      await database.admit(actor, { ...input.database, intent: "provision" }, key("database"));
+      await application(actor, input.application, key("application"));
+      await write(store, async (tx) => {
+        await tx
+          .update(schema.cellProvisioning)
+          .set({
+            state: "queued",
+            backendRevision: backend.revision,
+            jobId: job.id,
+            errorCode: null,
+            updatedAt: now(),
+          })
+          .where(
+            and(
+              eq(schema.cellProvisioning.id, row.id),
+              eq(schema.cellProvisioning.state, "preparing"),
+            ),
+          );
+      });
+    } catch (error) {
+      const code = error instanceof DomainError ? error.code : "STAGING_FAILED";
+      await store.db
+        .update(schema.cellProvisioning)
+        .set({ errorCode: code, updatedAt: now() })
+        .where(
+          and(
+            eq(schema.cellProvisioning.id, row.id),
+            eq(schema.cellProvisioning.state, "preparing"),
+          ),
+        );
+      if (error instanceof DomainError) throw error;
+      throw new DomainError(
+        code,
+        "The composed preparation can be retried without duplicate admission",
+        503,
+      );
+    }
+    return this.view(actor, row.id);
+  }
+
+  async view(actor: Actor, id: string) {
+    this.fresh(actor);
+    const [row] = await this.dependencies.store.db
+      .select()
+      .from(schema.cellProvisioning)
+      .where(eq(schema.cellProvisioning.id, id));
+    if (!row) throw new DomainError("NOT_FOUND", "Composed cell operation not found", 404);
+    return rowView(row);
+  }
+
+  async transition(actor: Actor, id: string, input: ComposedCellTransitionInput, key: string) {
+    this.fresh(actor);
+    if (this.activating.has(id))
+      throw new DomainError(
+        "LIFECYCLE_BLOCKED",
+        "Cell lifecycle reconciliation is in progress",
+        409,
+      );
+    this.activating.add(id);
+    try {
+      return await this.applyTransition(actor, id, input, key);
+    } finally {
+      this.activating.delete(id);
+    }
+  }
+
+  private async applyTransition(
+    actor: Actor,
+    id: string,
+    input: ComposedCellTransitionInput,
+    key: string,
+  ) {
+    const { store, now, runtime, database, changeApplication } = this.dependencies;
+    if (!runtime)
+      throw new DomainError("CAPABILITY_UNAVAILABLE", "Composed runtime is unavailable", 503);
+    const { action } = input;
+    const pending = { stop: "stopping", resume: "resuming", release: "releasing" } as const;
+    const row = await write(store, async (tx) => {
+      this.fresh(actor);
+      const [existing] = await tx
+        .select()
+        .from(schema.cellProvisioning)
+        .where(eq(schema.cellProvisioning.id, id));
+      if (!existing) throw new DomainError("NOT_FOUND", "Composed cell operation not found", 404);
+      const receipt = await requestFor(tx, actor, key, "cell.provisioning.transition", {
+        id,
+        action,
+      });
+      if (receipt.existing)
+        return existing.transitionKey === key && existing.state === pending[action]
+          ? existing
+          : null;
+      if (existing.state !== (action === "stop" ? "ready" : "stopped"))
+        throw new DomainError(
+          "LIFECYCLE_BLOCKED",
+          "Composed cell is outside the lifecycle transition state",
+          409,
+        );
+      await tx
+        .update(schema.cellProvisioning)
+        .set({ state: pending[action], transitionKey: key, errorCode: null, updatedAt: now() })
+        .where(eq(schema.cellProvisioning.id, id));
+      await recordRequest(
+        tx,
+        foundationState(store, { now }),
+        key,
+        receipt.digest,
+        id,
+        "cell.provisioning.transition",
+      );
+      await appendAudit(
+        tx,
+        actor,
+        existing.projectId,
+        `cell.provisioning.${action}.intended`,
+        `Cell ${id}`,
+      );
+      return existing;
+    });
+    if (!row) return this.view(actor, id);
+    if (action === "release") {
+      const [allocation] = await store.db
+        .select({ state: schema.databaseAllocations.state })
+        .from(schema.databaseAllocations)
+        .where(eq(schema.databaseAllocations.id, row.databaseAllocationId));
+      if (allocation?.state !== "suspended")
+        throw new DomainError(
+          "LIFECYCLE_BLOCKED",
+          "PostgreSQL must be suspended before releasing the cell",
+          409,
+        );
+    }
+    const application = await preparationFor(store.db, row.applicationPreparationId);
+    const postgres = await databasePreparationFor(store.db, row.databasePreparationId);
+    const child = (name: string) => `cell:${fingerprint({ id, key })}:${name}`;
+    if (action !== "resume") await runtime.stop(row.environmentId);
+    if (action === "resume")
+      await database.admit(
+        actor,
+        { preparationId: postgres.id, expectedHash: postgres.hash, intent: "resume" },
+        child("database"),
+      );
+    try {
+      await changeApplication(
+        actor,
+        id,
+        { action, expectedHash: application.hash },
+        child("application"),
+      );
+    } catch (error) {
+      if (
+        action === "release" &&
+        error instanceof DomainError &&
+        error.code === "CELL_DATA_RETAINED"
+      )
+        await store.db
+          .update(schema.cellProvisioning)
+          .set({ state: "stopped", errorCode: error.code, updatedAt: now() })
+          .where(
+            and(eq(schema.cellProvisioning.id, id), eq(schema.cellProvisioning.transitionKey, key)),
+          );
+      throw error;
+    }
+    if (action === "stop")
+      await database.admit(
+        actor,
+        { preparationId: postgres.id, expectedHash: postgres.hash, intent: "suspend" },
+        child("database"),
+      );
+    if (action === "release")
+      await store.db
+        .update(schema.cellProvisioning)
+        .set({ state: "released", errorCode: null, updatedAt: now() })
+        .where(
+          and(eq(schema.cellProvisioning.id, id), eq(schema.cellProvisioning.transitionKey, key)),
+        );
+    return this.view(actor, id);
+  }
+
+  async reconcile() {
+    const { store, runtime } = this.dependencies;
+    if (!runtime) return;
+    const rows = await store.db
+      .select()
+      .from(schema.cellProvisioning)
+      .where(
+        inArray(schema.cellProvisioning.state, [
+          "queued",
+          "waiting",
+          "interrupted",
+          "ready",
+          "stopping",
+          "resuming",
+        ]),
+      );
+    for (const row of rows) await this.reconcileCell(row, runtime);
+  }
+
+  private async reconcileCell(row: Row, runtime: CellRuntimeProvider) {
+    const { store, now } = this.dependencies;
+    if (this.activating.has(row.id) || row.backendRevision === null || !row.jobId) return;
+    this.activating.add(row.id);
+    try {
+      const [application] = await store.db
+        .select()
+        .from(schema.infrastructureAllocations)
+        .where(eq(schema.infrastructureAllocations.id, row.id));
+      const [database] = await store.db
+        .select()
+        .from(schema.databaseAllocations)
+        .where(eq(schema.databaseAllocations.id, row.databaseAllocationId));
+      if (row.state === "stopping") {
+        if (
+          application?.state === "quarantined" &&
+          application.cleanupState === "stopped" &&
+          database?.state === "suspended"
+        )
+          await store.db
+            .update(schema.cellProvisioning)
+            .set({ state: "stopped", updatedAt: now() })
+            .where(
+              and(
+                eq(schema.cellProvisioning.id, row.id),
+                eq(schema.cellProvisioning.state, row.state),
+              ),
+            );
+        return;
+      }
+      if (
+        row.state === "resuming" &&
+        (application?.state !== "verified" || database?.state !== "ready")
+      )
+        return;
+      const failed = [application?.state, database?.state].some(
+        (phase) => phase === "unknown" || phase === "quarantined" || phase === "released",
+      );
+      if (failed) {
+        if (row.state === "ready") await runtime.stop(row.environmentId);
+        await store.db
+          .update(schema.cellProvisioning)
+          .set({ state: "interrupted", errorCode: "CHILD_RECOVERY_REQUIRED", updatedAt: now() })
+          .where(
+            and(
+              eq(schema.cellProvisioning.id, row.id),
+              eq(schema.cellProvisioning.state, row.state),
+            ),
+          );
+        return;
+      }
+      if (application?.state !== "verified" || database?.state !== "ready") {
+        if (row.state === "ready") await runtime.stop(row.environmentId);
+        if (row.state !== "waiting")
+          await store.db
+            .update(schema.cellProvisioning)
+            .set({ state: "waiting", updatedAt: now() })
+            .where(
+              and(
+                eq(schema.cellProvisioning.id, row.id),
+                eq(schema.cellProvisioning.state, row.state),
+              ),
+            );
+        return;
+      }
+      const evidence = await runtime.ensure({
+        ...row,
+        backendRevision: row.backendRevision,
+        jobId: row.jobId,
+      });
+      if (!evidence.identity || !evidence.jobs) throw new Error("Cell runtime proof is incomplete");
+      if (row.state === "ready") return;
+      await write(store, async (tx) => {
+        await tx
+          .update(schema.cellProvisioning)
+          .set({ state: "ready", errorCode: null, updatedAt: now() })
+          .where(
+            and(
+              eq(schema.cellProvisioning.id, row.id),
+              eq(schema.cellProvisioning.state, row.state),
+            ),
+          );
+        await appendAudit(
+          tx,
+          { id: "cell-provisioning", kind: "service", projectIds: [row.projectId] },
+          row.projectId,
+          "cell.provisioning.ready",
+          `Cell ${row.id} runtime evidence ${fingerprint(evidence)}`,
+        );
+      });
+    } catch {
+      if (row.state === "ready") await runtime.stop(row.environmentId).catch(() => undefined);
+      await store.db
+        .update(schema.cellProvisioning)
+        .set({ state: "interrupted", errorCode: "RUNTIME_ACTIVATION_FAILED", updatedAt: now() })
+        .where(
+          and(eq(schema.cellProvisioning.id, row.id), eq(schema.cellProvisioning.state, row.state)),
+        );
+    } finally {
+      this.activating.delete(row.id);
+    }
+  }
+}

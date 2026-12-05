@@ -1,0 +1,11 @@
+[Unit]
+Description=Renew the G.O.D.S.E.Y.E Docker cell qualification before expiry
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=4h
+AccuracySec=30s
+Unit=godseye-docker-cell-qualification.service
+
+[Install]
+WantedBy=timers.target

@@ -8,9 +8,15 @@ import {
   type PrepareInfrastructureInput,
 } from "@godseye/contracts";
 import { type DatabaseAccess, schema } from "@godseye/store";
-import { eq } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { DomainError, parseInput } from "./errors.js";
-import { environmentFor, foundationState, recordRequest, requestFor } from "./foundation-data.js";
+import {
+  assertCellAdmission,
+  environmentFor,
+  foundationState,
+  recordRequest,
+  requestFor,
+} from "./foundation-data.js";
 import { allocatePrivateSubnet, subnetsOverlap } from "./infra-network.js";
 import {
   compileApplication,
@@ -48,10 +54,20 @@ export async function prepareInfrastructure(
     data = parseInput(PrepareInfrastructure, input);
   assertInfrastructureFresh(state, actor);
   return write(state.store, async (tx) => {
-    await environmentFor(tx, actor, data.projectId, data.environmentId);
+    const now = state.now();
+    const environment = await environmentFor(
+      tx,
+      actor,
+      data.projectId,
+      data.environmentId,
+      false,
+      false,
+      now,
+    );
     const request = await requestFor(tx, actor, key, "infrastructure.prepare", data);
     if (request.existing)
       return preparationView(await preparationFor(tx, request.existing.resourceId));
+    await assertCellAdmission(tx, environment, now);
     const [project] = await tx
       .select()
       .from(schema.projects)
@@ -65,8 +81,14 @@ export async function prepareInfrastructure(
         "Declare desired topology before preparing a workload",
         409,
       );
-    const existing = await tx.select().from(schema.infrastructurePreparations);
-    const manifests = existing.map(preparationManifest);
+    // Address ownership begins at admission. Historical and abandoned drafts cannot exhaust a pool.
+    const reservations = await tx
+      .select({
+        ipv4: schema.infrastructureAllocations.ipv4Subnet,
+        ipv6: schema.infrastructureAllocations.ipv6Subnet,
+      })
+      .from(schema.infrastructureAllocations)
+      .where(ne(schema.infrastructureAllocations.state, "released"));
     const allocationId = randomUUID(),
       id = randomUUID();
     const manifest = compileApplication(data.workload, {
@@ -76,11 +98,11 @@ export async function prepareInfrastructure(
       providerBinding: inventory.observation?.providerBinding ?? null,
       ipv4Subnet: allocatePrivateSubnet(
         inventory.desired.pool.ipv4Pool,
-        manifests.map((item) => item.network.ipv4Subnet),
+        reservations.map((item) => item.ipv4),
       ),
       ipv6Subnet: allocatePrivateSubnet(
         inventory.desired.pool.ipv6Pool,
-        manifests.map((item) => item.network.ipv6Subnet),
+        reservations.map((item) => item.ipv6),
       ),
     });
     const row = {
@@ -131,10 +153,21 @@ export async function validatePreparation(
 ) {
   const preparation = await preparationFor(tx, id),
     manifest = preparationManifest(preparation);
+  const now = state.now();
+  const environment = await environmentFor(
+    tx,
+    { id: "infrastructure-admission", kind: "service", projectIds: [preparation.projectId] },
+    preparation.projectId,
+    preparation.environmentId,
+    false,
+    false,
+    now,
+  );
+  await assertCellAdmission(tx, environment, now);
   const inventory = await inventoryFor(tx);
   if (
     !state.provider?.qualified ||
-    observationReasons(inventory.observation, state.now()).length ||
+    observationReasons(inventory.observation, now).length ||
     !inventory.desired ||
     !inventory.observation
   )
@@ -192,7 +225,7 @@ export async function validatePreparation(
       storageGiB: manifest.limits.dataGiB,
       pids: manifest.limits.pids,
     },
-    allocationId,
+    { existingId: allocationId },
   );
   return { preparation, manifest };
 }

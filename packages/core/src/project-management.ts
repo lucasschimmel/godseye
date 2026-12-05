@@ -8,9 +8,10 @@ import {
   type UpdateProjectInput,
 } from "@godseye/contracts";
 import { type Store, schema } from "@godseye/store";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { DomainError, parseInput } from "./errors.js";
 import { environmentFor, foundationState, recordRequest, requestFor } from "./foundation-data.js";
+import { validateEnvironmentCapacity } from "./infra-state.js";
 import { appendAudit, write } from "./journal.js";
 import { type Actor, assertOwner } from "./policy.js";
 import { assertProjectMutable } from "./project-lifecycle-view.js";
@@ -146,11 +147,36 @@ export async function updateEnvironment(
     revision(environment.revision, data.expectedRevision);
     if (project.environments.some((env) => env.id !== environmentId && env.name === data.name))
       throw new DomainError("NAME_CONFLICT", "Environment name already exists", 409);
+    const now = new Date();
+    if (environment.expiresAt && environment.expiresAt <= now) {
+      const [cell] = await tx
+        .select({ id: schema.infrastructureAllocations.id })
+        .from(schema.infrastructureAllocations)
+        .where(
+          and(
+            eq(schema.infrastructureAllocations.environmentId, environmentId),
+            ne(schema.infrastructureAllocations.state, "released"),
+          ),
+        )
+        .limit(1);
+      if (cell)
+        throw new DomainError(
+          "ENVIRONMENT_EXPIRED",
+          "An expired environment with a retained runtime cell cannot be renewed",
+          409,
+        );
+    }
+    if (
+      data.cpuMilliCores < environment.cpuMilliCores ||
+      data.memoryMiB < environment.memoryMiB ||
+      data.diskGiB < environment.diskGiB
+    )
+      await validateEnvironmentCapacity(tx, environmentId, null, { limits: data });
     await tx
       .update(schema.environments)
       .set({
         name: data.name,
-        expiresAt: expiry(data.expiresAt, environment.kind === "preview", new Date()),
+        expiresAt: expiry(data.expiresAt, environment.kind === "preview", now),
         memoryMiB: data.memoryMiB,
         cpuMilliCores: data.cpuMilliCores,
         diskGiB: data.diskGiB,
@@ -159,7 +185,7 @@ export async function updateEnvironment(
       .where(eq(schema.environments.id, environmentId));
     await tx
       .update(schema.projects)
-      .set({ revision: project.revision + 1, updatedAt: new Date() })
+      .set({ revision: project.revision + 1, updatedAt: now })
       .where(eq(schema.projects.id, projectId));
     await recordRequest(
       tx,

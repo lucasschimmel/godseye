@@ -26,6 +26,18 @@ interface PreparedCell {
   material: Awaited<ReturnType<typeof openLocalInngestMaterial>>;
   integration?: ReturnType<typeof createInngestCell>;
 }
+export const applicationJobHandlers: NonNullable<JobOptions["handlers"]> = new Map([
+  [
+    "application.archive",
+    {
+      async execute(context) {
+        return context.event
+          ? { status: "succeeded", evidenceRef: `application-event:${context.event.id}` }
+          : { status: "failed", evidenceRef: "application:event-missing" };
+      },
+    },
+  ],
+]);
 /** Local composition attached to the real owner Store; it never creates owner accounts or projects. */
 export async function prepareLocalInngest(options: {
   store: Store;
@@ -33,6 +45,7 @@ export async function prepareLocalInngest(options: {
   stateDirectory: string;
   cells: LocalInngestCell[];
   applicationRoutes?: LocalApplicationOptions["routes"];
+  postgres?: LocalApplicationOptions["postgres"];
 }) {
   const cells = parseInngestCells(JSON.stringify(options.cells));
   const rootDirectory = resolve(options.rootDirectory),
@@ -101,6 +114,7 @@ export async function prepareLocalInngest(options: {
       const backend = await openLocalApplication({
         directory: resolve(rootDirectory, "applications", config.projectId, config.environmentId),
         scope: { projectId: config.projectId, environmentId: config.environmentId },
+        postgres: options.postgres,
         baseUrl: `http://127.0.0.1:${config.applicationPort}`,
         trustedOrigins: settings.allowedOrigins,
         registrationEnabled: settings.registrationEnabled,
@@ -147,22 +161,26 @@ export async function prepareLocalInngest(options: {
           );
           return cell?.backend.readJobEvent(id);
         },
-        handlers: new Map([
-          [
-            "application.archive",
-            {
-              async execute(context) {
-                return context.event
-                  ? { status: "succeeded", evidenceRef: `application-event:${context.event.id}` }
-                  : { status: "failed", evidenceRef: "application:event-missing" };
-              },
-            },
-          ],
-        ]),
+        handlers: applicationJobHandlers,
       }
     : {};
   return {
     jobs,
+    evidence(environmentId: string) {
+      const cell = prepared.find(({ config }) => config.environmentId === environmentId);
+      if (
+        !started ||
+        closing ||
+        !cell?.integration ||
+        !cell.backend.state.store.healthy ||
+        !engines.length
+      )
+        throw new Error("Application identity or Inngest runtime is unavailable");
+      return {
+        identity: cell.backend.state.store.id,
+        jobs: `inngest:${cell.config.environmentId}`,
+      };
+    },
     bind(engine: InfrastructureEngine) {
       if (infrastructure || started || closing)
         throw new Error("Local Inngest is already bound or closed");

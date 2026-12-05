@@ -194,16 +194,22 @@ describe("ServerPostgresTransport", () => {
       "",
     ].join("\n");
 
-    const inspection = await t.inspect(scope, null);
+    const inspection = await t.inspect(scope, null, profile);
 
     expect(inspection).toMatchObject({
       running: true,
       quotaEnforced: true,
       independentInstance: true,
       privateNetwork: true,
+      configurationHash: profile.configurationHash,
       dataVolume: profile.dataVolume,
       systemIdentifier: "7400000000000001",
     });
+    await host.call("file-write", [scope.allocationId, "config"], {
+      stdin: "listen_addresses = '127.0.0.1'\n",
+    });
+    const drift = await t.inspect(scope, null, profile);
+    expect(drift?.configurationHash).not.toBe(profile.configurationHash);
   });
   it("reports an unenforced quota when the project limit is zero", async () => {
     const host = new FakeHost();
@@ -214,7 +220,7 @@ describe("ServerPostgresTransport", () => {
     const base = `/srv/godseye/pg/${scope.allocationId}`;
     host.storage = `${profile.dataVolume}\t${base}/data\t0\t0\n${profile.walVolume}\t${base}/wal\t0\t0\n`;
 
-    const inspection = await t.inspect(scope, null);
+    const inspection = await t.inspect(scope, null, profile);
 
     expect(inspection?.quotaEnforced).toBe(false);
   });
@@ -225,7 +231,7 @@ describe("ServerPostgresTransport", () => {
     await t.create(scope, profile);
     host.storage = `${profile.dataVolume}\t/elsewhere/data\t${gib(profile.storage.dataQuotaGiB)}\t0\n${profile.walVolume}\t/elsewhere/wal\t${gib(profile.storage.walQuotaGiB)}\t0\n`;
 
-    const inspection = await t.inspect(scope, null);
+    const inspection = await t.inspect(scope, null, profile);
 
     expect(inspection?.independentInstance).toBe(false);
   });
@@ -242,7 +248,8 @@ describe("ServerPostgresTransport", () => {
     expect(host.calls.at(-1)?.args).toEqual([scope.allocationId, "enable"]);
   });
   it("returns null for an unknown allocation", async () => {
-    await expect(transport(new FakeHost()).inspect(scopeFor().scope, null)).resolves.toBeNull();
+    const { scope, profile } = scopeFor();
+    await expect(transport(new FakeHost()).inspect(scope, null, profile)).resolves.toBeNull();
   });
   it("disables the timers before stopping the allocation's own systemd instance", async () => {
     const host = new FakeHost();

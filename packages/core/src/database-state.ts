@@ -200,6 +200,6 @@ export async function validateDatabasePreparation(
       existingId,
     );
   if ((!readOnlyReconciliation || promoteReadiness) && intent !== "suspend")
-    await validateEnvironmentCapacity(tx, env.id, databaseCapacity(row.profile), existingId);
+    await validateEnvironmentCapacity(tx, env.id, databaseCapacity(row.profile), { existingId });
   return row;
 }
