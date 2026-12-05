@@ -26,6 +26,20 @@ const Parameters = z.array(
   z.object({ parameters: z.array(z.object({ name: z.string(), value: z.unknown() })).optional() }),
 );
 
+const COMMIT_SHA = /^[a-f0-9]{40}$/;
+const Revision = z.object({
+  lastBuiltRevision: z.object({
+    SHA1: z.string(),
+    branch: z.array(z.object({ name: z.string() })).optional(),
+  }),
+});
+const BRANCH_NAME = /^[A-Za-z0-9._/-]{1,200}$/;
+const REMOTE_PREFIX = /^(refs\/remotes\/origin\/|origin\/|refs\/heads\/)/;
+
+/**
+ * Branch of a build: the BRANCH parameter when the job takes one, otherwise the branch the git
+ * plugin recorded for the workspace checkout (last revision, remote prefix stripped).
+ */
 function branchOf(actions: unknown[]): string | null {
   for (const action of actions) {
     const parsed = Parameters.element.safeParse(action);
@@ -35,11 +49,16 @@ function branchOf(actions: unknown[]): string | null {
     if (typeof found?.value === "string" && found.value.length > 0 && found.value.length <= 200)
       return found.value;
   }
-  return null;
+  let recorded: string | null = null;
+  for (const action of actions) {
+    const parsed = Revision.safeParse(action);
+    const name = parsed.success ? parsed.data.lastBuiltRevision.branch?.[0]?.name : undefined;
+    if (name === undefined) continue;
+    const short = name.replace(REMOTE_PREFIX, "");
+    if (BRANCH_NAME.test(short)) recorded = short;
+  }
+  return recorded;
 }
-
-const COMMIT_SHA = /^[a-f0-9]{40}$/;
-const Revision = z.object({ lastBuiltRevision: z.object({ SHA1: z.string() }) });
 
 /**
  * Commit the git plugin recorded for the build; null unless it is a full lowercase SHA-1. A job
