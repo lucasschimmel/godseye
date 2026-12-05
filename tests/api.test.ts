@@ -33,6 +33,16 @@ describe("explicit local configuration", () => {
   it("T01 refuses startup without an explicit local-mode choice", () => {
     expect(() => loadConfiguration({})).toThrow();
   });
+
+  it("refuses conflicting or relative GitHub webhook key sources", () => {
+    const env = { GODSEYE_MODE: "local", GODSEYE_GITHUB_WEBHOOK_KEY_FILE: "relative.key" };
+    expect(() => loadConfiguration({ ...env, GODSEYE_GITHUB_WEBHOOK_KEY: webhookKey })).toThrow(
+      "Select exactly one GitHub webhook key source",
+    );
+    expect(() => loadConfiguration(env)).toThrow(
+      "Private runtime bindings require an absolute file path",
+    );
+  });
 });
 
 // T-AC-04: authenticate the raw HTTP bytes before recording CI intent.

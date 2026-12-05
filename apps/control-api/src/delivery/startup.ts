@@ -10,6 +10,8 @@ import { DockerRuntime } from "./docker-runtime.js";
 import { DOMAIN_ROUTE_SUFFIX } from "./domain-routes.js";
 import { createGithubSourceProvider } from "./github-app-auth.js";
 import { JenkinsClient } from "./jenkins-client.js";
+import { SocketPreviewRuntime } from "./preview-runtime-helper.js";
+import { deliveryQualificationReceipt } from "./qualification-receipt.js";
 import { RegistryClient } from "./registry-client.js";
 import { createTlsProbe } from "./tls-probe.js";
 import { DockerJenkinsTransport } from "./transport.js";
@@ -49,6 +51,7 @@ const Delivery = z
       .object({
         cnameTarget: Host,
         publicIpv4: z.array(z.ipv4()).min(1).max(4),
+        publicIpv6: z.array(z.ipv6()).max(4).optional(),
         resolvers: z
           .array(z.union([z.ipv4(), z.ipv6()]))
           .max(4)
@@ -56,13 +59,20 @@ const Delivery = z
       })
       .strict()
       .optional(),
-    runtime: z
-      .object({
-        caddyContainer: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/),
-        routeDirectory: Path,
-        containerPort: z.number().int().min(1024).max(65535).optional(),
-      })
-      .strict(),
+    qualification: z
+      .object({ path: Path, publicKeyPem: z.string().min(1).max(4096) })
+      .strict()
+      .optional(),
+    runtime: z.union([
+      z.object({ previewHelperSocket: z.literal("/run/godseye-delivery-preview.sock") }).strict(),
+      z
+        .object({
+          caddyContainer: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/),
+          routeDirectory: Path,
+          containerPort: z.number().int().min(1024).max(65535).optional(),
+        })
+        .strict(),
+    ]),
   })
   .strict();
 const RegistryCredentials = z.object({ user: z.string(), password: z.string() }).strict();
@@ -103,19 +113,27 @@ export function configuredDelivery(env: NodeJS.ProcessEnv): ConfiguredDelivery {
       apiToken: readPrivateText(binding.jenkins.tokenPath).trim(),
       jobName: binding.jenkins.jobName,
     });
-    const runtime = new DockerRuntime({
-      registry,
-      routes: new FileRouteStore(binding.runtime.routeDirectory),
-      domainRoutes: new FileRouteStore(binding.runtime.routeDirectory, DOMAIN_ROUTE_SUFFIX),
-      run: execCommandRunner,
-      caddyContainer: binding.runtime.caddyContainer,
-      appDomain: binding.provider.appDomain,
-      ...(binding.runtime.containerPort ? { containerPort: binding.runtime.containerPort } : {}),
-    });
+    const direct = "routeDirectory" in binding.runtime ? binding.runtime : undefined;
+    if (direct && env.GODSEYE_MODE === "server")
+      throw new Error("Server delivery requires the preview runtime helper");
+    const runtime = direct
+      ? new DockerRuntime({
+          registry,
+          routes: new FileRouteStore(direct.routeDirectory),
+          domainRoutes: new FileRouteStore(direct.routeDirectory, DOMAIN_ROUTE_SUFFIX),
+          run: execCommandRunner,
+          caddyContainer: direct.caddyContainer,
+          appDomain: binding.provider.appDomain,
+          ...(direct.containerPort ? { containerPort: direct.containerPort } : {}),
+        })
+      : new SocketPreviewRuntime("/run/godseye-delivery-preview.sock");
     if (binding.domains) {
+      if (!(runtime instanceof DockerRuntime))
+        throw new Error("Custom domain publication is outside the preview helper scope");
       const target: DomainTarget = {
         cname: binding.domains.cnameTarget,
         ipv4: binding.domains.publicIpv4,
+        ...(binding.domains.publicIpv6 ? { ipv6: binding.domains.publicIpv6 } : {}),
         platformDomain: binding.provider.appDomain,
       };
       result.domains = {
@@ -132,6 +150,11 @@ export function configuredDelivery(env: NodeJS.ProcessEnv): ConfiguredDelivery {
     result.deliveryProvider = new ManagedDeliveryProvider(
       { ...provider, previewDomain: appDomain },
       new DockerJenkinsTransport(new JenkinsBuildBackend(jenkins, registry), runtime),
+      binding.qualification &&
+        deliveryQualificationReceipt(
+          binding.qualification.publicKeyPem,
+          binding.qualification.path,
+        ),
     );
   }
   return result;

@@ -4,12 +4,14 @@ import { DOMAIN_CHALLENGE_LABEL, DOMAIN_CHALLENGE_PREFIX } from "@godseye/contra
 export interface DomainResolver {
   cname(hostname: string): Promise<string[]>;
   ipv4(hostname: string): Promise<string[]>;
+  ipv6(hostname: string): Promise<string[]>;
   txt(hostname: string): Promise<string[]>;
 }
 /** Where an owner points a custom name, and the platform domain that custom names must never shadow. */
 export interface DomainTarget {
   cname: string;
   ipv4: string[];
+  ipv6?: string[];
   platformDomain: string;
 }
 /** Writes the complete set of served custom hostnames of one environment (empty set removes them). */
@@ -54,8 +56,8 @@ export type RoutingResult =
   | { status: "elsewhere" };
 /**
  * CNAME to the platform host (chains followed, bounded) or A records that all belong to the platform
- * IPv4 set. A name that resolves only to foreign addresses, or to a mix, is `elsewhere`; a name with
- * no records at all is `none` (not yet configured).
+ * edge address set. Any AAAA answer, including one inherited through a CNAME, must point at an
+ * explicitly configured IPv6 edge. A mix of edge and foreign answers is `elsewhere`.
  */
 export async function evaluateRouting(
   resolver: DomainResolver,
@@ -64,18 +66,28 @@ export async function evaluateRouting(
 ): Promise<RoutingResult> {
   let current = hostname;
   let sawCname = false;
+  let atPlatform = false;
   for (let hop = 0; hop < MAX_CNAME_HOPS; hop++) {
     const [next] = await resolver.cname(current);
     if (!next) break;
     sawCname = true;
     current = next.toLowerCase().replace(/\.$/, "");
-    if (current === target.cname.toLowerCase()) return { status: "ok", via: "cname" };
+    if (current === target.cname.toLowerCase()) {
+      atPlatform = true;
+      break;
+    }
   }
-  const addresses = await resolver.ipv4(hostname);
-  if (addresses.length > 0)
-    return addresses.every((address) => target.ipv4.includes(address))
-      ? { status: "ok", via: "a" }
-      : { status: "elsewhere" };
+  const [ipv4, ipv6] = await Promise.all([resolver.ipv4(hostname), resolver.ipv6(hostname)]);
+  const canonicalIpv6 = (address: string) => new URL(`http://[${address}]/`).hostname;
+  const allowedIpv6 = new Set(target.ipv6?.map(canonicalIpv6));
+  if (
+    ipv4.some((address) => !target.ipv4.includes(address)) ||
+    ipv6.some((address) => !allowedIpv6.has(canonicalIpv6(address)))
+  )
+    return { status: "elsewhere" };
+  if (atPlatform) return { status: "ok", via: "cname" };
+  // Direct-address verification requires an A record until the owner contract exposes IPv6 targets.
+  if (ipv4.length > 0) return { status: "ok", via: "a" };
   return sawCname ? { status: "elsewhere" } : { status: "none" };
 }
 

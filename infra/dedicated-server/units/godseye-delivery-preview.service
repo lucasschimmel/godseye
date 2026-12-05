@@ -1,0 +1,19 @@
+[Unit]
+Description=G.O.D.S.E.Y.E preview-only Docker and Caddy helper
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=root
+Group=godseye
+WorkingDirectory=/
+ExecStart=/usr/bin/node /usr/local/lib/godseye/delivery-preview-helper.mjs
+Environment=DOCKER_CONFIG=/etc/godseye/delivery-preview-docker
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/etc/godseye/caddy/apps.d
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_UNIX
+UMask=0027

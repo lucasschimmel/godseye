@@ -17,6 +17,14 @@ credentials:
               privateKeySource:
                 directEntry:
                   privateKey: "${readFile:/var/lib/jenkins/.ssh/id_ed25519_work}"
+          - basicSSHUserPrivateKey:
+              scope: SYSTEM
+              id: "godseye-delivery-build-ssh"
+              username: "godseye-delivery-build"
+              description: "SSH identity for the dedicated rootless delivery agent"
+              privateKeySource:
+                directEntry:
+                  privateKey: "${readFile:/var/lib/jenkins/.ssh/id_ed25519_delivery_build}"
 
 jenkins:
   nodes:
@@ -33,6 +41,20 @@ jenkins:
             host: "10.20.3.10"
             port: 22
             credentialsId: "godseye-work-ssh"
+            sshHostKeyVerificationStrategy: "knownHostsFileKeyVerificationStrategy"
+    - permanent:
+        name: "godseye-delivery-build"
+        nodeDescription: "Dedicated rootless delivery agent on godseye-work"
+        remoteFS: "/home/godseye-delivery-build/workspace"
+        numExecutors: 1
+        mode: EXCLUSIVE
+        labelString: "godseye-app-build"
+        retentionStrategy: "always"
+        launcher:
+          ssh:
+            host: "10.20.3.10"
+            port: 22
+            credentialsId: "godseye-delivery-build-ssh"
             sshHostKeyVerificationStrategy: "knownHostsFileKeyVerificationStrategy"
 EOF
 

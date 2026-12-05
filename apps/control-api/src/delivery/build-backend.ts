@@ -19,6 +19,7 @@ const sleepFor = (ms: number) => new Promise<void>((done) => setTimeout(done, ms
 export const JenkinsEvidenceDocument = z
   .object({
     version: z.literal(1),
+    sourceCommit: z.string().regex(/^[a-f0-9]{40}$/),
     imageDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
     checks: z
       .array(z.object({ name: z.string().regex(/^[a-z][a-z0-9.-]{0,63}$/), passed: z.boolean() }))
@@ -30,7 +31,8 @@ export const JenkinsEvidenceDocument = z
   .strict();
 
 /** Name of the image repository owned by a project inside the private registry. */
-export const imageName = (manifest: DeliveryManifest) => `p-${manifest.projectId}`;
+export const imageName = (manifest: Pick<DeliveryManifest, "projectId">) =>
+  `p-${manifest.projectId}`;
 /** Deterministic idempotency token: one Jenkins build per delivery scope and commit. */
 export const buildToken = (scope: DeliveryScope, manifest: DeliveryManifest) =>
   fingerprint({ scope, commit: manifest.source.commitSha, purpose: "jenkins-build" });
@@ -103,7 +105,12 @@ export class JenkinsBuildBackend {
     if (ran.IDEMPOTENCY_TOKEN !== token || Object.entries(expected).some(([k, v]) => ran[k] !== v))
       return null;
     const doc = JenkinsEvidenceDocument.safeParse(await this.jenkins.evidence(state.number));
-    if (!doc.success || doc.data.scanner.artifactDigest !== doc.data.imageDigest) return null;
+    if (
+      !doc.success ||
+      doc.data.sourceCommit !== manifest.source.commitSha ||
+      doc.data.scanner.artifactDigest !== doc.data.imageDigest
+    )
+      return null;
     const image = await this.registry.verify(imageName(manifest), doc.data.imageDigest);
     if (!image) return null;
     const base = {
