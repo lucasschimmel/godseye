@@ -14,12 +14,15 @@ TEMPLATES="${1:?directory containing godseye-bindings-render.hcl and godseye-raf
 BAO_ADDR="${GODSEYE_BAO_ADDR:-https://127.0.0.1:8200}"
 BAO_CACERT="${GODSEYE_BAO_CACERT:-/etc/openbao/bao.crt}"
 [ "$(id -u)" -eq 0 ] || { echo "Run as root (sudo)." >&2; exit 1; }
-[ -t 0 ] || { echo "Interactive terminal required (ssh -t)." >&2; exit 1; }
+[ -t 0 ] || [ "${GODSEYE_NONINTERACTIVE:-}" = 1 ] || { echo "Interactive terminal required (ssh -t), or GODSEYE_NONINTERACTIVE=1 with the secrets on stdin." >&2; exit 1; }
 command -v jq >/dev/null || { echo "jq is required." >&2; exit 1; }
 trap 'unset BAO_ADMIN_TOKEN ROLE_ID SECRET_ID' EXIT
 
-read -rs -p "Short-lived OpenBao admin token: " BAO_ADMIN_TOKEN
-echo >&2
+# The owner session script (p13-openbao-owner-session.sh) hands the token over in BAO_ADMIN_TOKEN so it is typed once.
+if [ -z "${BAO_ADMIN_TOKEN:-}" ]; then
+  read -rs -p "Short-lived OpenBao admin token: " BAO_ADMIN_TOKEN
+  echo >&2
+fi
 [ -n "$BAO_ADMIN_TOKEN" ] || { echo "Empty value refused." >&2; exit 1; }
 
 bao_get() { curl -fsS --cacert "$BAO_CACERT" -K <(printf 'header = "X-Vault-Token: %s"\n' "$BAO_ADMIN_TOKEN") "${BAO_ADDR}/v1/$1"; }
