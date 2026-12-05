@@ -11,7 +11,7 @@ import type { DatabaseEngine } from "./database.js";
 import { databasePreparationFor } from "./database-state.js";
 import { DomainError } from "./errors.js";
 import { assertFresh, foundationState, recordRequest, requestFor } from "./foundation-data.js";
-import { preparationFor } from "./infra-state.js";
+import { inventoryFor, observationReasons, preparationFor } from "./infra-state.js";
 import type { JobEngine } from "./jobs.js";
 import { appendAudit, fingerprint, write } from "./journal.js";
 import type { Actor } from "./policy.js";
@@ -57,6 +57,63 @@ const rowView = (row: Row) =>
     state: row.state,
     errorCode: row.errorCode,
   });
+
+async function initializeFreeCellBudget(tx: DatabaseAccess, projectId: string) {
+  await tx
+    .insert(schema.budgetAccounts)
+    .values({ projectId, limitMicros: 0, reservedMicros: 0, spentMicros: 0, revision: 0 })
+    .onConflictDoNothing({ target: schema.budgetAccounts.projectId });
+  const [account] = await tx
+    .select()
+    .from(schema.budgetAccounts)
+    .where(eq(schema.budgetAccounts.projectId, projectId));
+  if (!account || account.reservedMicros + account.spentMicros > account.limitMicros)
+    throw new DomainError("BUDGET_EXCEEDED", "The project cannot reserve a zero-cost cell", 409);
+}
+
+async function assertUnusedCellEnvironment(tx: DatabaseAccess, environmentId: string) {
+  const allocations = await Promise.all([
+    tx
+      .select({ id: schema.infrastructureAllocations.id })
+      .from(schema.infrastructureAllocations)
+      .where(eq(schema.infrastructureAllocations.environmentId, environmentId))
+      .limit(1),
+    tx
+      .select({ id: schema.databaseAllocations.id })
+      .from(schema.databaseAllocations)
+      .where(eq(schema.databaseAllocations.environmentId, environmentId))
+      .limit(1),
+  ]);
+  if (allocations.some((records) => records.length))
+    throw new DomainError(
+      "ENVIRONMENT_ALLOCATED",
+      "Composed admission requires unused preparations",
+      409,
+    );
+}
+
+async function assertCurrentCellPreparations(
+  tx: DatabaseAccess,
+  application: Awaited<ReturnType<typeof preparationFor>>,
+  database: Awaited<ReturnType<typeof databasePreparationFor>>,
+  now: Date,
+) {
+  const inventory = await inventoryFor(tx);
+  if (!inventory.desired || observationReasons(inventory.observation, now).length)
+    throw new DomainError("CAPABILITY_UNAVAILABLE", "Fresh qualified capacity is required", 503);
+  if (
+    [application, database].some(
+      (item) =>
+        item.inventoryRevision !== inventory.revision ||
+        item.observationRevision !== inventory.observationRevision,
+    )
+  )
+    throw new DomainError(
+      "OBSERVATION_CHANGED",
+      "Both preparations must match current measurements",
+      409,
+    );
+}
 
 export class CellProvisioner {
   private readonly activating = new Set<string>();
@@ -119,13 +176,13 @@ export class CellProvisioner {
         .select()
         .from(schema.cellProvisioning)
         .where(eq(schema.cellProvisioning.environmentId, application.environmentId));
-      if (existing) {
-        if (existing.intentHash !== intentHash)
-          throw new DomainError(
-            "REVISION_CONFLICT",
-            "The environment already has a different composed operation",
-            409,
-          );
+      if (receipt.existing && receipt.existing.resourceId !== existing?.id)
+        throw new DomainError("REVISION_CONFLICT", "The recorded cell intent was superseded", 409);
+      if (existing?.intentHash === intentHash) {
+        if (existing.state === "preparing") {
+          await assertCurrentCellPreparations(tx, application, database, now());
+          await initializeFreeCellBudget(tx, application.projectId);
+        }
         if (!receipt.existing)
           await recordRequest(
             tx,
@@ -137,34 +194,55 @@ export class CellProvisioner {
           );
         return existing;
       }
-      const [appAllocation] = await tx
-        .select()
-        .from(schema.infrastructureAllocations)
-        .where(eq(schema.infrastructureAllocations.id, application.allocationId));
-      const [dbAllocation] = await tx
-        .select()
-        .from(schema.databaseAllocations)
-        .where(eq(schema.databaseAllocations.id, database.allocationId));
-      if (appAllocation || dbAllocation)
-        throw new DomainError(
-          "ENVIRONMENT_ALLOCATED",
-          "Composed admission requires unused preparations",
-          409,
+      await assertCurrentCellPreparations(tx, application, database, now());
+      await assertUnusedCellEnvironment(tx, application.environmentId);
+      if (existing) {
+        if (existing.state !== "preparing" || !existing.errorCode)
+          throw new DomainError("REVISION_CONFLICT", "The cell already has an active intent", 409);
+        const previous = await Promise.all([
+          preparationFor(tx, existing.applicationPreparationId),
+          databasePreparationFor(tx, existing.databasePreparationId),
+        ]);
+        if (previous.some((item) => item.observationRevision >= application.observationRevision))
+          throw new DomainError(
+            "REVISION_CONFLICT",
+            "The cell needs two new preparations after a staging failure",
+            409,
+          );
+      }
+      await initializeFreeCellBudget(tx, application.projectId);
+      const values = {
+        id: application.allocationId,
+        projectId: application.projectId,
+        environmentId: application.environmentId,
+        applicationPreparationId: application.id,
+        databasePreparationId: database.id,
+        databaseAllocationId: database.allocationId,
+        intentHash,
+        state: "preparing" as const,
+        errorCode: null,
+        updatedAt: now(),
+      };
+      const [row] = existing
+        ? await tx
+            .update(schema.cellProvisioning)
+            .set(values)
+            .where(
+              and(
+                eq(schema.cellProvisioning.id, existing.id),
+                eq(schema.cellProvisioning.state, "preparing"),
+              ),
+            )
+            .returning()
+        : await tx.insert(schema.cellProvisioning).values(values).returning();
+      if (existing && row)
+        await appendAudit(
+          tx,
+          actor,
+          row.projectId,
+          "cell.provisioning.reprepared",
+          `Cell ${row.id} supersedes unallocated failed intent ${existing.id}`,
         );
-      const [row] = await tx
-        .insert(schema.cellProvisioning)
-        .values({
-          id: application.allocationId,
-          projectId: application.projectId,
-          environmentId: application.environmentId,
-          applicationPreparationId: application.id,
-          databasePreparationId: database.id,
-          databaseAllocationId: database.allocationId,
-          intentHash,
-          state: "preparing",
-          updatedAt: now(),
-        })
-        .returning();
       if (!row)
         throw new DomainError("JOURNAL_INCONSISTENT", "Cell intent could not be recorded", 500);
       await recordRequest(

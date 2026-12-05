@@ -171,6 +171,12 @@ function CellDetails({
     <>
       <p role="status">{states[cell.state]}</p>
       {cell.errorCode && <p className="mono">{cell.errorCode}</p>}
+      {cell.state === "preparing" && cell.errorCode && (
+        <p>
+          Pour reprendre une admission sans allocation, actualisez les mesures et préparez à nouveau
+          Docker et PostgreSQL pour cet environnement.
+        </p>
+      )}
       <p className="mono">Allocation PostgreSQL {cell.databaseAllocationId}</p>
       {transition.isError && <Failure error={transition.error} />}
       <div className="infra-actions">
