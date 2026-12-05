@@ -13,7 +13,7 @@ jenkins:
         - id: "${JENKINS_READER_ID}"
           password: "${JENKINS_READER_PASSWORD}"
   authorizationStrategy:
-    globalMatrix:
+    projectMatrix:
       entries:
         - user:
             name: "${JENKINS_OWNER_ID}"
@@ -24,6 +24,13 @@ jenkins:
             permissions:
               - "Overall/Read"
               - "Job/Read"
+        # Fixture dispatch identity: global read only. Its Item/Read and Item/Build grants live on the
+        # godseye-preview-fixture-build job, which is managed outside this file (see
+        # docs/development/application-delivery.md); project matrix keeps those per-job grants.
+        - user:
+            name: "godseye-fixture-dispatch"
+            permissions:
+              - "Overall/Read"
 security:
   gitHostKeyVerificationConfiguration:
     sshHostKeyVerificationStrategy: "knownHostsFileVerificationStrategy"

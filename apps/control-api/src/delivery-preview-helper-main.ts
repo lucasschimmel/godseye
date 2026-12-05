@@ -90,7 +90,14 @@ const server = createServer(
       })
       .catch((error: unknown) => {
         const refused = error instanceof PreviewRequestRefused;
-        if (!refused) process.stderr.write("Preview runtime operation failed\n");
+        if (!refused) {
+          // Class and message only (no request body): enough to tell a pull, TLS or Caddy failure apart.
+          const name = error instanceof Error ? error.name : typeof error;
+          const message = error instanceof Error ? error.message : String(error);
+          process.stderr.write(
+            `Preview runtime operation failed: ${name}: ${message.replace(/\s+/g, " ").slice(0, 300)}\n`,
+          );
+        }
         res.writeHead(refused ? 403 : 502, { connection: "close" });
         res.end();
       });

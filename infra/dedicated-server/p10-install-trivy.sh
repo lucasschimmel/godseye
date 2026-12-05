@@ -6,7 +6,7 @@ TRIVY_VERSION="${TRIVY_VERSION:-0.76.2}"            # verified latest on 2026-11
 ARCHIVE="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
 BASE_URL="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
 CACHE_DIR="${TRIVY_CACHE_DIR:-/var/cache/godseye-trivy}"
-BUILD_USER="${GODSEYE_APP_BUILD_USER:-jenkins-agent}"
+BUILD_USER="${GODSEYE_APP_BUILD_USER:-godseye-delivery-build}"
 BUILD_GROUP="$(id -gn "${BUILD_USER}")"
 
 cd /tmp
