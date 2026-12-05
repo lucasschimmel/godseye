@@ -7,6 +7,8 @@ import {
   buildBadge,
   formatDuration,
   hasRunningBuild,
+  lastGreenPlatformBuild,
+  onlineBuildAgents,
   safeBuildUrl,
 } from "../apps/console/src/lib/platform-builds";
 
@@ -89,5 +91,38 @@ describe("platform builds helpers", () => {
     expect(safeBuildUrl("http://user:pw@host/")).toBeNull();
     expect(safeBuildUrl("javascript:alert(1)")).toBeNull();
     expect(safeBuildUrl("http://10.20.1.10:8080/job/a/1/")).toBe("http://10.20.1.10:8080/job/a/1/");
+  });
+});
+
+describe("platform chain qualification", () => {
+  it("qualifies only on a finished green build of the main job, read from live data", () => {
+    expect(lastGreenPlatformBuild(undefined)).toBeNull();
+    expect(lastGreenPlatformBuild({ state: "not_connected", reason: "LOCAL_MODE" })).toBeNull();
+    expect(lastGreenPlatformBuild(connected([]))).toBeNull();
+    expect(
+      lastGreenPlatformBuild(
+        connected([build(9, { result: null, building: true }), build(8, { result: "FAILURE" })]),
+      ),
+    ).toBeNull();
+    expect(
+      lastGreenPlatformBuild(connected([build(9, { result: "FAILURE" }), build(8)]))?.number,
+    ).toBe(8);
+  });
+
+  it("counts online agents with executors and ignores an unreadable fleet", () => {
+    const view = connected([build(1)]);
+    expect(onlineBuildAgents(view)).toBe(0);
+    const agent = { executors: 1, busy: false, offlineReason: null };
+    if (view.state !== "connected") throw new Error("fixture");
+    view.infrastructure = {
+      state: "observed",
+      agents: [
+        { name: "a", online: true, ...agent },
+        { name: "b", online: false, ...agent },
+        { name: "c", online: true, ...agent, executors: 0 },
+      ],
+      queue: { length: 0, stuck: 0, oldestWaitMs: null },
+    };
+    expect(onlineBuildAgents(view)).toBe(1);
   });
 });

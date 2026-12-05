@@ -142,6 +142,41 @@ describe("JenkinsPlatformBuildSource", () => {
     expect(builds[1]).toMatchObject({ result: "FAILURE", durationMs: 5_000, branch: null });
     expect(requested[0]).toContain("/job/godseye-platform-candidate/api/json?tree=");
     expect(decodeURIComponent(requested[0] ?? "")).toContain("{0,8}");
+    expect(decodeURIComponent(requested[0] ?? "")).toContain(
+      "lastBuiltRevision[SHA1,branch[name]]",
+    );
+  });
+
+  it("reads the branch the git plugin recorded when the job has no BRANCH parameter", async () => {
+    const sha = "c".repeat(40);
+    const source = sourceFor(async () =>
+      jsonResponse({
+        builds: [
+          {
+            number: 35,
+            result: "SUCCESS",
+            building: false,
+            timestamp: 1_790_000_000_000,
+            duration: 1_000,
+            actions: [
+              {},
+              { lastBuiltRevision: { SHA1: sha, branch: [{ name: "refs/remotes/origin/main" }] } },
+            ],
+          },
+          {
+            number: 34,
+            result: "SUCCESS",
+            building: false,
+            timestamp: 1_789_000_000_000,
+            duration: 1_000,
+            actions: [{ lastBuiltRevision: { SHA1: sha, branch: [{ name: "origin/$(bad)" }] } }],
+          },
+        ],
+      }),
+    );
+    const builds = await source.recentBuilds("godseye-platform", 8);
+    expect(builds[0]).toMatchObject({ branch: "main", commitSha: sha });
+    expect(builds[1]).toMatchObject({ branch: null, commitSha: sha });
   });
 
   it.each([
