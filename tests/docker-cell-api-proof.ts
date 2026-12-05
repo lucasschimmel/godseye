@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -13,12 +13,12 @@ import {
 } from "@godseye/contracts";
 import { InfrastructureEngine } from "@godseye/core";
 import { serve } from "@hono/node-server";
-import { z } from "zod";
 import { createApp } from "../apps/control-api/src/app.js";
 import { configuredCellProviders } from "../apps/control-api/src/cell-providers.js";
 import { createComposedCellRuntime } from "../apps/control-api/src/composed-cell-runtime.js";
 import { loadConfiguration } from "../apps/control-api/src/config.js";
 import { configuredDockerCells } from "../apps/control-api/src/docker-cell-client.js";
+import { FileView } from "../packages/app-backend/src/index.js";
 import { ownerAuthFixture } from "./owner-auth-fixture.js";
 
 async function proof() {
@@ -57,21 +57,6 @@ async function proof() {
           stateDirectory,
           postgres: postgres.applicationPostgres,
           signal: controller.signal,
-          applicationRoutes: (routes) => {
-            routes.post(
-              "/proof",
-              z.object({}).strict(),
-              z.object({ accepted: z.literal(true) }),
-              async (context) => {
-                await context.emitEvent({
-                  type: "file.created",
-                  payload: { fixture: true },
-                  idempotencyKey: randomUUID(),
-                });
-                return { accepted: true };
-              },
-            );
-          },
           cells: [
             {
               projectId: bound.id,
@@ -383,13 +368,44 @@ async function composedProof(options: {
   if (!account.user?.id || !cookie)
     throw new Error("Application signup did not yield an identity session");
   console.info("PASS application identity created through the cell API on PostgreSQL");
-  const eventResponse = await fetch(`${origin}/api/app/v1/custom/proof`, {
-    method: "POST",
-    headers: { ...headers, cookie, "Idempotency-Key": randomUUID() },
-    body: "{}",
+  const bytes = Buffer.from("Disposable archive proof");
+  const fileApi = `${origin}/api/app/v1/files`;
+  const postFile = async (url: string, input: unknown, key: string) => {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { ...headers, cookie, "Idempotency-Key": key },
+      body: JSON.stringify(input),
+    });
+    if (!response.ok) throw new Error(`File operation failed (${response.status})`);
+    return FileView.parse(await response.json());
+  };
+  const upload = await postFile(
+    fileApi,
+    {
+      name: "proof.txt",
+      contentType: "text/plain",
+      size: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    },
+    randomUUID(),
+  );
+  const chunk = await fetch(`${fileApi}/${upload.id}/content`, {
+    method: "PUT",
+    headers: {
+      ...headers,
+      cookie,
+      "content-type": "application/octet-stream",
+      "Upload-Offset": "0",
+      "If-Match": String(upload.revision),
+    },
+    body: bytes,
   });
-  if (!eventResponse.ok)
-    throw new Error(`Application event publication failed (${eventResponse.status})`);
+  if (!chunk.ok) throw new Error(`File chunk failed (${chunk.status})`);
+  const appended = FileView.parse(await chunk.json());
+  const complete = `${fileApi}/${upload.id}/complete`;
+  const completionKey = randomUUID();
+  await postFile(complete, { expectedRevision: appended.revision }, completionKey);
+  await postFile(complete, { expectedRevision: appended.revision }, completionKey);
   const deadline = Date.now() + 30000;
   let archiveRun: string | undefined;
   do {
