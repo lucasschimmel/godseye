@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { DomainError, parseInput } from "./errors.js";
 import { appendAudit, existingRequest, fingerprint, write } from "./journal.js";
 import { type Actor, assertOwner, assertTransition } from "./policy.js";
+import { assertProjectMutable } from "./project-lifecycle-view.js";
 import { getProject } from "./projects.js";
 
 export const operationView = (row: typeof schema.operations.$inferSelect): OperationView => ({
@@ -50,6 +51,9 @@ export async function requestOperation(
       return operationView(row);
     }
     const project = await getProject(tx, actor, projectId);
+    await assertProjectMutable(tx, projectId);
+    if (project.status === "suspended")
+      throw new DomainError("PROJECT_SUSPENDED", "Suspended projects cannot be validated", 409);
     if (project.revision !== data.expectedRevision)
       throw new DomainError(
         "REVISION_CONFLICT",

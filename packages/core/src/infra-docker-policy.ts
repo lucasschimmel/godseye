@@ -1,6 +1,11 @@
 import type { CompiledApplication } from "./infra-policy.js";
 import type { ProviderScope } from "./infra-provider.js";
 
+export const ISOLATED_BRIDGE_OPTIONS = {
+  "com.docker.network.bridge.gateway_mode_ipv4": "isolated",
+  "com.docker.network.bridge.gateway_mode_ipv6": "isolated",
+} as const;
+
 export function dockerOwnershipLabels(scope: ProviderScope) {
   return {
     "gse.allocation": scope.allocationId,
@@ -20,6 +25,7 @@ export function renderDockerNetwork(scope: ProviderScope, manifest: CompiledAppl
     Attachable: false,
     CheckDuplicate: true,
     Labels: dockerOwnershipLabels(scope),
+    Options: { ...ISOLATED_BRIDGE_OPTIONS },
     IPAM: {
       Driver: "default",
       Config: [{ Subnet: manifest.network.ipv4Subnet }, { Subnet: manifest.network.ipv6Subnet }],

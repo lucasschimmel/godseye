@@ -59,4 +59,5 @@ export interface InfrastructureProvider {
     scope: ProviderScope,
     sandbox: ProviderResource,
   ): Promise<{ stopped: boolean; evidence: string }>;
+  release?(scope: ProviderScope, manifest: CompiledApplication): Promise<void>;
 }

@@ -49,6 +49,7 @@ describe("Docker effective profile protocol (not live containment qualification)
     "publish all ports",
     "actual published port",
     "missing IPv6 filter",
+    "host-addressable IPv6 bridge",
     "unproved quota",
     "wrong image ID",
   ])("T-AC-20 T04 refuses %s in sanitized effective Engine evidence", (kind) => {
@@ -80,6 +81,8 @@ describe("Docker effective profile protocol (not live containment qualification)
         "5432/tcp": [{ HostIp: "::", HostPort: "5432" }],
       });
     if (kind === "missing IPv6 filter") evidence.firewall.ipv6ForwardDenied = false;
+    if (kind === "host-addressable IPv6 bridge")
+      evidence.network.Options["com.docker.network.bridge.gateway_mode_ipv6"] = "nat";
     if (kind === "unproved quota") evidence.data.enforced = false;
     if (kind === "wrong image ID") raw.Image = `sha256:${"f".repeat(64)}`;
     evidence.sandbox = DockerSandboxInspection.parse(raw);
@@ -117,6 +120,33 @@ describe("Docker effective profile protocol (not live containment qualification)
     expect(provider.qualified).toBe(false);
     await expect(provider.qualify()).rejects.toMatchObject({ status: 503 });
     expect(transport.mutations).toEqual([]);
+  });
+
+  it("uses Docker's local pinned image and refuses an unproved digest or unexpected volume", async () => {
+    const fixture = dockerEvidenceFixture();
+    const transport = new DockerTransportFixture(fixture);
+    const { quota, firewall, runtime } = fixture.dependencies;
+    const provider = new DockerInfrastructureProvider(
+      transport,
+      { quota, firewall, runtime },
+      dockerFixtureNow,
+      fixture.target,
+    );
+    const inspection = {
+      Id: fixture.evidence.artifact.imageId,
+      Os: "linux" as const,
+      RepoDigests: [fixture.manifest.image],
+      Config: { Volumes: {} as Record<string, unknown> },
+    };
+    transport.inspectImage = async () => structuredClone(inspection);
+    await provider.qualify();
+
+    await expect(provider.preflight(fixture.manifest)).resolves.toMatchObject({ verified: true });
+    inspection.RepoDigests = [];
+    await expect(provider.preflight(fixture.manifest)).rejects.toMatchObject({ status: 503 });
+    inspection.RepoDigests = [fixture.manifest.image];
+    inspection.Config.Volumes = { "/unbounded": {} };
+    await expect(provider.preflight(fixture.manifest)).rejects.toMatchObject({ status: 503 });
   });
 
   it("T-AC-23 T17 recovers lost opaque receipts from exact server names only after complete effective proof", async () => {
@@ -293,6 +323,35 @@ describe("Docker effective profile protocol (not live containment qualification)
     await expect(provider.inspect(fixture.scope, fixture.manifest, {})).rejects.toThrow();
 
     expect(transport.mutations).toEqual([]);
+  });
+
+  it("T09 confirms an exact sandbox stop after admission qualification expires", async () => {
+    const fixture = dockerEvidenceFixture();
+    const transport = new DockerTransportFixture(fixture);
+    let now = dockerFixtureNow();
+    const provider = new DockerInfrastructureProvider(
+      transport,
+      fixture.dependencies,
+      () => now,
+      fixture.target,
+    );
+    await provider.qualify();
+    now = new Date(now.getTime() + 300_001);
+    fixture.evidence.sandbox.State.Running = true;
+    transport.stopSandbox = async () => {
+      transport.mutations.push("stop");
+      fixture.evidence.sandbox.State.Running = false;
+    };
+
+    const stopped = await provider.quarantine(fixture.scope, {
+      id: fixture.sandboxId,
+      scope: fixture.scope,
+      configurationHash: fixture.scope.manifestHash,
+    });
+
+    expect(provider.qualified).toBe(false);
+    expect(stopped.stopped).toBe(true);
+    expect(transport.mutations).toEqual(["stop"]);
   });
 
   it("T-AC-20 T04 accepts configured dual-stack endpoints without assigned addresses before the sandbox starts", () => {

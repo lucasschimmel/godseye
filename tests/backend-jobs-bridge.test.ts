@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { FileView } from "../packages/app-backend/src/index.js";
 import type {
   ApplicationJobEnvelope,
   ApplicationJobTransport,
@@ -12,6 +13,7 @@ import {
   appScope,
   jobEvents,
 } from "../packages/app-backend/src/schema.js";
+import { appendFile, fileJson, initiateFile } from "./backend-file-fixture.js";
 import { type BackendFixture, backendFixture } from "./backend-fixture.js";
 import { deferred } from "./jobs-helpers.js";
 
@@ -42,6 +44,40 @@ describe("durable application event delivery to jobs", () => {
       });
     return { fixture, user, publish };
   }
+
+  it("delivers one scoped file.created event after a verified completion, including after replay", async () => {
+    const received: ApplicationJobEnvelope[] = [];
+    const { fixture } = await setup(async (event) => {
+      received.push(event);
+    });
+    const { cookie, user } = await fixture.register({
+      name: "Synthetic file owner",
+      email: "file-owner@example.test",
+      password: "Synthetic-file-owner-passphrase!",
+    });
+    const bytes = new TextEncoder().encode("archive fixture");
+    const file = await initiateFile(fixture, cookie, bytes);
+    const appended = FileView.parse(await (await appendFile(fixture, cookie, file, bytes)).json());
+    expect(await fixture.runtime.flushJobs()).toMatchObject({ delivered: 0, pending: 0 });
+
+    const key = randomUUID();
+    const path = `/files/${file.id}/complete`;
+    const input = { expectedRevision: appended.revision };
+    const completed = FileView.parse(
+      await (await fileJson(fixture, cookie, path, input, key)).json(),
+    );
+    await fixture.restart();
+    expect(await (await fileJson(fixture, cookie, path, input, key)).json()).toEqual(completed);
+    expect(await fixture.runtime.flushJobs()).toMatchObject({ delivered: 1, pending: 0 });
+    expect(received).toMatchObject([
+      {
+        ...fixture.scope,
+        userId: user.id,
+        eventType: "file.created",
+        payload: { fileId: file.id },
+      },
+    ]);
+  });
 
   it("T-E06-B01 commits an intent with the exact private cell and publication", async () => {
     const received: ApplicationJobEnvelope[] = [];

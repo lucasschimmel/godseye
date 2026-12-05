@@ -17,9 +17,11 @@ import { createRuntimeAccess } from "./access-runtime.js";
 import { createApp } from "./app.js";
 import { configuredCellProviders } from "./cell-providers.js";
 import { codingStartupOptions } from "./coding-startup.js";
+import { configuredComposedCells } from "./composed-cell-runtime.js";
 import { loadConfiguration } from "./config.js";
 import { configuredPlatformBuildSource } from "./delivery/platform-builds-source.js";
 import { configuredDelivery } from "./delivery/startup.js";
+import { configuredDockerCells } from "./docker-cell-client.js";
 import { configuredHermesProvider, type ManagedHermesProvider } from "./hermes-provider.js";
 import {
   configuredHermesToolExecutor,
@@ -45,6 +47,7 @@ async function start() {
   let stopObservability: (() => Promise<void>) | undefined;
   let stopping: Promise<void> | undefined;
   let inngest: Awaited<ReturnType<typeof prepareLocalInngest>> | undefined;
+  let composed: ReturnType<typeof configuredComposedCells>;
   let hermes: ManagedHermesProvider | undefined;
   let hermesTools: ManagedHermesToolExecutor | undefined;
   function stop() {
@@ -52,6 +55,11 @@ async function start() {
       abort.abort();
       await stopObservability?.();
       let failed = false;
+      try {
+        await composed?.close();
+      } catch {
+        failed = true;
+      }
       try {
         await inngest?.close();
       } catch {
@@ -123,7 +131,25 @@ async function start() {
     hermesTools = configuredHermesToolExecutor(process.env);
     // Private per-cell PostgreSQL/pgBackRest providers; absent binding keeps everything unconfigured.
     const cells = configuredCellProviders();
+    composed = configuredComposedCells(process.env, {
+      store,
+      rootDirectory: config.rootDir,
+      stateDirectory: config.stateDir,
+      postgres: cells?.applicationPostgres,
+      signal: abort.signal,
+      reservedEnvironments: new Set(config.inngestCells.map((cell) => cell.environmentId)),
+      reservedPorts: [
+        config.apiPort,
+        config.consolePort,
+        ...config.inngestCells.flatMap(
+          ({ projectId: _project, environmentId: _environment, ...ports }) => Object.values(ports),
+        ),
+      ],
+    });
+    if (composed && config.jobsDetached)
+      throw new Error("Composed cells require the embedded application worker");
     if (cells) console.info("Private PostgreSQL cell providers are configured");
+    if (composed) console.info("Private composed cell runtime is configured");
     // One read-only Jenkins view feeds both the console panel and the CI incident detector.
     const platformBuilds = new PlatformBuilds({
       mode: config.mode === "server" ? "server" : "local",
@@ -133,6 +159,8 @@ async function start() {
       ciHealth: async () => ciHealthFindings(await platformBuilds.observeSystem()),
       ...configuredDelivery(process.env),
       ...cells,
+      cellRuntime: composed?.runtime,
+      ...(await configuredDockerCells(process.env)),
       agents: { provider: hermes, toolExecutor: hermesTools },
       // Webhook targets are sealed under a key derived from the private identity material.
       notifications: { sealer: new AesGcmSealer(signingKey) },
@@ -143,9 +171,23 @@ async function start() {
       jobs: {
         ...fixtures,
         ...inngest.jobs,
-        handlers: inngest.jobs.handlers
-          ? new Map([...(fixtures?.handlers ?? []), ...inngest.jobs.handlers])
-          : fixtures?.handlers,
+        handlers:
+          inngest.jobs.handlers || composed
+            ? new Map([
+                ...(fixtures?.handlers ?? []),
+                ...(inngest.jobs.handlers ?? []),
+                ...(composed?.jobs.handlers ?? []),
+              ])
+            : fixtures?.handlers,
+        inngestEnvironmentIds: new Set([
+          ...(inngest.jobs.inngestEnvironmentIds ?? []),
+          ...(composed?.jobs.inngestEnvironmentIds ?? []),
+        ]),
+        applicationEventLoader: composed
+          ? async (authority, id) =>
+              (await composed?.jobs.applicationEventLoader(authority, id)) ??
+              (await inngest?.jobs.applicationEventLoader?.(authority, id))
+          : inngest.jobs.applicationEventLoader,
         ...(config.jobsDetached
           ? {
               detached: true,
@@ -157,13 +199,21 @@ async function start() {
     });
     stopObservability = runObservabilityScheduler(infrastructure.observability, {
       onError: () => console.error("Local telemetry collection failed"),
-      evaluate: () => infrastructure.incidents.evaluateSystem(),
+      evaluate: async () => {
+        const outcomes = await Promise.allSettled([
+          infrastructure.incidents.evaluateSystem(),
+          infrastructure.stopInactiveCells(),
+          infrastructure.cells.reconcile(),
+        ]);
+        for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
+      },
       deliver: async () => {
         await infrastructure.incidents.deliver();
         await infrastructure.usage.prune();
       },
     });
     inngest.bind(infrastructure);
+    composed?.bind(infrastructure);
     await inngest.start({
       signal: abort.signal,
       onFailure: () => fail("Local Inngest cell failed; stopping local admission"),
@@ -181,7 +231,10 @@ async function start() {
     deliveryWorker = runDeliveryScheduler(infrastructure.delivery, { signal: abort.signal });
     // The Foundation worker above also consumes the local.jobs adapter; the pump only schedules,
     // dispatches, settles and prunes, and starts solely when the engine is explicitly configured.
-    if (!config.jobsDetached && (config.jobsLocalFixtures || config.inngestCells.length))
+    if (
+      !config.jobsDetached &&
+      (config.jobsLocalFixtures || config.inngestCells.length || composed)
+    )
       jobsWorker = runJobScheduler(infrastructure.jobs, { signal: abort.signal });
     const app = createApp(
       new ControlPlane(store),

@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { ApplicationError, InitiateFile, type InitiateFileInput } from "./contracts.js";
 import { expectFileRevision, fileMutation, fileView, ownedFile } from "./file-state.js";
 import { readAll, writeAll } from "./io.js";
+import { enqueueApplicationJobEvent } from "./jobs-bridge.js";
 import {
   applicationFilePath,
   assertApplicationRoot,
@@ -185,6 +186,17 @@ export function completeFile(
         throw new ApplicationError("HASH_MISMATCH", "Upload digest differs", 409);
       const changed = { status: "committed" as const, sha256, revision: revision + 1 };
       await tx.update(files).set(changed).where(eq(files.id, id));
+      await enqueueApplicationJobEvent(
+        state,
+        tx,
+        {
+          key: `file.created:${row.id}`,
+          userId,
+          type: "file.created",
+          payload: { fileId: row.id },
+        },
+        epoch,
+      );
       return fileView({ ...row, ...changed });
     },
   );

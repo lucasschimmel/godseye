@@ -64,6 +64,13 @@ export const AdmitInfrastructure = z
   .object({ preparationId: Id, expectedHash: z.string().regex(/^[a-f0-9]{64}$/) })
   .strict();
 export type AdmitInfrastructureInput = z.infer<typeof AdmitInfrastructure>;
+export const CellLifecycleRequest = z
+  .object({
+    action: z.enum(["stop", "resume", "release"]),
+    expectedHash: z.string().regex(/^[a-f0-9]{64}$/),
+  })
+  .strict();
+export type CellLifecycleRequestInput = z.infer<typeof CellLifecycleRequest>;
 export const InfrastructureProviderBinding = z
   .object({
     providerId: z.string().min(2).max(64),
