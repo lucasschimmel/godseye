@@ -182,8 +182,14 @@ test("T-AC-24 T05 shows unknown headroom for local observations and pauses then 
 
 test("confirms the exact composed-cell preparation pair before admission", async ({ page }) => {
   const name = await projectAndInfrastructure(page);
-  await page.getByRole("button", { name: "Enregistrer l’inventaire souhaité" }).click();
-  await expect(page.getByText("Inventaire souhaité enregistré.", { exact: false })).toBeVisible();
+  // The isolated application is shared by this file's tests: an earlier test may already have
+  // recorded the desired inventory, in which case the save button is no longer offered.
+  await expect(page.getByRole("heading", { name: "Inventaire souhaité", level: 2 })).toBeVisible();
+  const saveInventory = page.getByRole("button", { name: "Enregistrer l’inventaire souhaité" });
+  if (await saveInventory.isVisible()) {
+    await saveInventory.click();
+    await expect(page.getByText("Inventaire souhaité enregistré.", { exact: false })).toBeVisible();
+  }
   await page.getByRole("button", { name: "Actualiser les mesures" }).click();
   await expect(page.getByText(/Mesures locales actualisées/)).toBeVisible();
   await page.getByRole("combobox", { name: "Projet", exact: true }).selectOption({ label: name });
