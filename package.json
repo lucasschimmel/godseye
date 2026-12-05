@@ -113,6 +113,8 @@
     "@excalidraw/mermaid-to-excalidraw>nanoid": "5.1.16",
     "chevrotain>lodash-es": "4.18.1",
     "@chevrotain/cst-dts-gen>lodash-es": "4.18.1",
-    "@chevrotain/gast>lodash-es": "4.18.1"
+    "@chevrotain/gast>lodash-es": "4.18.1",
+    "cross-env>cross-spawn": "7.1.2",
+    "mermaid>dompurify": "3.5.1"
   }
 }
