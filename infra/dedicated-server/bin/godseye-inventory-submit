@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# godseye-inventory-submit - OWNER-RUN: post collected inventory documents to the control API.
+#
+#   GODSEYE_API_URL=https://<console host>/api/v1 \
+#   GODSEYE_OWNER_SESSION_FILE=~/.config/godseye/owner-session.curl \
+#     godseye-inventory-submit host-godseye-pro.json platform-godseye.json
+#
+# POST /security/inventory is an OWNER route (packages/contracts/src/security-endpoints.ts): no
+# service credential exists for it, so collectors only write files and the owner submits them from
+# the workstation over WireGuard with their own console session. The session is read by curl from a
+# private curl config file (one line: header = "Cookie: <owner session cookie>"), so it never
+# appears in argv, the environment, shell history or this script's output.
+#
+# Each document is validated locally (shape and size) before sending; the control API re-validates
+# it. The idempotency key is derived from the document bytes, so re-submitting the same snapshot is
+# harmless. Only the HTTP status, the asset key and fixed error codes are printed.
+set -euo pipefail
+umask 077
+
+log() { echo "[inventory-submit] $*"; }
+fail() { echo "[inventory-submit] $*" >&2; exit 1; }
+
+API="${GODSEYE_API_URL:?set GODSEYE_API_URL to the control API base, e.g. https://<console host>/api/v1}"
+SESSION="${GODSEYE_OWNER_SESSION_FILE:?set GODSEYE_OWNER_SESSION_FILE to a private curl config file}"
+MAX_BYTES=262144 # control API body limit (LOCAL_DEFAULTS.bodyLimitBytes)
+
+[ "$#" -ge 1 ] || fail "usage: $0 INVENTORY.json [...]"
+command -v curl >/dev/null || fail "curl is required"
+command -v jq >/dev/null || fail "jq is required"
+[[ "$API" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/api/v1$ || "$API" =~ ^http://127\.0\.0\.1:[0-9]+/api/v1$ ]] \
+  || fail "GODSEYE_API_URL must be https://<host>/api/v1 (or loopback http)"
+[ -f "$SESSION" ] || fail "session file not found"
+if [ "$(uname -s)" = Linux ] || [ "$(uname -s)" = Darwin ]; then
+  MODE="$(stat -c %a "$SESSION" 2>/dev/null || stat -f %Lp "$SESSION")"
+  [ "$MODE" = 600 ] || [ "$MODE" = 400 ] || fail "session file must be mode 0600 or 0400"
+fi
+digest() { if command -v sha256sum >/dev/null; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
+
+RESPONSE="$(mktemp)"
+BODY="$(mktemp)"
+trap 'rm -f -- "$RESPONSE" "$BODY"' EXIT
+
+submit() {
+  local file="$1" key status code
+  [ -f "$file" ] || fail "not a file: $file"
+  # Shape check mirroring SubmitInventory; anything else is refused before it leaves the machine.
+  jq -c -e '
+    select(type == "object" and (keys - ["asset","source","reference","components"]) == []
+      and (.asset.key | type == "string" and test("^[a-z][a-z0-9-]{0,15}:[a-zA-Z0-9._/@:+-]{1,180}$"))
+      and (.asset.kind | IN("image","repository","platform","service","host"))
+      and (.source | IN("sbom","lockfile","probe","package-manager","manual"))
+      and (.reference | type == "string" and length > 0 and length <= 200)
+      and (.components | type == "array" and length <= 20000))' "$file" >"$BODY" \
+    || fail "$file is not a valid inventory document"
+  [ "$(wc -c <"$BODY")" -le "$MAX_BYTES" ] || fail "$file exceeds the ${MAX_BYTES}-byte request limit"
+  key="inventory:$(digest <"$BODY")"
+  status="$(curl -sS -o "$RESPONSE" -w '%{http_code}' -K "$SESSION" -X POST \
+    -H 'content-type: application/json' -H "idempotency-key: ${key}" \
+    --data-binary @"$BODY" "${API}/security/inventory")" || fail "request failed for $file"
+  if [ "$status" = 200 ]; then
+    log "$file -> $(jq -r '"\(.key): \(.snapshot.components // 0) components, \(.openFindings) open findings"' "$RESPONSE")"
+    return 0
+  fi
+  code="$(jq -r '.error.code // empty' "$RESPONSE" 2>/dev/null || true)"
+  [[ "$code" =~ ^[A-Z_]{1,64}$ ]] || code="unknown"
+  echo "[inventory-submit] $file refused: HTTP ${status} ${code}" >&2
+  [ "$status" != 401 ] || echo "[inventory-submit] sign in again in the console and refresh the session file" >&2
+  return 1
+}
+
+FAILED=0
+for file in "$@"; do submit "$file" || FAILED=1; done
+exit "$FAILED"

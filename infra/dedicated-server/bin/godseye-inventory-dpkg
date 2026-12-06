@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# godseye-inventory-dpkg - fixed, read-only OS package inventory for one Debian/Ubuntu machine (ADR-022).
+#
+# Runs from godseye-inventory-dpkg.service (DynamicUser, no network) on the Proxmox host and on each VM.
+# It only reads the dpkg database and /etc/os-release, and writes ONE SubmitInventory document
+# (packages/contracts/src/security.ts) to the output directory:
+#   <dir>/host-<hostname>.json   asset key host:<hostname>, kind host, source package-manager,
+#                                reference "<hostname> <ID> <VERSION_ID>"
+# Components are SOURCE packages (`${source:Package}` / `${source:Version}`): Debian and Ubuntu
+# advisories (OSV, DSA/DLA, USN) are keyed by source package, so binary names would not match.
+# Only installed packages (dpkg status `ii`) are listed. Submission is a separate, owner-run step
+# (godseye-inventory-submit). Nothing here needs or reads a credential.
+#
+# Environment (all optional):
+#   GODSEYE_INVENTORY_DIR       output directory (default: $STATE_DIRECTORY, else /var/lib/godseye-inventory)
+#   GODSEYE_INVENTORY_EXPOSURE  public|private|unknown (default: private)
+#   GODSEYE_INVENTORY_HOSTNAME  asset host name (default: hostname -s)
+set -euo pipefail
+umask 027
+
+log() { echo "[inventory-dpkg] $*"; }
+fail() { echo "[inventory-dpkg] $*" >&2; exit 1; }
+
+OUT_DIR="${GODSEYE_INVENTORY_DIR:-${STATE_DIRECTORY:-/var/lib/godseye-inventory}}"
+EXPOSURE="${GODSEYE_INVENTORY_EXPOSURE:-private}"
+HOST="${GODSEYE_INVENTORY_HOSTNAME:-$(hostname -s)}"
+OS_RELEASE=/etc/os-release
+
+command -v dpkg-query >/dev/null || fail "dpkg-query is required"
+command -v jq >/dev/null || fail "jq is required"
+case "$EXPOSURE" in public | private | unknown) ;; *) fail "invalid exposure: $EXPOSURE" ;; esac
+[[ "$HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,62}$ ]] || fail "invalid host name"
+[ -d "$OUT_DIR" ] || fail "output directory is missing: $OUT_DIR"
+
+# Parse os-release as data (never source it).
+os_field() { sed -n "s/^$1=//p" "$OS_RELEASE" | head -n1 | tr -d '"'"'"; }
+OS_ID="$(os_field ID)"
+OS_VERSION="$(os_field VERSION_ID)"
+case "$OS_ID" in
+  debian) ECOSYSTEM=Debian ;;
+  ubuntu) ECOSYSTEM=Ubuntu ;;
+  *) fail "unsupported distribution ID: ${OS_ID:-none}" ;;
+esac
+[[ "$OS_VERSION" =~ ^[0-9][0-9.]{0,15}$ ]] || fail "missing or invalid VERSION_ID"
+
+TARGET="${OUT_DIR}/host-${HOST}.json"
+STAGE="$(mktemp "${OUT_DIR}/.host-${HOST}.XXXXXX")"
+trap 'rm -f -- "$STAGE"' EXIT
+
+# Fixed query: status, source package and source version; only installed packages are kept.
+# shellcheck disable=SC2016  # the ${...} fields are dpkg-query format fields, not shell expansions
+dpkg-query -W -f='${db:Status-Abbrev}\t${source:Package}\t${source:Version}\n' \
+  | awk -F '\t' '$1 ~ /^ii/ && $2 != "" && $3 != "" { print $2 "\t" $3 }' \
+  | sort -u \
+  | jq -c -R -s \
+    --arg key "host:${HOST}" --arg label "${HOST}" --arg exposure "$EXPOSURE" \
+    --arg ecosystem "$ECOSYSTEM" --arg reference "${HOST} ${OS_ID} ${OS_VERSION}" '
+    [ split("\n")[] | select(length > 0) | split("\t")
+      | { ecosystem: $ecosystem, name: .[0], version: .[1], scope: "runtime", direct: null } ] as $components
+    | if ($components | length) > 20000 then error("too many packages for one snapshot") else . end
+    | { asset: { key: $key, kind: "host", label: $label, projectId: null, environmentId: null,
+                 exposure: $exposure },
+        source: "package-manager",
+        reference: $reference,
+        components: $components }' >"$STAGE"
+
+chmod 0640 "$STAGE"
+mv -f -- "$STAGE" "$TARGET"
+trap - EXIT
+log "wrote ${TARGET} ($(jq '.components | length' "$TARGET") source packages, ${ECOSYSTEM} ${OS_VERSION})"
