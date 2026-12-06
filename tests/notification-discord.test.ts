@@ -212,6 +212,60 @@ describe("Discord message formatting", () => {
       DISCORD_COLORS.critical,
     ]);
   });
+
+  const backupIncident = {
+    id: "33333333-3333-4333-8333-333333333333",
+    key: "archive-lag:cell",
+    kind: "archive-lag",
+    severity: "warning",
+    projectId: project.id,
+    environmentId: null,
+    allocationId: null,
+    subject: null,
+    state: "open",
+    muted: false,
+    mutedUntil: null,
+    resolution: null,
+    reason: "BACKUP_STATUS_UNKNOWN",
+    summary: "No backup schedule record exists; recoverability is unknown",
+    occurrences: 3,
+    revision: 1,
+    delivery: { state: "pending", attempts: 0, lastAttemptAt: null },
+    firstRaisedAt: AT,
+    lastRaisedAt: AT,
+    acknowledgedAt: null,
+    resolvedAt: null,
+  } as const;
+
+  it("words a known backup cause in French and keeps the recorded summary on the wire", () => {
+    const built = incidentOpenedMessage(backupIncident, project);
+
+    expect([built.body.includes("Aucun suivi de sauvegarde"), built.event.summary]).toEqual([
+      true,
+      "No backup schedule record exists; recoverability is unknown",
+    ]);
+  });
+
+  it("states the severity once, as the embed level, not again as a field", () => {
+    const names = discordBody(
+      incidentOpenedMessage(backupIncident, project),
+    ).embeds[0]?.fields?.map((field) => field.name);
+
+    expect(names).toEqual(["Projet", "Niveau", "Cause", "Occurrences"]);
+  });
+
+  it("falls back to the recorded summary for a cause without a fixed wording", () => {
+    const built = incidentOpenedMessage(
+      {
+        ...backupIncident,
+        reason: "ARCHIVE_STALE",
+        summary: "Archive is 900s behind the 300s limit",
+      },
+      project,
+    );
+
+    expect(built.body).toBe("Archive is 900s behind the 300s limit");
+  });
 });
 
 describe("secret non-leakage", () => {
