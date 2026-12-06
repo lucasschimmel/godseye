@@ -146,6 +146,14 @@ every four hours. Keep the root-owned Docker allowlist and control API binding s
 The API rereads the composed-cell binding for admission and reconciliation. Replace the
 private file atomically and preserve its owner and mode when adding an environment.
 
+The Docker cell helper socket is owned by `root:godseye-cell-docker` (mode 0660), a group whose
+only member is the control API user. It must not be the `godseye` group: the per-cell
+PostgreSQL units join that group, and the helper acts on every owned sandbox without matching a
+caller to a scope. Apply the change on an existing server with
+`p18-docker-cell-socket-group.sh units/godseye-docker-cell-helper.socket`; it creates the group,
+adds the API user, restarts the socket and the API, verifies the socket and the health endpoint,
+and restores the previous unit if either check fails.
+
 The dedicated proof selects this path when supplied with `GODSEYE_PG_CELLS_FILE` and a private
 writable `GODSEYE_CELL_PROOF_DIRECTORY`. It uses a one-time activation error in the fixture,
 registers a synthetic app user, submits an authenticated event, and exercises the lifecycle
