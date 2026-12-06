@@ -5,7 +5,7 @@ import {
   MAX_NOTIFICATION_CHANNELS,
   NOTIFICATION_CHANNEL_KINDS,
   type NotificationChannelOverviewView,
-  type NotificationChannelView,
+  type NotificationLevel,
   RemoveNotificationChannel,
   type RemoveNotificationChannelInput,
   TestNotificationChannel,
@@ -17,13 +17,21 @@ import { DomainError, parseInput } from "./errors.js";
 import { assertFresh, foundationState, recordRequest, requestFor } from "./foundation-data.js";
 import type { IncidentNotifier } from "./incidents-state.js";
 import { appendAudit, write } from "./journal.js";
+import { adapterFor, type ChannelTarget } from "./notification-adapters.js";
+import {
+  arrivalTestMessage,
+  incidentOpenedMessage,
+  incidentResolvedMessage,
+  type NotificationMessage,
+  noticeMessage,
+} from "./notification-messages.js";
+import { type ChannelRow, channelView, projectOf, routeChannels } from "./notification-routing.js";
 import type { SecretSealer } from "./notification-seal.js";
 import {
   DEFAULT_SEND_POLICY,
   httpsTransport,
   type SendPolicy,
   type SendResult,
-  sendWebhook,
   type WebhookTransport,
 } from "./notification-webhook.js";
 import { type Actor, assertOwner } from "./policy.js";
@@ -35,18 +43,20 @@ export interface NotificationChannelOptions {
   transport?: WebhookTransport | undefined;
   policy?: Partial<SendPolicy> | undefined;
 }
-type Row = typeof schema.notificationChannels.$inferSelect;
-interface Target {
-  url: string;
-  secret: string | null;
+export interface NotifyResult {
+  /** `notified` only when at least one channel answered 2xx; `none` when no channel matched. */
+  state: "notified" | "failed" | "unknown" | "none";
+  confirmed: number;
+  total: number;
 }
-const iso = (value: Date | null) => value?.toISOString() ?? null;
 
 /**
- * Owner notification channels (webhook). The URL, which usually embeds a token, and the optional
- * signing secret are sealed before they reach the database and are never logged, audited or
- * returned. Creating, testing and removing a channel need a fresh owner passkey session.
- * `confirmed` is reported only when the receiver answered 2xx.
+ * Owner notification channels. Each channel has a kind (`webhook`, `discord`, ...) served by an
+ * adapter; this engine only stores channels, routes messages and records honest results, so a
+ * new destination type never touches incident delivery. The URL, which usually embeds a token,
+ * and the optional signing secret are sealed before they reach the database and are never logged,
+ * audited or returned. Creating, testing and removing a channel need a fresh owner passkey
+ * session. `confirmed` is reported only when the receiver answered 2xx.
  */
 export class NotificationChannelEngine {
   private readonly testing = new Set<string>();
@@ -71,31 +81,6 @@ export class NotificationChannelEngine {
       );
     return this.options.sealer;
   }
-  private view(row: Row): NotificationChannelView {
-    return {
-      id: row.id,
-      kind: row.kind,
-      label: row.label,
-      host: row.host,
-      signed: row.signed,
-      revision: row.revision,
-      test: {
-        state: row.testState,
-        at: iso(row.testAt),
-        reason: row.testReason,
-        httpStatus: row.testHttpStatus,
-        attempts: row.testAttempts,
-      },
-      delivery: {
-        state: row.deliveryState,
-        at: iso(row.deliveryAt),
-        reason: row.deliveryReason,
-        httpStatus: row.deliveryHttpStatus,
-        attempts: row.deliveryAttempts,
-      },
-      createdAt: row.createdAt.toISOString(),
-    };
-  }
   private async live(db: DatabaseAccess) {
     return db
       .select()
@@ -116,17 +101,18 @@ export class NotificationChannelEngine {
     if (!row) throw new DomainError("NOT_FOUND", "Notification channel not found", 404);
     return row;
   }
-  private target(row: Row): Target {
-    return JSON.parse(this.sealer().open(row.sealedTarget, row.id)) as Target;
+  private target(row: ChannelRow): ChannelTarget {
+    return JSON.parse(this.sealer().open(row.sealedTarget, row.id)) as ChannelTarget;
   }
 
   async overview(actor: Actor): Promise<NotificationChannelOverviewView> {
     assertOwner(actor);
+    const rows = await this.live(this.store.db);
     return {
       adapter: this.options.sealer ? "available" : "unavailable",
       kinds: [...NOTIFICATION_CHANNEL_KINDS],
       limit: MAX_NOTIFICATION_CHANNELS,
-      channels: (await this.live(this.store.db)).map((row) => this.view(row)),
+      channels: await Promise.all(rows.map((row) => channelView(this.store.db, row))),
     };
   }
   /** True when the adapter can seal/open targets and at least one channel is live. */
@@ -139,7 +125,7 @@ export class NotificationChannelEngine {
     assertFresh(actor, this.fresh);
     const sealer = this.sealer();
     const data = parseInput(CreateNotificationChannel, input);
-    const url = new URL(data.url);
+    const shown = adapterFor(data.kind).describe(data.url);
     return write(this.store, async (tx) => {
       // The request fingerprint never contains the URL or secret, only a digest of them.
       const secretDigest = createHash("sha256")
@@ -148,9 +134,12 @@ export class NotificationChannelEngine {
       const request = await requestFor(tx, actor, key, "notification.channel.create", {
         kind: data.kind,
         label: data.label,
+        projectId: data.projectId ?? null,
         secretDigest,
       });
-      if (request.existing) return this.view(await this.row(tx, request.existing.resourceId));
+      if (request.existing) return channelView(tx, await this.row(tx, request.existing.resourceId));
+      if (data.projectId && !(await projectOf(tx, data.projectId)))
+        throw new DomainError("NOT_FOUND", "Project not found", 404);
       const live = await this.live(tx);
       if (live.length >= MAX_NOTIFICATION_CHANNELS)
         throw new DomainError(
@@ -160,12 +149,14 @@ export class NotificationChannelEngine {
         );
       const now = this.options.now();
       const id = randomUUID();
-      const target: Target = { url: data.url, secret: data.signingSecret ?? null };
-      const row: Row = {
+      const target: ChannelTarget = { url: data.url, secret: data.signingSecret ?? null };
+      const row: ChannelRow = {
         id,
         kind: data.kind,
         label: data.label,
-        host: url.hostname,
+        host: shown.host,
+        hint: shown.hint,
+        projectId: data.projectId ?? null,
         signed: target.secret !== null,
         sealedTarget: sealer.seal(JSON.stringify(target), id),
         state: "active",
@@ -189,11 +180,11 @@ export class NotificationChannelEngine {
       await appendAudit(
         tx,
         actor,
-        null,
+        row.projectId,
         "notification.channel.created",
-        `Webhook channel ${id} on host ${row.host}`,
+        `${row.kind} channel ${id} on host ${row.host}`,
       );
-      return this.view(row);
+      return channelView(tx, row);
     });
   }
 
@@ -203,7 +194,7 @@ export class NotificationChannelEngine {
     return write(this.store, async (tx) => {
       const kind = "notification.channel.remove";
       const request = await requestFor(tx, actor, key, kind, { id, data });
-      if (request.existing) return this.view(await this.any(tx, id));
+      if (request.existing) return channelView(tx, await this.any(tx, id));
       const row = await this.row(tx, id);
       if (row.revision !== data.expectedRevision)
         throw new DomainError("REVISION_CONFLICT", "Notification channel changed", 409);
@@ -221,8 +212,8 @@ export class NotificationChannelEngine {
         .set(next)
         .where(eq(schema.notificationChannels.id, id));
       await recordRequest(tx, this.fresh, key, request.digest, id, kind);
-      await appendAudit(tx, actor, null, "notification.channel.removed", `Channel ${id}`);
-      return this.view({ ...row, ...next });
+      await appendAudit(tx, actor, row.projectId, "notification.channel.removed", `Channel ${id}`);
+      return channelView(tx, { ...row, ...next });
     });
   }
   private async any(db: DatabaseAccess, id: string) {
@@ -235,7 +226,7 @@ export class NotificationChannelEngine {
   }
 
   /**
-   * Sends one real arrival-test event and stores the honest result. A replay of the same
+   * Sends one real arrival-test message and stores the honest result. A replay of the same
    * idempotency key returns the stored channel and never sends again.
    */
   async test(actor: Actor, id: string, input: TestNotificationChannelInput, key: string) {
@@ -247,7 +238,7 @@ export class NotificationChannelEngine {
     try {
       const start = await write(this.store, async (tx) => {
         const request = await requestFor(tx, actor, key, kind, { id, data });
-        if (request.existing) return { replay: this.view(await this.any(tx, id)) };
+        if (request.existing) return { replay: await channelView(tx, await this.any(tx, id)) };
         const row = await this.row(tx, id);
         if (row.revision !== data.expectedRevision)
           throw new DomainError("REVISION_CONFLICT", "Notification channel changed", 409);
@@ -256,35 +247,33 @@ export class NotificationChannelEngine {
         await recordRequest(tx, this.fresh, key, request.digest, id, kind);
         this.testing.add(id);
         held = true;
-        return { row };
+        return { row, project: await projectOf(tx, row.projectId) };
       });
       if ("replay" in start) return start.replay;
-      const event = {
-        type: "arrival_test",
-        channelId: id,
-        sentAt: this.options.now().toISOString(),
-        note: "Test message from the G.O.D.S.E.Y.E controller. No incident is involved.",
-      };
-      const result = await this.deliver(start.row, event, `test:${randomUUID()}`);
+      const message = arrivalTestMessage(
+        { id, label: start.row.label },
+        start.project,
+        this.options.now().toISOString(),
+      );
+      const result = await this.deliver(start.row, message, `test:${randomUUID()}`);
       return await this.record(actor, id, "test", result);
     } finally {
       if (held) this.testing.delete(id);
     }
   }
 
+  /** One send through the channel's adapter. Any unsealing or transport fault is "not proven". */
   private async deliver(
-    row: Row,
-    event: Record<string, unknown>,
+    row: ChannelRow,
+    message: NotificationMessage,
     idempotencyKey: string,
   ): Promise<SendResult> {
     try {
-      return await sendWebhook(
-        this.transport,
-        this.policy,
+      return await adapterFor(row.kind).deliver(
+        { transport: this.transport, policy: this.policy, now: this.options.now },
         this.target(row),
-        event,
+        message,
         idempotencyKey,
-        this.options.now,
       );
     } catch {
       // Unsealing or an unexpected transport fault: the send is not proven either way.
@@ -321,7 +310,7 @@ export class NotificationChannelEngine {
         .where(eq(schema.notificationChannels.id, id));
       if (!current) throw new DomainError("NOT_FOUND", "Notification channel not found", 404);
       // A channel removed while a send was in flight keeps its removal; the result is dropped.
-      if (current.state !== "active") return this.view(current);
+      if (current.state !== "active") return channelView(tx, current);
       await tx
         .update(schema.notificationChannels)
         .set({ ...columns, updatedAt: now })
@@ -330,51 +319,83 @@ export class NotificationChannelEngine {
         await appendAudit(
           tx,
           actor,
-          null,
+          current.projectId,
           `notification.channel.${purpose}`,
           `Channel ${id}: ${result.state}${result.reason ? ` (${result.reason})` : ""}`,
         );
-      return this.view({ ...current, ...columns, updatedAt: now });
+      return channelView(tx, { ...current, ...columns, updatedAt: now });
     });
   }
 
-  /** The `IncidentNotifier` the incident outbox calls: fans one incident out to every live channel. */
+  /** Fans one message out to the channels that match its project and records each channel's result. */
+  private async dispatch(
+    projectId: string | null | undefined,
+    build: (project: Awaited<ReturnType<typeof projectOf>>) => NotificationMessage,
+    key: string,
+  ): Promise<NotifyResult> {
+    const rows = await routeChannels(this.store.db, projectId);
+    if (!rows.length || !this.options.sealer) return { state: "none", confirmed: 0, total: 0 };
+    const message = build(await projectOf(this.store.db, projectId));
+    const results = await Promise.all(
+      rows.map(async (row) => {
+        const result = await this.deliver(row, message, key);
+        await this.record(null, row.id, "delivery", result).catch(() => undefined);
+        return result;
+      }),
+    );
+    const confirmed = results.filter((result) => result.state === "confirmed").length;
+    const state = confirmed
+      ? "notified"
+      : results.some((result) => result.state === "unknown")
+        ? "unknown"
+        : "failed";
+    return { state, confirmed, total: results.length };
+  }
+
+  /**
+   * Posts a free-form status or log line to the live channels of `projectId` (plus every global
+   * channel); without a project only global channels receive it. Title and body are stripped of
+   * links and token-like strings before they leave the controller. Channels that fail are
+   * reported in the result and in each channel's latest delivery, never thrown.
+   */
+  async notify(
+    projectId: string | null | undefined,
+    level: NotificationLevel,
+    title: string,
+    body: string,
+    idempotencyKey: string = `notice:${randomUUID()}`,
+  ): Promise<NotifyResult> {
+    return this.dispatch(
+      projectId,
+      (project) => noticeMessage(project, level, title, body, this.options.now().toISOString()),
+      idempotencyKey,
+    );
+  }
+
+  /** The `IncidentNotifier` the incident outbox calls: routes one incident by its project. */
   notifier(): IncidentNotifier {
     return {
       configured: () => this.configured(),
       notify: async (incident, context) => {
-        const rows = await this.live(this.store.db);
-        if (!rows.length || !this.options.sealer)
-          return { state: "failed", receipt: "no-live-channel" };
         const key = context?.idempotencyKey ?? `incident:${incident.id}`;
-        const event = {
-          type: "incident",
-          id: incident.id,
-          kind: incident.kind,
-          severity: incident.severity,
-          state: incident.state,
-          subject: incident.subject,
-          projectId: incident.projectId,
-          environmentId: incident.environmentId,
-          reason: incident.reason,
-          summary: incident.summary,
-          occurrences: incident.occurrences,
-          raisedAt: incident.lastRaisedAt,
-        };
-        const results = await Promise.all(
-          rows.map(async (row) => {
-            const result = await this.deliver(row, event, key);
-            await this.record(null, row.id, "delivery", result).catch(() => undefined);
-            return result;
-          }),
+        const result = await this.dispatch(
+          incident.projectId,
+          (project) => incidentOpenedMessage(incident, project),
+          key,
         );
-        const confirmed = results.filter((result) => result.state === "confirmed").length;
-        const state = confirmed
-          ? "notified"
-          : results.some((result) => result.state === "unknown")
-            ? "unknown"
-            : "failed";
-        return { state, receipt: `confirmed:${confirmed}/${results.length}` };
+        if (result.state === "none") return { state: "failed", receipt: "no-matching-channel" };
+        return {
+          state: result.state,
+          receipt: `confirmed:${result.confirmed}/${result.total}`,
+        };
+      },
+      // Best effort and not retried: a resolution message is a courtesy, never a delivery proof.
+      resolved: async (incident) => {
+        await this.dispatch(
+          incident.projectId,
+          (project) => incidentResolvedMessage(incident, project),
+          `incident-resolved:${incident.id}`,
+        );
       },
     };
   }

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Notification adapters and Discord
+
+- Owner API `1.23.0`, migration `0028_notification_adapters.sql`: notification channels are an adapter system. `kind` is now `webhook` (the classic signed JSON channel, unchanged) or `discord` (incoming webhook, only `https://discord.com|discordapp.com/api/webhooks/<id>/<token>`). Adding email, Telegram or WhatsApp later means adding one adapter. Discord messages are one embed (title, severity colour, project, short facts), sent with `?wait=true`, mentions disabled and Discord's limits enforced; confirmed only on 2xx. HTTP 429 honours `Retry-After` within the bounded retry policy, otherwise ends as the new failure reason `RATE_LIMITED`. The webhook URL is sealed; views carry only the host and the last 4 characters of the id (`hint`).
+- Messages: incident opened, rotation failure, incident resolved (best effort, only after an opening that was notified or unknown), arrival test, and `notify(projectId?, level, title, body)` for later features. A channel may be bound to a project (`projectId`, `projectName`); global channels receive everything. The console panel offers the kind and project choice with French explanations. Not qualified: no real Discord delivery was attempted.
+
 ### Jenkins build links on recent builds
 
 - `GET /ci/runs` now fills a run's `providerRef` with the Jenkins build URL when a platform build (read-only Jenkins source) reports having built exactly that commit (git plugin revision) and the build URL is on the configured Jenkins origin. A recorded `providerRef` is never overwritten; with Jenkins unconfigured, unreachable or silent about the commit, no link is offered. `PlatformBuild` gains a nullable `commitSha`. The console accepts plain http(s) build links without credentials because the private controller may be http.

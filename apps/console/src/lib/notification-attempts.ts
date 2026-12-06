@@ -7,6 +7,7 @@ export const failureLabels: Record<NonNullable<NotificationAttemptView["reason"]
   TLS_FAILED: "certificat ou connexion TLS refusés",
   TIMED_OUT: "délai dépassé",
   REJECTED: "le récepteur a refusé la requête",
+  RATE_LIMITED: "limite de débit atteinte (HTTP 429), nouvel essai plus tard",
   REDIRECT_REFUSED: "redirection refusée",
   SERVER_ERROR: "erreur côté récepteur",
   NO_CONFIRMATION: "aucune confirmation exploitable",
@@ -25,12 +26,12 @@ const when = (at: string | null) =>
  * Plain-language outcome of one send. "Confirmé" is used only for a 2xx answer the adapter
  * actually received; it proves reception by the endpoint, not that a person read the message.
  */
-export function attemptText(attempt: NotificationAttemptView, subject: "test" | "incident") {
-  const noun = subject === "test" ? "test d’arrivée" : "envoi d’incident";
+export function attemptText(attempt: NotificationAttemptView, subject: "test" | "message") {
+  const noun = subject === "test" ? "test d’arrivée" : "envoi de message";
   const reason = attempt.reason ? failureLabels[attempt.reason] : "cause inconnue";
   switch (attempt.state) {
     case "never":
-      return subject === "test" ? "Jamais testé." : "Aucun incident envoyé par ce canal.";
+      return subject === "test" ? "Jamais testé." : "Aucun message envoyé par ce canal.";
     case "confirmed":
       return `Dernier ${noun} confirmé le ${when(attempt.at)} : le récepteur a répondu HTTP ${attempt.httpStatus ?? "2xx"}. Cela prouve la réception par ce service, pas qu’une personne l’a lue.`;
     case "failed":

@@ -30,6 +30,11 @@ export interface IncidentNotifier {
     context?: { idempotencyKey: string },
     // biome-ignore lint/suspicious/noConfusingVoidType: Legacy notifier callbacks return Promise<void>; typed delivery receipts extend that existing interface.
   ): Promise<void | { state: "notified" | "failed" | "unknown"; receipt?: string }>;
+  /**
+   * Optional courtesy message after an incident that was already notified (or may have been)
+   * resolved. It is best effort: not queued, not retried, and it never changes delivery state.
+   */
+  resolved?(incident: IncidentView): Promise<void>;
 }
 export const MAX_DELIVERY_ATTEMPTS = 3;
 export const MAX_MUTE_MS = 30 * 86_400_000;

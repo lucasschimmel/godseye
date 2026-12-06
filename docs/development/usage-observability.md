@@ -181,6 +181,53 @@ The controller wires one real notification adapter: https webhooks managed from 
 Not qualified: delivery to a real external receiver. A confirmed webhook proves HTTP reception,
 not that a person read it.
 
+### Notification adapters and Discord (owner API 1.23.0, migration 0028)
+
+Channels are an adapter system. Each channel has a `kind`; a `ChannelAdapter`
+(`packages/core/src/notification-adapters.ts`) renders one adapter-neutral message
+(`notification-messages.ts`) for its service and sends it through the shared bounded-retry loop
+(`postBounded`). Incident delivery, rotation alerts, the arrival test and `notify()` only build
+messages and route them; they know nothing about a destination. The adapter table is typed over
+the kind list, so a new kind without an adapter does not compile.
+
+- **`webhook`** (classic, unchanged): the generic signed JSON event, same fields and headers as
+  before. Existing channels keep working.
+- **`discord`**: a Discord incoming webhook. Only
+  `https://discord.com/api/webhooks/<id>/<token>` (or `discordapp.com`) is accepted: no port,
+  credentials, query, fragment, extra path or other host. The adapter posts one embed (title, colour
+  by severity, project name, short factual fields, timestamp, footer) with `?wait=true`, so Discord
+  answers 200 with the message (a 204 would also count). `allowed_mentions.parse` is empty, so text
+  can never ping. Limits are enforced: title 256, description 4096, at most 25 fields (name 256,
+  value 1024), footer 2048, all embed text together under 6000, at most one embed per message.
+  Longer text is cut with an ellipsis.
+- **Secrecy.** The webhook URL contains a secret token. It is sealed like every channel target and
+  never appears in a message, header, log, audit entry or response; the console shows the host and
+  the last 4 characters of the webhook id. Message text is stripped of links and token-like strings
+  (32+ URL-safe characters) before any adapter sees it. The SSRF protections are the same as above
+  (public DNS name, port 443, connect-time validation, no redirects).
+- **Rate limits.** HTTP 429 is retried after the server's `Retry-After` (fractions allowed) only
+  when that wait is at most 2 s (`maxRetryAfterMs`); a longer wait, or a 429 on the last attempt,
+  ends as `failed` with the new reason `RATE_LIMITED`. A 429 means Discord did not take the
+  message, so it is never `unknown`. The whole send still fits the 10 s outbox window.
+- **Honest results.** Confirmed only on 2xx. A connection that breaks after the TLS handshake with
+  no usable answer is `unknown`: the message may have been posted.
+- **Messages.** Incident opened, rotation failure (an opened `rotation-failure` incident), incident
+  resolved (manual or cleared), arrival test, and `NotificationChannelEngine.notify(projectId?,
+  level, title, body)` for later features that post statuses or logs. A resolved message is a best
+  effort courtesy: it is sent only when the opening was `notified` or `unknown`, is never queued
+  or retried, and never changes an incident's delivery state.
+- **Project binding.** A channel may be bound to one project (`projectId`). It then receives only
+  that project's messages; a channel without a project is global and receives every message,
+  including those without a project. A project-less message reaches global channels only. An
+  incident whose project has no matching channel is recorded as `failed`, not `notified`.
+- **Adding a destination.** Add the kind and its URL rule to `packages/contracts/src/notifications.ts`,
+  one adapter in `packages/core/src/notification-adapters.ts`, its explanation to
+  `apps/console/src/lib/notification-kinds.ts` and a migration widening the kind check. Email,
+  Telegram and WhatsApp are not implemented.
+
+Not qualified: no real Discord delivery was attempted. Formatting, limits, 429 handling and routing
+are verified against a recorded transport only.
+
 ## Resume and qualify
 
 Hermes receipts created before E08 predate the new controller evidence source closure.

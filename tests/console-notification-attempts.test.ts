@@ -36,7 +36,7 @@ describe("notification attempt wording", () => {
   it("never uses the word confirmed for an unknown result", () => {
     const text = attemptText(
       attempt({ state: "unknown", at: AT, reason: "TIMED_OUT", attempts: 2 }),
-      "incident",
+      "message",
     );
     expect(text).toMatch(/inconnu.*rien n’est confirmé/);
     expect(text).not.toMatch(/en échec|confirmé le/);
