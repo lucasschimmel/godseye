@@ -111,7 +111,11 @@ describe("owner notification channels over the owner API", () => {
   it("starts with no channel and reports the adapter as available", async () => {
     const body = await overview();
 
-    expect([body.adapter, body.channels, body.kinds]).toEqual(["available", [], ["webhook"]]);
+    expect([body.adapter, body.channels, body.kinds]).toEqual([
+      "available",
+      [],
+      ["webhook", "discord"],
+    ]);
   });
 
   it("reports the adapter as unavailable and refuses creation when no sealing material exists", async () => {

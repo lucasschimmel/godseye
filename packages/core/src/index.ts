@@ -18,10 +18,27 @@ import { listOperations, operationView, requestOperation } from "./operations.js
 import { type Actor, assertOwner, assertProjectAccess } from "./policy.js";
 import { createEnvironment, updateEnvironment, updateProject } from "./project-management.js";
 
-export { NotificationChannelEngine } from "./notification-channels.js";
+export { adapterFor, CHANNEL_ADAPTERS, type ChannelAdapter } from "./notification-adapters.js";
+export { NotificationChannelEngine, type NotifyResult } from "./notification-channels.js";
+export {
+  DISCORD_COLORS,
+  DISCORD_LIMITS,
+  type DiscordBody,
+  discordBody,
+  truncate as truncateForDiscord,
+} from "./notification-discord.js";
+export {
+  incidentOpenedMessage,
+  incidentResolvedMessage,
+  type NotificationMessage,
+  noticeMessage,
+  redact as redactNotificationText,
+} from "./notification-messages.js";
 export { AesGcmSealer, type SecretSealer } from "./notification-seal.js";
 export {
   httpsTransport,
+  parseRetryAfter,
+  postBounded,
   type SendPolicy,
   type TransportOutcome,
   type WebhookRequest,

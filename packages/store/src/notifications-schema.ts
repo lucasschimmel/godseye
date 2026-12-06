@@ -9,15 +9,20 @@ type Reason =
   | "TLS_FAILED"
   | "TIMED_OUT"
   | "REJECTED"
+  | "RATE_LIMITED"
   | "REDIRECT_REFUSED"
   | "SERVER_ERROR"
   | "NO_CONFIRMATION";
 /** Owner notification channels; the target (URL, optional signing secret) is sealed outside the database key. */
 export const notificationChannels = pgTable("notification_channels", {
   id: uuid("id").primaryKey(),
-  kind: text("kind").$type<"webhook">().notNull(),
+  kind: text("kind").$type<"webhook" | "discord">().notNull(),
   label: text("label").notNull(),
   host: text("host").notNull(),
+  /** Non-secret display reference (last 4 characters of a Discord webhook id). */
+  hint: text("hint"),
+  /** Null = global channel; otherwise it receives only that project's messages. */
+  projectId: uuid("project_id"),
   signed: boolean("signed").notNull(),
   sealedTarget: text("sealed_target").notNull(),
   state: text("state").$type<"active" | "removed">().notNull(),

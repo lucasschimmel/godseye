@@ -174,7 +174,7 @@ describe("https transport", () => {
 
     const outcome = await post(httpsTransport({ request }));
 
-    expect(outcome).toEqual({ kind: "response", status: 204 });
+    expect(outcome).toEqual({ kind: "response", status: 204, retryAfterMs: null });
     expect(seen[0]?.options).toMatchObject({
       method: "POST",
       port: 443,
