@@ -74,6 +74,7 @@ export * from "./delivery.js";
 export { DomainError } from "./errors.js";
 export * from "./foundations.js";
 export { verifyGithubSignature } from "./github.js";
+export * from "./github-contents.js";
 export * from "./incidents.js";
 export * from "./infrastructure.js";
 export * from "./inngest.js";
@@ -278,9 +279,24 @@ export type {
   AgentToolExecutorContext,
   AgentToolObservation,
 } from "@godseye/contracts";
+export * from "./agent-controls.js";
 export * from "./agents.js";
-
 export * from "./coding.js";
+export * from "./inventory/index.js";
 export * from "./observability.js";
 export * from "./orchestration.js";
+export { SecurityEngine, type SecurityOptions } from "./security.js";
+export * from "./security-feeds/index.js";
+export { inventoryDigest } from "./security-inventory.js";
+export * from "./security-ports.js";
+export { computePriority, EPSS_RAISE_THRESHOLD, severityFromScore } from "./security-priority.js";
+export { evaluateAffected, inRange, normalizePackageName } from "./security-ranges.js";
+export {
+  compareDpkg,
+  comparePep440,
+  compareSemver,
+  ecosystemComparator,
+  type VersionComparator,
+} from "./security-versions.js";
 export * from "./usage.js";
+export * from "./watches.js";

@@ -10,8 +10,9 @@ import {
   runJobScheduler,
   runObservabilityScheduler,
   runOrchestrationScheduler,
+  runWatchScheduler,
 } from "@godseye/core";
-import { openStore, type Store } from "@godseye/store";
+import { openStore, type Store, schema } from "@godseye/store";
 import { serve } from "@hono/node-server";
 import { createRuntimeAccess } from "./access-runtime.js";
 import { createApp } from "./app.js";
@@ -20,7 +21,7 @@ import { codingStartupOptions } from "./coding-startup.js";
 import { configuredComposedCells } from "./composed-cell-runtime.js";
 import { loadConfiguration } from "./config.js";
 import { configuredPlatformBuildSource } from "./delivery/platform-builds-source.js";
-import { configuredDelivery } from "./delivery/startup.js";
+import { configuredDelivery, configuredGithubTransports } from "./delivery/startup.js";
 import { configuredDockerCells } from "./docker-cell-client.js";
 import { configuredHermesProvider, type ManagedHermesProvider } from "./hermes-provider.js";
 import {
@@ -31,6 +32,7 @@ import { createOwnerIdentity } from "./identity/index.js";
 import { acquireInstance, loadIdentityMaterial, privateDirectory } from "./identity/runtime.js";
 import { prepareLocalInngest } from "./inngest-runtime.js";
 import { jobsOptions } from "./jobs-fixtures.js";
+import { securityStartupOptions } from "./security-startup.js";
 
 async function start() {
   const config = loadConfiguration();
@@ -44,6 +46,7 @@ async function start() {
   let deliveryWorker: Promise<void> | undefined;
   let jobsWorker: Promise<void> | undefined;
   let orchestrationWorker: Promise<void> | undefined;
+  let watchWorker: Promise<void> | undefined;
   let stopObservability: (() => Promise<void>) | undefined;
   let stopping: Promise<void> | undefined;
   let inngest: Awaited<ReturnType<typeof prepareLocalInngest>> | undefined;
@@ -80,6 +83,10 @@ async function start() {
         });
       if (orchestrationWorker)
         await orchestrationWorker.catch(() => {
+          failed = true;
+        });
+      if (watchWorker)
+        await watchWorker.catch(() => {
           failed = true;
         });
       try {
@@ -155,7 +162,24 @@ async function start() {
       mode: config.mode === "server" ? "server" : "local",
       source: configuredPlatformBuildSource(process.env) ?? null,
     });
+    // Read-only token for lockfile inventory; the separate write token only serves pull requests.
+    const github = configuredGithubTransports(process.env);
+    const projectStore = store;
+    const security = await securityStartupOptions(
+      config.mode,
+      process.env,
+      github && {
+        transport: github.read,
+        listProjects: () =>
+          projectStore.db
+            .select({ id: schema.projects.id, repository: schema.projects.repository })
+            .from(schema.projects),
+      },
+    );
+    if (security.feeds) console.info("Public vulnerability feeds are enabled for watches");
     const infrastructure = new InfrastructureEngine(store, {
+      securityFeeds: security.feeds,
+      watches: { inventoryCollectors: security.inventoryCollectors },
       ciHealth: async () => ciHealthFindings(await platformBuilds.observeSystem()),
       ...configuredDelivery(process.env),
       ...cells,
@@ -164,7 +188,10 @@ async function start() {
       agents: { provider: hermes, toolExecutor: hermesTools },
       // Webhook targets are sealed under a key derived from the private identity material.
       notifications: { sealer: new AesGcmSealer(signingKey) },
-      coding: await codingStartupOptions(),
+      coding: {
+        ...(await codingStartupOptions()),
+        ...(github ? { github: github.write } : {}),
+      },
       ...(config.jobsDetached
         ? { foundationConsumer: { excludedAdapterIds: new Set([JOBS_ADAPTER_ID]) } }
         : {}),
@@ -228,6 +255,7 @@ async function start() {
     orchestrationWorker = runOrchestrationScheduler(infrastructure.orchestration, {
       signal: abort.signal,
     });
+    watchWorker = runWatchScheduler(infrastructure.watches, { signal: abort.signal });
     deliveryWorker = runDeliveryScheduler(infrastructure.delivery, { signal: abort.signal });
     // The Foundation worker above also consumes the local.jobs adapter; the pump only schedules,
     // dispatches, settles and prunes, and starts solely when the engine is explicitly configured.
@@ -259,6 +287,7 @@ async function start() {
     orchestrationWorker.catch(() =>
       fail("Orchestration scheduler failed; stopping local admission"),
     );
+    watchWorker.catch(() => fail("Watch scheduler failed; stopping local admission"));
     worker.catch(() => fail("Control worker failed; stopping local admission"));
     deliveryWorker.catch(() => fail("Delivery scheduler failed; stopping local admission"));
     jobsWorker?.catch(() => fail("Job scheduler failed; stopping local admission"));

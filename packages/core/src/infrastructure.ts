@@ -6,6 +6,7 @@ import type {
   SetAdmissionInput,
 } from "@godseye/contracts";
 import type { Store } from "@godseye/store";
+import { AgentControlEngine } from "./agent-controls.js";
 import { AgentEngine, type AgentOptions } from "./agents.js";
 import {
   CellProvisioner,
@@ -58,7 +59,10 @@ import type { Actor } from "./policy.js";
 import { ProjectDomainEngine, type ProjectDomainOptions } from "./project-domains.js";
 import { ProjectLifecycleEngine } from "./project-lifecycle.js";
 import { RECOVERY_ADAPTER_ID, RecoveryEngine, type RecoveryProvider } from "./recovery.js";
+import { SecurityEngine } from "./security.js";
+import type { SecurityFeeds, SecurityKnowledge } from "./security-ports.js";
 import { UsageEngine } from "./usage.js";
+import { WatchEngine, type WatchOptions } from "./watches.js";
 
 export interface InfrastructureOptions {
   observability?: Omit<ObservabilityOptions, "now" | "usageSummary">;
@@ -98,6 +102,10 @@ export interface InfrastructureOptions {
   domains?: Omit<ProjectDomainOptions, "now">;
   /** Overrides the bounded heavy-task class (tests and tuning); defaults come from the contracts. */
   heavyTasks?: Partial<HeavyTaskPolicy>;
+  /** Watch engine seams (inventory collectors, fakes in tests); defaults read the store. */
+  watches?: Partial<Omit<WatchOptions, "now" | "controls" | "agents" | "notifications">>;
+  /** Advisory, KEV, EPSS, NVD and CERT-FR feeds; omitting them keeps matching offline. */
+  securityFeeds?: SecurityFeeds;
 }
 /** Server-owned infrastructure boundary; the default has inventory/preparation and no execution authority. */
 export class InfrastructureEngine {
@@ -117,6 +125,9 @@ export class InfrastructureEngine {
   readonly orchestration: OrchestrationEngine;
   readonly lifecycle: ProjectLifecycleEngine;
   readonly domains: ProjectDomainEngine;
+  readonly controls: AgentControlEngine;
+  readonly watches: WatchEngine;
+  readonly security: SecurityEngine;
   private readonly state: InfrastructureState;
   private readonly heavy: HeavyTaskPolicy;
   constructor(store: Store, options: InfrastructureOptions = {}) {
@@ -197,9 +208,28 @@ export class InfrastructureEngine {
         transitionCell(this.state, actor, id, input, key),
       runtime: options.cellRuntime,
     });
-    this.agents = new AgentEngine(store, { ...options.agents, now });
-    this.coding = new CodingEngine(store, { ...options.coding, now });
-    this.orchestration = new OrchestrationEngine(store, now);
+    this.controls = new AgentControlEngine(store, {
+      now,
+      stops: {
+        agents: () => this.agents,
+        coding: () => this.coding,
+        watches: () => this.watches,
+      },
+    });
+    this.agents = new AgentEngine(store, { ...options.agents, now, controls: this.controls });
+    this.coding = new CodingEngine(store, { ...options.coding, now, controls: this.controls });
+    this.orchestration = new OrchestrationEngine(store, now, this.controls);
+    this.security = new SecurityEngine(store, { now, feeds: options.securityFeeds });
+    this.watches = new WatchEngine(store, {
+      knowledge: (): SecurityKnowledge => this.security,
+      ...options.watches,
+      now,
+      controls: this.controls,
+      agents: () => this.agents,
+      notifications: () => this.notifications,
+    });
+    // Chat turns may ask for a read-only security or platform context pack (ADR-024).
+    this.agents.bindGrounding({ security: this.security, watches: this.watches });
     this.lifecycle = new ProjectLifecycleEngine(store, { now });
     this.domains = new ProjectDomainEngine(store, { ...options.domains, now });
     this.foundation = new FoundationEngine(store, {
@@ -217,6 +247,7 @@ export class InfrastructureEngine {
       delegatedAuthority: async (tx, plan, phase, actor) =>
         (await this.orchestration.delegatedAuthority(tx, plan, phase, actor)) ||
         (await this.delivery.delegatedAuthority(tx, plan, phase, actor)) ||
+        (await this.watches.delegatedAuthority(tx, plan, phase, actor)) ||
         this.jobs.delegatedAuthority(tx, plan, phase, actor),
       claimGate: async (tx, plan, runId) =>
         (await provisionClaimAllowed(tx, plan)) &&

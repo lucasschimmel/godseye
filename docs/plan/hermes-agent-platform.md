@@ -1,7 +1,7 @@
 # Hermes agent platform — from 25% to 95%
 
-Status: **proposal**, 2026-12-06. Not accepted; no code changed. Requires owner decisions (§13)
-and new ADRs (§12) before implementation. Input: the
+Status: **accepted**, 2026-12-06. The owner delegated the decisions in §13 and asked for M0–M6
+(without the 72-hour soak). Implementation decisions are in ADR-022 to ADR-025. Input: the
 [2026-12-05 audit](../reviews/2026-12-05-dedicated-server-audit.md) scored "Hermes and coding
 agents" at **25%**.
 
@@ -237,9 +237,9 @@ watch_run: id, watch revision, trigger, status (Foundation lifecycle), cost,
        evidence, delta vs previous snapshot, artifacts, notification ids
 ```
 
-Host: the platform Inngest engine (`apps/jobs-runtime/src/platform.ts`) gains a watch-dispatch
-function next to its maintenance tick; each due run is admitted through Foundation like any task.
-No second scheduler, and Hermes' native cron stays disabled.
+Host: an in-process watch scheduler in the control API, beside the orchestration scheduler (the
+platform Inngest engine is not enabled on the server). It only decides *when*; each Hermes run is
+admitted through Foundation like any task, and Hermes' native cron stays disabled.
 
 Rules: editing a definition creates a new revision and needs owner confirmation (passkey for
 scope/budget increases). An agent cannot create or enlarge a watch; it can **propose** one into
@@ -379,17 +379,24 @@ The rubric counts live evidence only, so today's locally implemented work scores
 audit's 25% credits that implementation. M0 and M1 can run in parallel; M5 can start once M0 is
 done; M6 items should be built alongside each milestone and only *proven* at the end.
 
-New ADRs: **ADR-022** watch engine and standing grants; **ADR-023** knowledge plane and
-first-party MCP; **ADR-024** vulnerability management (inventory, mirror, matcher, waivers);
-**ADR-025** agent branch/PR authority; **ADR-026** re-enabling selected native Hermes features
-(MCP client, delegation) under the broker, amending ADR-013.
+ADRs: **ADR-022** vulnerability knowledge plane and CVE archive; **ADR-023** watch engine,
+standing passive grants and kill switch; **ADR-024** deterministic Hermes grounding and skills (a
+live MCP tool loop and native delegation stay deferred); **ADR-025** parallel plans, lockfile reads
+and owner-approved pull requests.
 
-## 13. Owner decisions needed
+## 13. Decisions taken on the owner's behalf (2026-12-06)
 
-1. Model(s) and monthly budget: keep `gpt-6-luna` for watchers, add a stronger model for the
-   concierge and Codeur? Global monthly cap?
-2. PR authority: approve each PR (proposed) or a standing policy for dependency bumps only?
-3. Infra collectors: allow a fixed read-only `dpkg-query` collector on the Proxmox host and VMs?
-4. Alerts: Discord as the primary channel, and which events are immediate vs digest?
-5. Hermes upgrade: stay on `0.23.1` or requalify a newer release before enabling delegation/MCP?
-6. Phone: WireGuard on the phone acceptable, or a separate hardened read-only mobile view later?
+The owner delegated these; each can be revisited without code changes unless noted.
+
+1. Models and budget: keep the existing allowlist (`gpt-6-luna` for Hermes, `gpt-5.4-mini` /
+   `claude-haiku-5-5` for runners). Hermes watches default to $0.05 per run and $2 per rolling
+   30 days each; deterministic watches cost nothing. A stronger concierge model needs a price
+   review and an allowlist change.
+2. PR authority: each pull request is approved individually with passkey step-up and the exact
+   patch digest. No standing PR policy.
+3. Infra collectors: fixed read-only `dpkg-query` collectors on the host and VMs, run by systemd
+   timers; installing them is an explicit owner step in the activation runbook.
+4. Alerts: Discord (existing adapter). New findings at or above P1 notify immediately; other
+   watch deltas notify once per run when something changed.
+5. Hermes stays pinned to `0.23.1`; native delegation and MCP stay disabled (ADR-024).
+6. Phone access stays through WireGuard; the new screens are mobile-first.

@@ -48,8 +48,14 @@ import { registerOrchestrationRoutes } from "./orchestration-routes.js";
 import { registerPlatformBuildsRoutes } from "./platform-builds-routes.js";
 import { registerProtectionRoutes } from "./protection-routes.js";
 import { registerRecoveryRoutes } from "./recovery-routes.js";
+import {
+  registerSecurityRoutes,
+  SECURITY_INVENTORY_BODY_LIMIT_BYTES,
+  SECURITY_INVENTORY_PATH,
+} from "./security-routes.js";
 import { registerServerObservationRoutes } from "./server-observation-routes.js";
 import { registerUsageRoutes } from "./usage-routes.js";
+import { registerWatchRoutes } from "./watches-routes.js";
 
 const Uuid = z.string().uuid();
 const RepositoryUpdate = z
@@ -118,14 +124,19 @@ export function createApp(
     }
     await next();
   });
-  app.use(
-    "*",
-    bodyLimit({
-      maxSize: LOCAL_DEFAULTS.bodyLimitBytes,
-      onError: () => {
-        throw new DomainError("BODY_TOO_LARGE", "Request body is too large", 413);
-      },
-    }),
+  const tooLarge = () => {
+    throw new DomainError("BODY_TOO_LARGE", "Request body is too large", 413);
+  };
+  const defaultBodyLimit = bodyLimit({ maxSize: LOCAL_DEFAULTS.bodyLimitBytes, onError: tooLarge });
+  // Only inventory snapshots (up to 20,000 components) may exceed the default request size.
+  const inventoryBodyLimit = bodyLimit({
+    maxSize: SECURITY_INVENTORY_BODY_LIMIT_BYTES,
+    onError: tooLarge,
+  });
+  app.use("*", (c, next) =>
+    c.req.method === "POST" && c.req.path === SECURITY_INVENTORY_PATH
+      ? inventoryBodyLimit(c, next)
+      : defaultBodyLimit(c, next),
   );
   const base = LOCAL_DEFAULTS.apiBase;
   registerControlResponseValidation(app);
@@ -291,6 +302,7 @@ export function createApp(
   registerRecoveryRoutes(app, infrastructure);
   registerProtectionRoutes(app, infrastructure);
   registerNotificationRoutes(app, infrastructure);
+  registerSecurityRoutes(app, infrastructure);
   registerDeliveryRoutes(app, infrastructure);
   registerJobsRoutes(app, infrastructure);
   registerAgentRoutes(app, infrastructure);
@@ -303,6 +315,7 @@ export function createApp(
     registerAgentChatTransport(app, infrastructure.agents, (headers) => identity.actor(headers));
   registerLifecycleRoutes(app, infrastructure);
   registerDomainRoutes(app, infrastructure);
+  registerWatchRoutes(app, infrastructure);
   registerOpenApi(app);
   app.notFound((c) =>
     c.json(
