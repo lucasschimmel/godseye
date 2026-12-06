@@ -70,6 +70,7 @@ export const FINDING_REASON_LABELS: Record<string, string> = {
   exposed: "Actif exposé publiquement",
   "development-only": "Dépendance de développement uniquement",
   "fix-available": "Un correctif est disponible",
+  "range-unverified": "Plage de versions non vérifiée localement",
 };
 export const SEVERITY_LABELS: Record<SecuritySeverity, string> = {
   critical: "Critique",

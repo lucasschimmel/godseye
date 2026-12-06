@@ -7,6 +7,7 @@ import {
 } from "@godseye/contracts";
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
+import type { AgentAdmissionGate } from "./agent-controls.js";
 import type { AgentEngine } from "./agents.js";
 import { isPinnedSkill } from "./agents-grounding-skills.js";
 import { profileFor, profileHash, taskFor } from "./agents-state.js";
@@ -25,6 +26,8 @@ export interface OrchestrationState {
   agents: AgentEngine;
   coding: CodingEngine;
   request: ReturnType<typeof foundationState>;
+  /** Owner kill switch, rechecked under the write lock at approval. */
+  controls?: AgentAdmissionGate;
 }
 export const orchestrationActor = (projectId: string): Actor => ({
   id: "orchestration-worker",

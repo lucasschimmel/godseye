@@ -94,6 +94,7 @@ export class AgentEngine {
       now: this.options.now ?? (() => new Date()),
       provider: this.options.provider,
       toolExecutor: this.options.toolExecutor,
+      controls: this.options.controls,
       pollMs: this.options.pollMs ?? AGENT_DEFAULTS.pollMs,
       timeoutMs: this.options.timeoutMs ?? ((seconds) => seconds * 1000),
       calls: new Map(),
@@ -141,7 +142,7 @@ export class AgentEngine {
   }
   async launchDelegated(actor: Actor, input: unknown, key: string, delegated: DelegatedTask) {
     await this.options.controls?.assertRunning();
-    return launchAgentTask(this.state, actor, input, key, undefined, undefined, delegated);
+    return launchAgentTask(this.state, actor, input, key, { delegated });
   }
   detail(actor: Actor, id: string) {
     return taskDetail(this.state, actor, id);

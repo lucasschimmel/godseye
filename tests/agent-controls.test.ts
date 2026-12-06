@@ -40,6 +40,24 @@ describe("agent kill switch and watch delegation through Foundation", () => {
     expect((await f.launch(profile.id, profile.revision)).state).toBe("queued");
   });
 
+  it("honours a pause committed between the early check and the launch transaction", async () => {
+    const profile = await f.create();
+    const controls = f.infrastructure.controls;
+    const original = controls.assertRunning.bind(controls);
+    const seen: boolean[] = [];
+    // The early (lock-free) check passes, then the owner pauses before the launch commits.
+    controls.assertRunning = async (db) => {
+      seen.push(db !== undefined);
+      await original(db);
+      if (db === undefined) await pause();
+    };
+    await expect(f.launch(profile.id, profile.revision)).rejects.toMatchObject({
+      code: "AGENTS_PAUSED",
+    });
+    expect(seen).toEqual([false, true]);
+    expect(await f.store.db.select().from(schema.agentTasks)).toHaveLength(0);
+  });
+
   it("requests a protective stop of active agent tasks when paused", async () => {
     const profile = await f.create();
     const task = await f.launch(profile.id, profile.revision);

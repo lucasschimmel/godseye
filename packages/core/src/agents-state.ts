@@ -43,6 +43,8 @@ export interface AgentState {
   request: FoundationState;
   provider?: AgentProvider;
   toolExecutor?: AgentToolExecutor;
+  /** Rechecked under the write lock so a pause between the early check and commit is honoured. */
+  controls?: AgentAdmissionGate;
   pollMs: number;
   timeoutMs: (seconds: number) => number;
   calls: Map<string, Promise<unknown>>;

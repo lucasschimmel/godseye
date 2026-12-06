@@ -52,6 +52,8 @@ export const WATCH_LIMITS = {
   summaryBytes: 8_192,
   deltaItems: 50,
   runsRetainedPerWatch: 200,
+  /** Shortest gap allowed between two scheduled fires of a watch. */
+  minScheduleIntervalMinutes: 15,
   /** Ceiling per run and per rolling 30 days, in cost micros ($1 = 1,000,000). */
   maxRunMicros: 2_000_000,
   maxMonthlyMicros: 50_000_000,

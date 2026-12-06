@@ -7,6 +7,7 @@ import {
   normalizePackageName,
 } from "../packages/core/src/security-ranges.js";
 import {
+  compareApk,
   compareDpkg,
   comparePep440,
   compareSemver,
@@ -108,6 +109,42 @@ describe("dpkg comparator", () => {
   });
 });
 
+describe("apk comparator", () => {
+  it("orders parts, letters, suffixes and revisions like apk-tools", () => {
+    ascending(compareApk, [
+      "1.2",
+      "1.2a",
+      "1.2b",
+      "1.2.3_alpha",
+      "1.2.3_beta2",
+      "1.2.3_pre1",
+      "1.2.3_rc1",
+      "1.2.3_rc2",
+      "1.2.3",
+      "1.2.3-r1",
+      "1.2.3_git20240101",
+      "1.2.3_p1",
+      "1.2.3_p1-r3",
+      "1.9",
+      "1.10",
+    ]);
+    expect(compareApk("1.2.3-r0", "1.2.3-r1")).toBeLessThan(0);
+    expect(compareApk("1.2.3_rc1", "1.2.3")).toBeLessThan(0);
+    expect(compareApk("1.2.3", "1.2.3_p1")).toBeLessThan(0);
+    expect(compareApk("1.2a", "1.2b")).toBeLessThan(0);
+    expect(compareApk("1.10", "1.9")).toBeGreaterThan(0);
+  });
+  it("treats an absent revision like r0 and ignores a commit marker", () => {
+    expect(compareApk("1.2.3", "1.2.3-r0")).toBe(0);
+    expect(compareApk("1.2.3~abc123-r1", "1.2.3-r1")).toBe(0);
+  });
+  it("refuses to compare what it cannot parse", () => {
+    expect(compareApk("1.2.3", "1.2.3_foo")).toBeNull();
+    expect(compareApk("v1.2", "1.2")).toBeNull();
+    expect(compareApk("1.2.3-1", "1.2.3")).toBeNull();
+  });
+});
+
 describe("OSV range evaluation", () => {
   const npm = (events: OsvAffected["ranges"], versions?: string[]): OsvAffected[] => [
     { package: { ecosystem: "npm", name: "lodash" }, ranges: events, versions },
@@ -127,11 +164,13 @@ describe("OSV range evaluation", () => {
     expect(evaluateAffected("npm", "lodash", "4.17.20", affected)).toEqual({
       affected: true,
       fixedIn: "4.17.21",
+      verified: true,
     });
     expect(evaluateAffected("npm", "lodash", "4.17.21", affected).affected).toBe(false);
     expect(evaluateAffected("npm", "lodash", "5.0.1", affected)).toEqual({
       affected: true,
       fixedIn: "5.0.3",
+      verified: true,
     });
     expect(evaluateAffected("npm", "Lodash", "5.0.3", affected).affected).toBe(false);
   });
@@ -153,7 +192,7 @@ describe("OSV range evaluation", () => {
     expect(inRange("3.0.0", [{ introduced: "0" }, { limit: "2.0.0" }], compare)).toBe(false);
     expect(inRange("1.0.0", [{ introduced: "0" }, { limit: "2.0.0" }], compare)).toBe(true);
   });
-  it("uses explicit versions and never guesses unknown ecosystems", () => {
+  it("uses explicit versions and flags unknown-ecosystem ranges as unverified", () => {
     const maven: OsvAffected[] = [
       {
         package: { ecosystem: "Maven", name: "org.example:lib" },
@@ -161,8 +200,33 @@ describe("OSV range evaluation", () => {
         versions: ["1.0"],
       },
     ];
-    expect(evaluateAffected("Maven", "org.example:lib", "1.0", maven).affected).toBe(true);
-    expect(evaluateAffected("Maven", "org.example:lib", "1.5", maven).affected).toBe(false);
+    expect(evaluateAffected("Maven", "org.example:lib", "1.0", maven)).toEqual({
+      affected: true,
+      fixedIn: null,
+      verified: true,
+    });
+    expect(evaluateAffected("Maven", "org.example:lib", "1.5", maven)).toEqual({
+      affected: true,
+      fixedIn: null,
+      verified: false,
+    });
+    // Exact event matches still decide without a comparator.
+    expect(evaluateAffected("Maven", "org.example:lib", "2.0", maven).affected).toBe(false);
+  });
+  it("evaluates Alpine ranges with only introduced/fixed events", () => {
+    const alpine: OsvAffected[] = [
+      {
+        package: { ecosystem: "Alpine:v3.19", name: "openssl" },
+        ranges: [{ type: "ECOSYSTEM", events: [{ introduced: "0" }, { fixed: "3.1.4-r5" }] }],
+      },
+    ];
+    expect(evaluateAffected("Alpine", "openssl", "3.1.4-r4", alpine)).toEqual({
+      affected: true,
+      fixedIn: "3.1.4-r5",
+      verified: true,
+    });
+    expect(evaluateAffected("Alpine", "openssl", "3.1.4-r5", alpine).affected).toBe(false);
+    expect(evaluateAffected("Alpine", "openssl", "3.1.5-r0", alpine).affected).toBe(false);
   });
   it("matches Debian releases and PEP 503 names", () => {
     const debian: OsvAffected[] = [
@@ -176,6 +240,7 @@ describe("OSV range evaluation", () => {
     expect(evaluateAffected("Debian", "openssl", "3.0.11-1~deb12u2", debian)).toEqual({
       affected: true,
       fixedIn: "3.0.15-1~deb12u1",
+      verified: true,
     });
     const pypi: OsvAffected[] = [
       {

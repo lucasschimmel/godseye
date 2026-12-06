@@ -1,4 +1,4 @@
-import type { SecurityFindingView } from "@godseye/contracts";
+import { FINDING_REASONS, type SecurityFindingView } from "@godseye/contracts";
 import { describe, expect, it } from "vitest";
 import { dossierTimeline, safeExternalUrl } from "../apps/console/src/lib/hermes-archive";
 import {
@@ -80,7 +80,7 @@ describe("priority and reason labels", () => {
   it("explains every reason code", () => {
     expect(reasonLabel("kev")).toContain("CISA KEV");
     expect(reasonLabel("unknown-code")).toBe("Motif non documenté");
-    expect(Object.keys(FINDING_REASON_LABELS)).toHaveLength(11);
+    expect(Object.keys(FINDING_REASON_LABELS).sort()).toEqual([...FINDING_REASONS].sort());
     expect(PRIORITY_LABELS.P1).toMatch(/^P1/);
     expect(feedErrorLabel("FEED_UNAVAILABLE")).toBe("Source injoignable");
     expect(feedErrorLabel("WHATEVER")).toBe("Erreur de synchronisation");

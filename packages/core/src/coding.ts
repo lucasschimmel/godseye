@@ -60,6 +60,7 @@ export class CodingEngine {
       provider: this.options.provider,
       capacity: this.options.capacity,
       github: this.options.github,
+      controls: this.options.controls,
       calls: new Map(),
       aborts: new Map(),
     };

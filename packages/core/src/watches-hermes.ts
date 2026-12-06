@@ -1,4 +1,5 @@
-import { SECURITY_LIMITS, type WatchKind } from "@godseye/contracts";
+import type { WatchKind } from "@godseye/contracts";
+import { extractAnalysis } from "./agents-grounding-triage.js";
 import {
   describeFinding,
   type HandlerContext,
@@ -120,7 +121,8 @@ const cveTriage: HermesHandler = {
       ? pending.cveIds.filter((id): id is string => typeof id === "string")
       : [];
     for (const cveId of cveIds) {
-      const text = clampBytes(sectionFor(output, cveId), SECURITY_LIMITS.dossierAnalysisBytes);
+      const text = extractAnalysis(sectionFor(output, cveId));
+      if (!text) continue;
       await knowledge.addAnalysisSystem(cveId, {
         author: "hermes",
         text,
@@ -142,7 +144,10 @@ const cveTriage: HermesHandler = {
 /** The `### CVE-…` section for one CVE, or the whole output when Hermes ignored the layout. */
 function sectionFor(output: string, cveId: string) {
   const parts = output.split(/^###\s+/m);
-  const section = parts.find((part) => part.startsWith(cveId));
+  // The id must end at a boundary: CVE-2024-1234 must not claim the CVE-2024-12345 section.
+  const section = parts.find(
+    (part) => part.startsWith(cveId) && !/^[\w-]/.test(part.slice(cveId.length)),
+  );
   return (section ? `### ${section}` : output).trim();
 }
 

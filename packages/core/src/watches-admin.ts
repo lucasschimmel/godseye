@@ -54,9 +54,30 @@ async function assertProfile(state: WatchState, db: DatabaseAccess, profileId: s
   if (profile.paused) throw new DomainError("PROFILE_PAUSED", "Agent profile is paused", 409);
   return profile;
 }
+/**
+ * Rejects schedules firing more often than `WATCH_LIMITS.minScheduleIntervalMinutes`. Checks every
+ * gap between the minutes of one day, plus the wrap to the next day (conservative: assumes the
+ * schedule may fire on consecutive days).
+ */
+function assertScheduleInterval(schedule: string) {
+  const cron = parseCron(schedule);
+  const fires = [...cron.hour.values]
+    .flatMap((hour) => [...cron.minute.values].map((minute) => hour * 60 + minute))
+    .sort((a, b) => a - b);
+  const first = fires[0];
+  if (first === undefined) return;
+  const gaps = fires.slice(1).map((fire, i) => fire - (fires[i] ?? fire));
+  gaps.push(first + 24 * 60 - (fires.at(-1) ?? first));
+  if (Math.min(...gaps) < WATCH_LIMITS.minScheduleIntervalMinutes)
+    throw new DomainError(
+      "SCHEDULE_TOO_FREQUENT",
+      `A watch fires at most every ${WATCH_LIMITS.minScheduleIntervalMinutes} minutes`,
+      422,
+    );
+}
 function nextFire(schedule: string | null, enabled: boolean, now: Date) {
   if (!schedule) return null;
-  parseCron(schedule);
+  assertScheduleInterval(schedule);
   return enabled ? nextCronFire(schedule, now) : null;
 }
 /** Slug derived from the name, suffixed to stay unique; matches the key CHECK constraint. */

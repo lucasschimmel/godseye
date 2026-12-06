@@ -58,6 +58,8 @@ interface Match {
   component: typeof schema.securityComponents.$inferSelect;
   advisory: IndexedAdvisory;
   fixedIn: string | null;
+  /** True when no local comparator could confirm the version range (see security-ranges). */
+  unverified: boolean;
 }
 
 const matchKey = (ecosystem: string, name: string, version: string, advisoryId: string) =>
@@ -80,7 +82,12 @@ async function matchesFor(db: DatabaseAccess, asset: AssetRow, index: AdvisoryIn
       );
       if (!verdict.affected) continue;
       const key = matchKey(component.ecosystem, component.name, component.version, advisory.id);
-      matches.set(key, { component, advisory, fixedIn: verdict.fixedIn });
+      matches.set(key, {
+        component,
+        advisory,
+        fixedIn: verdict.fixedIn,
+        unverified: !verdict.verified,
+      });
     }
   }
   return matches;
@@ -92,6 +99,7 @@ function priorityFor(
   advisory: Pick<AdvisoryRow, "severity" | "cveIds">,
   fixedIn: string | null,
   signals: Map<string, SignalRow>,
+  unverified: boolean,
 ) {
   const combined = combineSignals(advisory.cveIds, signals);
   return computePriority({
@@ -101,6 +109,7 @@ function priorityFor(
     exposure: asset.exposure,
     scope,
     fixedIn,
+    unverified,
   });
 }
 
@@ -189,6 +198,7 @@ export async function evaluateAsset(
       match.advisory,
       match.fixedIn,
       signals,
+      match.unverified,
     );
     const row = byKey.get(key);
     if (row) {
@@ -259,7 +269,16 @@ export async function recomputePriorities(db: DatabaseAccess): Promise<number> {
   );
   let changed = 0;
   for (const { finding, asset, advisory } of rows) {
-    const computed = priorityFor(asset, finding.scope, advisory, finding.fixedIn, signals);
+    // Ranges are not re-evaluated here, so the stored verification state carries over.
+    const unverified = finding.reasons.includes("range-unverified");
+    const computed = priorityFor(
+      asset,
+      finding.scope,
+      advisory,
+      finding.fixedIn,
+      signals,
+      unverified,
+    );
     if (
       computed.priority === finding.priority &&
       computed.reasons.join(",") === finding.reasons.join(",")

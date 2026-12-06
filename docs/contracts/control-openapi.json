@@ -48690,7 +48690,8 @@
                                 "epss-high",
                                 "exposed",
                                 "development-only",
-                                "fix-available"
+                                "fix-available",
+                                "range-unverified"
                               ]
                             }
                           },
@@ -49648,7 +49649,8 @@
                                 "epss-high",
                                 "exposed",
                                 "development-only",
-                                "fix-available"
+                                "fix-available",
+                                "range-unverified"
                               ]
                             }
                           },
@@ -50105,7 +50107,8 @@
                           "epss-high",
                           "exposed",
                           "development-only",
-                          "fix-available"
+                          "fix-available",
+                          "range-unverified"
                         ]
                       }
                     },
@@ -50555,7 +50558,8 @@
                           "epss-high",
                           "exposed",
                           "development-only",
-                          "fix-available"
+                          "fix-available",
+                          "range-unverified"
                         ]
                       }
                     },

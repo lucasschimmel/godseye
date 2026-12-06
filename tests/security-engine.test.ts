@@ -314,6 +314,65 @@ describe("security knowledge engine", () => {
     expect((await findingRows())[0]?.status).toBe("false_positive");
   });
 
+  it("matches Alpine ranges and keeps unverifiable Maven ranges as unverified findings", async () => {
+    wire.state.advisories = [
+      lodashAdvisory({
+        id: "ALPINE-CVE-2024-0001",
+        aliases: [],
+        affected: [
+          {
+            package: { ecosystem: "Alpine:v3.19", name: "openssl" },
+            ranges: [{ type: "ECOSYSTEM", events: [{ introduced: "0" }, { fixed: "3.1.4-r5" }] }],
+          },
+        ],
+      }),
+      lodashAdvisory({
+        id: "GHSA-mvn0-0000-0001",
+        aliases: [],
+        affected: [
+          {
+            package: { ecosystem: "Maven", name: "org.example:lib" },
+            ranges: [{ type: "ECOSYSTEM", events: [{ introduced: "0" }, { fixed: "2.0" }] }],
+          },
+        ],
+      }),
+    ];
+    await engine.submitInventorySystem(
+      inventory("4.17.21", {}, [
+        { ecosystem: "Alpine", name: "openssl", version: "3.1.4-r4", scope: "runtime" },
+        { ecosystem: "Maven", name: "org.example:lib", version: "1.5", scope: "runtime" },
+      ]),
+    );
+    await engine.matchSystem();
+    const rows = await findingRows();
+    const byAdvisory = new Map(rows.map((row) => [row.advisoryId, row]));
+    expect(byAdvisory.get("ALPINE-CVE-2024-0001")).toMatchObject({
+      component: "openssl",
+      fixedIn: "3.1.4-r5",
+      reasons: ["severity-high", "exposed", "fix-available"],
+    });
+    expect(byAdvisory.get("GHSA-mvn0-0000-0001")).toMatchObject({
+      component: "org.example:lib",
+      fixedIn: null,
+      reasons: ["severity-high", "exposed", "range-unverified"],
+    });
+    expect(rows).toHaveLength(2);
+
+    await engine.refreshSignalsSystem();
+    const maven = (await findingRows()).find((row) => row.ecosystem === "Maven");
+    expect(maven?.reasons).toContain("range-unverified");
+
+    advance(1000);
+    await engine.submitInventorySystem(
+      inventory("4.17.21", {}, [
+        { ecosystem: "Alpine", name: "openssl", version: "3.1.4-r5", scope: "runtime" },
+        { ecosystem: "Maven", name: "org.example:lib", version: "1.5", scope: "runtime" },
+      ]),
+    );
+    const alpine = (await findingRows()).find((row) => row.ecosystem === "Alpine");
+    expect(alpine?.status).toBe("fixed");
+  });
+
   it("pages findings with a keyset cursor and filters", async () => {
     const components = Array.from({ length: 105 }, (_, index) => ({
       ecosystem: "npm" as const,

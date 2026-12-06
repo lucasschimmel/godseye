@@ -1,7 +1,8 @@
 /**
  * Version comparators used by the deterministic advisory matcher. Each returns a negative number,
  * zero or a positive number, or `null` when a version cannot be parsed by that scheme. A `null`
- * comparison never counts as a match: the matcher then relies on the advisory's explicit list.
+ * comparison never counts as a match. Ecosystems without a comparator fall back to the
+ * advisory's explicit list and exact event matches, otherwise to an unverified finding.
  */
 export type VersionComparator = (a: string, b: string) => number | null;
 
@@ -219,6 +220,80 @@ export const compareDpkg: VersionComparator = (a, b) => {
   return verrevcmp(x.upstream, y.upstream) || verrevcmp(x.revision, y.revision);
 };
 
+// apk (Alpine) ---------------------------------------------------------------------------------
+
+/** Suffix ranks from apk-tools: pre-release suffixes sort below "none", post-release above. */
+const APK_SUFFIX_RANK: Record<string, number> = {
+  alpha: 0,
+  beta: 1,
+  pre: 2,
+  rc: 3,
+  cvs: 5,
+  svn: 6,
+  git: 7,
+  hg: 8,
+  p: 9,
+};
+const APK_NO_SUFFIX = 4;
+
+interface ApkVersion {
+  parts: string[];
+  letter: string;
+  suffixes: Array<[number, string]>;
+  revision: string;
+}
+
+const APK =
+  /^(\d+(?:\.\d+)*)([a-z])?((?:_(?:alpha|beta|pre|rc|cvs|svn|git|hg|p)\d*)*)(?:~[0-9a-f]+)?(?:-r(\d+))?$/;
+
+export function parseApk(value: string): ApkVersion | null {
+  const match = APK.exec(value.trim());
+  if (!match) return null;
+  const suffixes: Array<[number, string]> = [];
+  for (const raw of (match[3] ?? "").split("_").slice(1)) {
+    const suffix = /^([a-z]+)(\d*)$/.exec(raw);
+    const rank = suffix ? APK_SUFFIX_RANK[suffix[1] ?? ""] : undefined;
+    if (!suffix || rank === undefined) return null;
+    suffixes.push([rank, suffix[2] || "0"]);
+  }
+  return {
+    parts: (match[1] ?? "0").split("."),
+    letter: match[2] ?? "",
+    suffixes,
+    revision: match[4] ?? "0",
+  };
+}
+
+function compareApkSuffixes(x: ApkVersion["suffixes"], y: ApkVersion["suffixes"]): number {
+  for (let index = 0; index < Math.max(x.length, y.length); index++) {
+    const a = x[index] ?? [APK_NO_SUFFIX, "0"];
+    const b = y[index] ?? [APK_NO_SUFFIX, "0"];
+    const order = compareNumbers(a[0], b[0]) || compareNumeric(a[1], b[1]);
+    if (order !== 0) return order;
+  }
+  return 0;
+}
+
+/**
+ * Alpine apk-tools ordering: dotted numeric parts (more parts sort higher), an optional letter,
+ * `_alpha/_beta/_pre/_rc` < no suffix < `_cvs/_svn/_git/_hg/_p` (each with an optional number),
+ * then the `-rN` package revision. A `~hash` commit marker is ignored.
+ */
+export const compareApk: VersionComparator = (a, b) => {
+  const x = parseApk(a);
+  const y = parseApk(b);
+  if (!x || !y) return null;
+  for (let index = 0; index < Math.max(x.parts.length, y.parts.length); index++) {
+    const left = x.parts[index];
+    const right = y.parts[index];
+    if (left === undefined || right === undefined) return left === undefined ? -1 : 1;
+    const order = compareNumeric(left, right);
+    if (order !== 0) return order;
+  }
+  if (x.letter !== y.letter) return x.letter < y.letter ? -1 : 1;
+  return compareApkSuffixes(x.suffixes, y.suffixes) || compareNumeric(x.revision, y.revision);
+};
+
 /** Comparator for OSV `ECOSYSTEM` ranges; `null` means "exact version lists only, never guess". */
 export function ecosystemComparator(ecosystem: string): VersionComparator | null {
   switch (ecosystem) {
@@ -231,6 +306,8 @@ export function ecosystemComparator(ecosystem: string): VersionComparator | null
     case "Debian":
     case "Ubuntu":
       return compareDpkg;
+    case "Alpine":
+      return compareApk;
     default:
       return null;
   }

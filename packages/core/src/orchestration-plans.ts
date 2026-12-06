@@ -116,6 +116,8 @@ export function decideOrchestration(
   assertOwner(actor);
   const input = parseInput(DecideOrchestration, raw);
   return write(state.store, async (tx) => {
+    // Serialized with the kill switch update by the control lock: a committed pause always wins.
+    if (approve) await state.controls?.assertRunning(tx);
     if (approve) state.foundation.assertFreshOwner(actor);
     const receipt = await requestFor(
       tx,

@@ -81,6 +81,8 @@ export interface CodingState {
   provider?: CodingProvider;
   capacity?: CodingCapacity;
   github?: GithubWriteTransport;
+  /** Rechecked under the write lock so a pause between the early check and commit is honoured. */
+  controls?: AgentAdmissionGate;
   calls: Map<string, Promise<unknown>>;
   aborts: Map<string, AbortController>;
 }

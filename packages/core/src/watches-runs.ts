@@ -7,6 +7,7 @@ import type { Actor } from "./policy.js";
 import type { HandlerResult } from "./watches-handlers.js";
 import { notifyRun } from "./watches-notify.js";
 import {
+  WATCH_DEFAULTS,
   type WatchError,
   type WatchRow,
   type WatchRunRow,
@@ -138,7 +139,7 @@ export async function finishRun(
       .update(schema.watchDefinitions)
       .set({ state: kept })
       .where(eq(schema.watchDefinitions.id, run.watchId));
-    await pruneRuns(tx, run.watchId);
+    await pruneRuns(tx, run.watchId, state.now());
     return true;
   });
 }
@@ -165,19 +166,31 @@ export async function succeedRun(state: WatchState, run: WatchRunRow, result: Ha
       .where(eq(schema.watchRuns.id, run.id));
 }
 
-/** Keeps the newest runs per watch; active runs are never pruned. */
-export async function pruneRuns(tx: DatabaseAccess, watchId: string) {
+/**
+ * Keeps the newest runs per watch; active runs are never pruned. Runs that cost something and
+ * still fall in the rolling budget window are kept too, so `spent30d` never undercounts: their
+ * number is bounded by the monthly budget and the minimum schedule interval.
+ */
+export async function pruneRuns(tx: DatabaseAccess, watchId: string, now: Date) {
+  const windowStart = now.getTime() - WATCH_DEFAULTS.windowMs;
   const stale = await tx
-    .select({ id: schema.watchRuns.id })
+    .select({
+      id: schema.watchRuns.id,
+      costMicros: schema.watchRuns.costMicros,
+      queuedAt: schema.watchRuns.queuedAt,
+    })
     .from(schema.watchRuns)
     .where(and(eq(schema.watchRuns.watchId, watchId), notInArray(schema.watchRuns.state, ACTIVE)))
     .orderBy(desc(schema.watchRuns.queuedAt), desc(schema.watchRuns.id))
     .offset(WATCH_LIMITS.runsRetainedPerWatch);
-  if (stale.length)
+  const prunable = stale.filter(
+    (row) => !(Number(row.costMicros ?? 0) > 0 && row.queuedAt.getTime() >= windowStart),
+  );
+  if (prunable.length)
     await tx.delete(schema.watchRuns).where(
       inArray(
         schema.watchRuns.id,
-        stale.map((row) => row.id),
+        prunable.map((row) => row.id),
       ),
     );
 }

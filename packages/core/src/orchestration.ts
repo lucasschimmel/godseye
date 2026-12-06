@@ -41,6 +41,7 @@ export class OrchestrationEngine {
       agents,
       coding,
       request: foundationState(this.store, { now: this.now }),
+      controls: this.controls,
     };
   }
   prepare(actor: Actor, input: unknown, key: string) {

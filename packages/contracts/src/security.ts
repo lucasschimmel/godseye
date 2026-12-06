@@ -69,6 +69,8 @@ export const FINDING_REASONS = [
   "exposed",
   "development-only",
   "fix-available",
+  /** OSV names the package, but no local comparator could confirm the version range. */
+  "range-unverified",
 ] as const;
 export const SECURITY_FEEDS = ["osv", "cisa-kev", "epss", "nvd", "cert-fr"] as const;
 export type SecurityFeed = (typeof SECURITY_FEEDS)[number];

@@ -347,4 +347,103 @@ describe("watch engine", () => {
       code: "INVALID_INPUT",
     });
   });
+
+  it("keeps costly runs of the last 30 days so pruning never hides spend from the budget", async () => {
+    const created = await engine.create(
+      owner(clock),
+      {
+        name: "Veille fréquente",
+        schedule: "*/15 * * * *",
+        profileId: profile.id,
+        config: { objective: "Suivre les sorties", sources: [] },
+        budget: { perRunMicros: 10_000, monthlyMicros: 260_000 },
+        notify: { onDelta: true, minimumPriority: null },
+      },
+      randomUUID(),
+    );
+    await store.db.insert(schema.watchRuns).values(
+      Array.from({ length: 250 }, (_, i) => ({
+        id: randomUUID(),
+        watchId: created.id,
+        watchRevision: 1,
+        trigger: "schedule" as const,
+        state: "succeeded" as const,
+        idempotencyKey: `costly:${i}`,
+        queuedAt: new Date(clock.now().getTime() - (i + 1) * 15 * 60_000),
+        notified: false,
+        costMicros: 1_000,
+      })),
+    );
+    // A settled run prunes the history; every costly run of the window must survive it.
+    await engine.runNow(owner(clock), created.id, { expectedRevision: 1 }, randomUUID());
+    await engine.tick();
+    expect(agents.launches).toHaveLength(1);
+    outcomes.set(agents.launches[0]?.taskId ?? "", {
+      state: "succeeded",
+      output: "Rien de neuf.",
+      reason: null,
+      chargedMicros: 4_000,
+    });
+    await engine.tick();
+    expect(await runsOf(created.id)).toHaveLength(251);
+    const settled = (await engine.overview(owner(clock))).watches.find((w) => w.id === created.id);
+    expect(settled?.spentMicros30d).toBe(254_000);
+    clock.advance(60_000);
+    await engine.runNow(owner(clock), created.id, { expectedRevision: 1 }, randomUUID());
+    await engine.tick();
+    const view = (await engine.overview(owner(clock))).watches.find((w) => w.id === created.id);
+    expect(view?.lastRun).toMatchObject({ state: "skipped", error: "BUDGET_EXHAUSTED" });
+    expect(agents.launches).toHaveLength(1);
+  });
+
+  it("rejects watch schedules firing more often than every 15 minutes", async () => {
+    const input = {
+      name: "Veille trop fréquente",
+      schedule: "*/5 * * * *",
+      profileId: profile.id,
+      config: { objective: "Suivre les sorties", sources: [] },
+      budget: { perRunMicros: 1_000, monthlyMicros: 10_000 },
+      notify: { onDelta: true, minimumPriority: null },
+    };
+    await expect(engine.create(owner(clock), input, randomUUID())).rejects.toMatchObject({
+      code: "SCHEDULE_TOO_FREQUENT",
+    });
+    await expect(
+      engine.create(owner(clock), { ...input, schedule: "0,10 8 * * *" }, randomUUID()),
+    ).rejects.toMatchObject({ code: "SCHEDULE_TOO_FREQUENT" });
+    const created = await engine.create(
+      owner(clock),
+      { ...input, schedule: "0 8 * * *" },
+      randomUUID(),
+    );
+    await expect(
+      engine.update(
+        owner(clock),
+        created.id,
+        { expectedRevision: created.revision, schedule: "* * * * *" },
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({ code: "SCHEDULE_TOO_FREQUENT" });
+  });
+
+  it("stores each triage section under its exact CVE, not a longer id sharing its prefix", async () => {
+    knowledge.open = [
+      finding({ cveIds: ["CVE-2024-1234"] }),
+      finding({ cveIds: ["CVE-2024-12345"] }),
+    ];
+    await enableTriage();
+    await runNow("cve-triage");
+    await engine.tick();
+    const taskId = agents.launches[0]?.taskId ?? "";
+    outcomes.set(taskId, {
+      state: "succeeded",
+      output: "### CVE-2024-12345\nAnalyse longue.\n### CVE-2024-1234\nAnalyse courte.",
+      reason: null,
+      chargedMicros: 1_000,
+    });
+    await engine.tick();
+    const byCve = Object.fromEntries(knowledge.analyses.map((a) => [a.cveId, a.text]));
+    expect(byCve["CVE-2024-1234"]).toBe("### CVE-2024-1234\nAnalyse courte.");
+    expect(byCve["CVE-2024-12345"]).toBe("### CVE-2024-12345\nAnalyse longue.");
+  });
 });

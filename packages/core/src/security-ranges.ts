@@ -4,7 +4,10 @@ import { compareSemver, ecosystemComparator, type VersionComparator } from "./se
 /**
  * Local OSV range evaluation (https://ossf.github.io/osv-schema/#evaluation). A component is
  * affected when its version is listed explicitly, or falls inside a SEMVER/ECOSYSTEM range whose
- * versions the ecosystem's comparator can order. Unknown schemes are never guessed.
+ * versions the ecosystem's comparator can order. Unknown schemes are never guessed: an
+ * `ECOSYSTEM` range of an ecosystem without a comparator, that exact event matches cannot decide,
+ * is reported as affected but unverified. The advisory was mirrored because OSV named the package,
+ * so dropping it would be a silent false negative.
  */
 
 /** Package-name normalization so `affected[].package.name` and inventory names compare equal. */
@@ -30,6 +33,8 @@ export interface RangeVerdict {
   affected: boolean;
   /** Smallest `fixed` event above the version among the matching entries, if any. */
   fixedIn: string | null;
+  /** False when `affected` rests only on ranges no local comparator could evaluate. */
+  verified: boolean;
 }
 
 type Event = { kind: "introduced" | "fixed" | "last_affected" | "limit"; version: string };
@@ -106,6 +111,25 @@ function smallestFixedAbove(
 }
 
 /**
+ * Exact-match evaluation of a range whose versions cannot be ordered locally: `affected` when the
+ * version is an introduced/last_affected event, `not-affected` when it is a fixed or limit event,
+ * otherwise `undecided`.
+ */
+function exactEventVerdict(
+  version: string,
+  events: readonly OsvEvent[],
+): "affected" | "not-affected" | "undecided" {
+  const kinds = new Set<Event["kind"]>();
+  for (const raw of events) {
+    const event = toEvent(raw);
+    if (event?.version === version) kinds.add(event.kind);
+  }
+  if (kinds.has("fixed") || kinds.has("limit")) return "not-affected";
+  if (kinds.has("introduced") || kinds.has("last_affected")) return "affected";
+  return "undecided";
+}
+
+/**
  * Evaluates every `affected` entry of one advisory that names the package. `fixedIn` is only
  * reported when the version is affected.
  */
@@ -117,6 +141,7 @@ export function evaluateAffected(
 ): RangeVerdict {
   const key = packageKey(ecosystem, name);
   let hit = false;
+  let undecided = false;
   let fixedIn: string | null = null;
   for (const entry of affected) {
     if (!entry?.package || packageKey(entry.package.ecosystem, entry.package.name) !== key)
@@ -124,13 +149,20 @@ export function evaluateAffected(
     const base = baseEcosystem(entry.package.ecosystem);
     if (Array.isArray(entry.versions) && entry.versions.includes(version)) hit = true;
     for (const range of entry.ranges ?? []) {
+      if (!Array.isArray(range.events)) continue;
       const compare = comparatorFor(range.type, base);
-      if (!compare || !Array.isArray(range.events)) continue;
+      if (!compare) {
+        if (range.type !== "ECOSYSTEM") continue;
+        const exact = exactEventVerdict(version, range.events);
+        if (exact === "affected") hit = true;
+        else if (exact === "undecided") undecided = true;
+        continue;
+      }
       if (inRange(version, range.events, compare)) {
         hit = true;
         fixedIn = smallestFixedAbove(version, range.events, compare, fixedIn);
       }
     }
   }
-  return { affected: hit, fixedIn: hit ? fixedIn : null };
+  return { affected: hit || undecided, fixedIn: hit ? fixedIn : null, verified: hit };
 }

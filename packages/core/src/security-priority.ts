@@ -9,6 +9,8 @@ export interface PriorityInput {
   exposure: "public" | "private" | "unknown";
   scope: "runtime" | "development" | "unknown";
   fixedIn: string | null;
+  /** The version match could not be confirmed by a local comparator (OSV named the package). */
+  unverified?: boolean;
 }
 
 /** EPSS probability at or above which a finding is raised one level. */
@@ -51,6 +53,7 @@ export function computePriority(input: PriorityInput): {
     if (input.kev.ransomware) reasons.push("kev-ransomware");
   }
   if (input.fixedIn) reasons.push("fix-available");
+  if (input.unverified) reasons.push("range-unverified");
   const clamped = Math.min(4, Math.max(1, level));
   return { priority: `P${clamped}` as FindingPriority, reasons };
 }
