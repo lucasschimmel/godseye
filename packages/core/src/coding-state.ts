@@ -7,6 +7,8 @@ import type {
 import { CodingPreparation, CodingQualification, CodingTask } from "@godseye/contracts";
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
+import type { AgentAdmissionGate } from "./agent-controls.js";
+import type { GithubWriteTransport } from "./delivery-github.js";
 import { DomainError } from "./errors.js";
 import { environmentFor, type FoundationState } from "./foundation-data.js";
 import type { FoundationEngine } from "./foundations.js";
@@ -66,6 +68,10 @@ export interface CodingOptions {
   provider?: CodingProvider;
   now?: () => Date;
   capacity?: CodingCapacity;
+  /** Owner kill switch; omitted means admission is always running. */
+  controls?: AgentAdmissionGate;
+  /** Owner-approved pull-request transport; absent means pull requests are unavailable. */
+  github?: GithubWriteTransport;
 }
 export interface CodingState {
   store: Store;
@@ -74,6 +80,7 @@ export interface CodingState {
   now: () => Date;
   provider?: CodingProvider;
   capacity?: CodingCapacity;
+  github?: GithubWriteTransport;
   calls: Map<string, Promise<unknown>>;
   aborts: Map<string, AbortController>;
 }

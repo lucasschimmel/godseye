@@ -146,6 +146,14 @@ export function AgentsPlansDetail({
           </dd>
         </div>
         <div>
+          <dt>Parallélisme</dt>
+          <dd>
+            {plan.parallelism
+              ? `${plan.parallelism} étapes prêtes au plus en même temps`
+              : "1 · étapes en série"}
+          </dd>
+        </div>
+        <div>
           <dt>Préparé le</dt>
           <dd>
             <time dateTime={plan.createdAt}>{timestamp(plan.createdAt)}</time>

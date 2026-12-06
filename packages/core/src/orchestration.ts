@@ -2,6 +2,7 @@ import type { CreateExecutionPlanInput } from "@godseye/contracts";
 import { ORCHESTRATION_DEFAULTS, ProposeOrchestration } from "@godseye/contracts";
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
+import type { AgentAdmissionGate } from "./agent-controls.js";
 import type { AgentEngine } from "./agents.js";
 import type { CodingEngine } from "./coding.js";
 import { DomainError, parseInput } from "./errors.js";
@@ -29,6 +30,8 @@ export class OrchestrationEngine {
   constructor(
     private readonly store: Store,
     private readonly now: () => Date = () => new Date(),
+    /** Owner kill switch; omitted means plan approval is always admitted. */
+    private readonly controls?: AgentAdmissionGate,
   ) {}
   bind(foundation: FoundationEngine, agents: AgentEngine, coding: CodingEngine) {
     this.state = {
@@ -50,7 +53,8 @@ export class OrchestrationEngine {
     assertOwner(actor);
     return orchestrationFor(this.store.db, id);
   }
-  approve(actor: Actor, id: string, input: unknown, key: string) {
+  async approve(actor: Actor, id: string, input: unknown, key: string) {
+    await this.controls?.assertRunning();
     return decideOrchestration(this.state, actor, id, input, key, true);
   }
   reject(actor: Actor, id: string, input: unknown, key: string) {

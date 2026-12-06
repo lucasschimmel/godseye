@@ -4,6 +4,7 @@ import {
   CodingPreparation,
   CodingTask,
   CodingTaskDetail,
+  OpenCodingPullRequest,
   PrepareCodingTask,
 } from "./coding.js";
 import type { ControlEndpoint } from "./http-endpoints.js";
@@ -64,4 +65,14 @@ export const CODING_HTTP_ENDPOINTS = [
     access: "owner" as const,
     idempotent: true as const,
   })),
+  {
+    method: "POST",
+    path: "/agents/coding/tasks/:id/pull-request",
+    operationId: "openCodingPullRequest",
+    request: OpenCodingPullRequest,
+    response: CodingTask,
+    success: 200,
+    access: "owner",
+    idempotent: true,
+  },
 ] satisfies ControlEndpoint[];

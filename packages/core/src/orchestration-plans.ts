@@ -47,6 +47,8 @@ export async function insertOrchestration(
     title: input.title,
     epoch: await currentEpoch(tx, input.environmentId),
     maxCostMicros: input.maxCostMicros,
+    // Serial plans omit the field so their exact hashes stay unchanged.
+    ...(input.parallelism && input.parallelism > 1 ? { parallelism: input.parallelism } : {}),
     steps: await freezeSteps(state, tx, input),
     createdAt: state.now().toISOString(),
     expiresAt: new Date(state.now().getTime() + input.lifetimeSeconds * 1000).toISOString(),
@@ -175,7 +177,9 @@ export function answerOrchestration(
       d.state !== "waiting_clarification" ||
       d.plan.hash !== input.expectedHash ||
       question?.kind !== "clarification" ||
-      !d.children.some((c) => c.stepId === input.stepId && c.state === "waiting_clarification")
+      !d.children.some((c) => c.stepId === input.stepId && c.state === "waiting_clarification") ||
+      // A continuation must never re-include a sibling that may still be executing.
+      d.children.some((c) => c.state === "intended" || c.state === "running")
     )
       throw new DomainError(
         "REVISION_CONFLICT",
@@ -232,6 +236,7 @@ export function answerOrchestration(
       title: d.plan.title,
       maxCostMicros: d.plan.maxCostMicros,
       lifetimeSeconds: remaining,
+      ...(d.plan.parallelism ? { parallelism: d.plan.parallelism } : {}),
       steps,
     });
     const next = await insertOrchestration(state, tx, nextInput, d.plan.sourceTaskId, id);

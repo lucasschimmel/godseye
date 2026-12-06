@@ -41,6 +41,11 @@ function resolveStep(
   };
 }
 
+const PARALLELISM_OPTIONS = Array.from(
+  { length: ORCHESTRATION_DEFAULTS.maxParallelism },
+  (_, n) => n + 1,
+);
+
 // A bounded structured editor keeps authority-bearing references separate from inert task text.
 export function AgentsPlansComposer({
   projects,
@@ -62,6 +67,7 @@ export function AgentsPlansComposer({
   const [title, setTitle] = useState("");
   const [budget, setBudget] = useState("1");
   const [lifetime, setLifetime] = useState("900");
+  const [parallelism, setParallelism] = useState("1");
   const [steps, setSteps] = useState<DraftStep[]>([]);
   const [problem, setProblem] = useState("");
   const nextId = useRef(1);
@@ -106,6 +112,8 @@ export function AgentsPlansComposer({
         title,
         maxCostMicros: Number(budget) * 1_000_000,
         lifetimeSeconds: Number(lifetime),
+        // Width 1 is omitted so serial plans keep their exact historical hash.
+        ...(Number(parallelism) > 1 ? { parallelism: Number(parallelism) } : {}),
         steps: steps.map((step) => resolveStep(step, scopedProfiles, scopedPreparations)),
       });
       if (!parsed.success || budget.trim() === "" || lifetime.trim() === "")
@@ -199,6 +207,20 @@ export function AgentsPlansComposer({
                 onChange={(event) => setBudget(event.target.value)}
               />
             </label>
+            <label htmlFor="orchestration-parallelism">
+              Parallélisme
+              <select
+                id="orchestration-parallelism"
+                value={parallelism}
+                onChange={(event) => setParallelism(event.target.value)}
+              >
+                {PARALLELISM_OPTIONS.map((width) => (
+                  <option key={width} value={String(width)}>
+                    {width === 1 ? "1 (étapes en série)" : `${width} étapes prêtes en même temps`}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label htmlFor="orchestration-lifetime">
               Délai depuis la préparation (secondes)
               <Input
@@ -215,7 +237,9 @@ export function AgentsPlansComposer({
           </div>
           <p className="muted">
             Somme des plafonds sélectionnés : {agentMoney(estimate)}. Le budget saisi reste sous
-            votre contrôle. Le délai limite les nouvelles admissions.
+            votre contrôle. Le délai limite les nouvelles admissions. Avec un parallélisme supérieur
+            à 1, seules les étapes dont toutes les dépendances ont réussi démarrent ensemble ; un
+            échec arrête toute nouvelle admission.
           </p>
           {steps.map((step, index) => (
             <AgentsPlansStep

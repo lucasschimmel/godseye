@@ -197,8 +197,49 @@ async function recordCleanupUncertain(
     }
   });
 }
+/**
+ * Dispatches up to the frozen plan width. Width 1 performs exactly one selection per tick, which
+ * is the original serialized behaviour; each selection persists child identity before admission.
+ */
 export async function tickOrchestration(state: OrchestrationState, id: string) {
-  const intent = await write(state.store, async (tx) => {
+  const width = (await orchestrationFor(state.store.db, id)).plan.parallelism ?? 1;
+  const handled = new Set<string>();
+  for (let slot = 0; slot < width; slot++) {
+    const intent = await selectIntent(state, id, handled);
+    if (!intent) {
+      const d = await orchestrationFor(state.store.db, id);
+      if (["cancel_requested", "expired", "failed"].includes(d.state))
+        await stopChildren(state, id);
+      return;
+    }
+    handled.add(intent.step.id);
+    await dispatchIntent(state, id, intent);
+  }
+}
+type DispatchIntent = NonNullable<Awaited<ReturnType<typeof selectIntent>>>;
+/** Ready means every dependency succeeded; clarifications wait until no sibling is active. */
+function nextChild(d: OrchestrationDetailView, handled: ReadonlySet<string>) {
+  const width = d.plan.parallelism ?? 1;
+  const running = d.children.filter((c) => c.state === "running").length;
+  const intended = d.children.filter((c) => c.state === "intended");
+  if (running >= width) return null;
+  const retry = intended.find((c) => !handled.has(c.stepId));
+  if (retry) return retry;
+  const active = running + intended.length;
+  if (active >= width) return null;
+  return d.children.find(
+    (c) =>
+      c.state === "pending" &&
+      (c.kind !== "clarification" || active === 0) &&
+      d.plan.steps
+        .find((s) => s.step.id === c.stepId)
+        ?.step.dependsOn.every((dep) =>
+          d.children.some((p) => p.stepId === dep && p.state === "succeeded"),
+        ),
+  );
+}
+async function selectIntent(state: OrchestrationState, id: string, handled: ReadonlySet<string>) {
+  return write(state.store, async (tx) => {
     let d = await refreshChildren(tx, await orchestrationFor(tx, id));
     if (!["approved", "running"].includes(d.state)) {
       await saveOrchestration(state, tx, d);
@@ -228,22 +269,7 @@ export async function tickOrchestration(state: OrchestrationState, id: string) {
       await saveOrchestration(state, tx, { ...d, state: "succeeded" });
       return null;
     }
-    const live = d.children.find((c) => c.state === "running");
-    if (live) {
-      await saveOrchestration(state, tx, d);
-      return null;
-    }
-    let child = d.children.find((c) => c.state === "intended");
-    if (!child)
-      child = d.children.find(
-        (c) =>
-          c.state === "pending" &&
-          d.plan.steps
-            .find((s) => s.step.id === c.stepId)
-            ?.step.dependsOn.every((dep) =>
-              d.children.some((p) => p.stepId === dep && p.state === "succeeded"),
-            ),
-      );
+    const child = nextChild(d, handled);
     if (!child) {
       await saveOrchestration(state, tx, d);
       return null;
@@ -281,11 +307,8 @@ export async function tickOrchestration(state: OrchestrationState, id: string) {
       return null;
     }
   });
-  if (!intent) {
-    const d = await orchestrationFor(state.store.db, id);
-    if (["cancel_requested", "expired", "failed"].includes(d.state)) await stopChildren(state, id);
-    return;
-  }
+}
+async function dispatchIntent(state: OrchestrationState, id: string, intent: DispatchIntent) {
   const { d, step, taskId } = intent;
   const delegated = {
     taskId,
@@ -332,6 +355,7 @@ export async function tickOrchestration(state: OrchestrationState, id: string) {
           "CODING_POOL_BUSY",
           "AGENT_BUSY",
           "ADMISSION_PAUSED",
+          "AGENTS_PAUSED",
           "CAPACITY_EXCEEDED",
         ].includes(error.code)
       ) {

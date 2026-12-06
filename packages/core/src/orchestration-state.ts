@@ -8,7 +8,8 @@ import {
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
 import type { AgentEngine } from "./agents.js";
-import { profileFor, profileHash, skill, taskFor } from "./agents-state.js";
+import { isPinnedSkill } from "./agents-grounding-skills.js";
+import { profileFor, profileHash, taskFor } from "./agents-state.js";
 import type { CodingEngine } from "./coding.js";
 import { preparationFor } from "./coding-state.js";
 import { DomainError } from "./errors.js";
@@ -106,7 +107,7 @@ export async function freezeSteps(
         p.hash !== profileHash(p, p.toolPolicy) ||
         p.projectRevision !== input.expectedProjectRevision ||
         p.environmentRevision !== input.expectedEnvironmentRevision ||
-        fingerprint(p.skill) !== fingerprint(skill)
+        !isPinnedSkill(p.skill, p.role)
       )
         throw new DomainError(
           "AGENT_PROFILE_STALE",

@@ -8,6 +8,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { resource } from "@/lib/api";
+import { AgentsCodingPullRequest } from "./agents-coding-pull-request";
 import { type AgentPost, agentMoney, agentStateLabels } from "./agents-labels";
 import { Failure, Loading } from "./shared";
 import { Button } from "./ui/button";
@@ -365,6 +366,14 @@ export function AgentsCoding({
                 Télécharger le patch texte
               </Button>
             </details>
+          )}
+          {detail.data.result.patch && (
+            <AgentsCodingPullRequest
+              task={detail.data.task}
+              patchDigest={detail.data.result.patch.sha256}
+              post={post}
+              disabled={blocked}
+            />
           )}
         </article>
       )}
