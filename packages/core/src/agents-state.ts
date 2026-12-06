@@ -12,6 +12,7 @@ import type { AgentAdmissionGate } from "./agent-controls.js";
 import { chatTaskEvent } from "./agents-chat-state.js";
 import { DEFAULT_SKILL_SELECTION, isPinnedSkill, resolveSkill } from "./agents-grounding-skills.js";
 import type { GroundingSources } from "./agents-grounding-sources.js";
+import { agentProvider } from "./agents-pricing.js";
 import type { AgentProvider, AgentProviderRequest } from "./agents-provider.js";
 import { DomainError } from "./errors.js";
 import { environmentFor, type FoundationState } from "./foundation-data.js";
@@ -22,7 +23,6 @@ import { assertProjectMutable } from "./project-lifecycle-view.js";
 
 export const AGENTS_ADAPTER_ID = "local.hermes";
 export const AGENT_TOOL = "agent.model";
-export const AGENT_DESTINATION = "api.openai.com";
 export const AGENT_TERMINAL = ["succeeded", "failed", "cancelled"];
 export interface AgentOptions {
   provider?: AgentProvider;
@@ -67,6 +67,7 @@ export function profileHash(
     | "projectId"
     | "environmentId"
     | "role"
+    | "provider"
     | "model"
     | "limits"
     | "revision"
@@ -82,6 +83,7 @@ export function profileHash(
     projectId,
     environmentId,
     role,
+    provider,
     model,
     limits,
     revision,
@@ -101,6 +103,8 @@ export function profileHash(
     environmentRevision,
     skill: exactSkill,
     ...(toolPolicy ? { toolPolicy } : {}),
+    // OpenAI is omitted so every hash computed before ADR-026 stays valid.
+    ...(provider !== "openai" ? { provider } : {}),
   });
 }
 export function profileView(
@@ -113,6 +117,7 @@ export function profileView(
     projectId: row.projectId,
     environmentId: row.environmentId,
     role: row.role,
+    provider: row.provider,
     model: row.model,
     limits: row.limits,
     ...(row.toolPolicy ? { toolPolicy: row.toolPolicy } : {}),
@@ -290,6 +295,7 @@ export function providerRequest(task: TaskRow): AgentProviderRequest {
     taskId: task.id,
     profile: {
       ...profile,
+      provider: agentProvider(profile),
       tools: task.toolGrant?.policy.tools ?? [],
       limits: {
         ...profile.limits,
@@ -304,6 +310,7 @@ export function providerRequest(task: TaskRow): AgentProviderRequest {
       task.deadline ??
       new Date(task.createdAt.getTime() + task.profileSnapshot.limits.timeoutSeconds * 1000)
     ).toISOString(),
+    ...(task.price ? { price: task.price } : {}),
     ...(task.toolGrant
       ? { toolGrant: task.toolGrant, toolPolicyHash: fingerprint(task.toolGrant) }
       : {}),

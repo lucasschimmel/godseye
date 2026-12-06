@@ -3,7 +3,14 @@ import { useState } from "react";
 import { runtimeHeading } from "@/lib/deployment";
 import { useDeployment } from "@/lib/use-deployment";
 import { AgentsAction } from "./agents-action";
-import { type AgentPost, agentMoney, agentProfileScope, agentRoleLabels } from "./agents-labels";
+import {
+  type AgentPost,
+  agentMoney,
+  agentProfileProvider,
+  agentProfileScope,
+  agentProviderLabels,
+  agentRoleLabels,
+} from "./agents-labels";
 import { AgentsProfileForm } from "./agents-profile-form";
 import { EmptyState, SectionTitle } from "./shared";
 import { Button } from "./ui/button";
@@ -55,6 +62,10 @@ export function AgentsProfiles({
               </div>
               <p>{label}</p>
               <dl className="agents-meta">
+                <div>
+                  <dt>Fournisseur</dt>
+                  <dd>{agentProviderLabels[agentProfileProvider(profile)]}</dd>
+                </div>
                 <div>
                   <dt>Modèle</dt>
                   <dd>{profile.model}</dd>

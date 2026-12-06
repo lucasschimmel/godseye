@@ -1,4 +1,9 @@
-import type { AgentProfileView, AgentTaskToolSelection, AgentToolCall } from "@godseye/contracts";
+import type {
+  AgentModelPriceView,
+  AgentProfileView,
+  AgentTaskToolSelection,
+  AgentToolCall,
+} from "@godseye/contracts";
 
 /** Exact immutable server-owned profile; providers cannot choose a different scope or policy. */
 export type AgentProviderProfile = Omit<
@@ -14,6 +19,8 @@ export interface AgentProviderRequest {
   correlationId: string;
   providerRunId: string | null;
   deadline: string;
+  /** Reviewed price frozen at admission; absent only for tasks admitted before ADR-026. */
+  price?: AgentModelPriceView;
   toolGrant?: AgentTaskToolSelection;
   toolPolicyHash?: string;
 }

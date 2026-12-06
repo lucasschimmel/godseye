@@ -55,16 +55,23 @@ describe("p19 Hermes activation script", () => {
       expect(() => read(template)).not.toThrow();
   });
 
-  it("gives the renderer a dedicated read-only AppRole limited to two binding paths", () => {
+  it("gives the renderer a dedicated read-only AppRole limited to the provider binding paths", () => {
     expect(activation).toContain("RENDER_POLICY=godseye-hermes-bindings-render");
     expect(activation).toContain("token_no_default_policy: true");
     expect(activation).not.toContain("openbao-approle.env");
     const policy = read("templates/godseye-hermes-bindings-render.hcl");
     const paths = [...policy.matchAll(/^path "([^"]+)"/gm)].map((match) => match[1]);
+    const hermes = [
+      "hermes",
+      "hermes-anthropic",
+      "hermes-gemini",
+      "hermes-mistral",
+      "hermes-openrouter",
+    ];
     expect(paths).toEqual([
-      "godseye/data/bindings/hermes",
+      ...hermes.map((name) => `godseye/data/bindings/${name}`),
       "godseye/data/bindings/coding",
-      "godseye/metadata/bindings/hermes",
+      ...hermes.map((name) => `godseye/metadata/bindings/${name}`),
       "godseye/metadata/bindings/coding",
       "sys/internal/ui/mounts/godseye",
     ]);
@@ -73,16 +80,36 @@ describe("p19 Hermes activation script", () => {
 
   it("never reads, prints or accepts a secret value", () => {
     // Presence is checked through KV metadata only; the binding value is never fetched.
-    expect(activation).toContain("/v1/godseye/metadata/bindings/hermes");
+    expect(activation).toContain('"${BAO_ADDR}/v1/godseye/metadata/$1"');
+    expect(activation).toContain("binding_status bindings/hermes)");
+    expect(activation).toContain('binding_status "bindings/hermes-${provider}"');
     expect(activation).not.toContain("/v1/godseye/data/bindings");
     expect(activation).not.toMatch(/echo[^\n]*\$\{?(BAO_ADMIN_TOKEN|RENDER_TOKEN|SECRET)/);
     expect(activation).toContain("read -rs -p");
     // Tokens only reach curl through a process-substitution config, never argv.
     expect(activation).not.toMatch(/-H "X-Vault-Token/);
-    expect(bindingWriter).toContain('read -rs -p "OpenAI API key');
+    expect(bindingWriter).toContain('read -rs -p "${PROVIDER_LABEL} API key');
     expect(bindingWriter).toContain("unknown argument (keys are never accepted as arguments)");
     expect(bindingWriter).toContain("cas: 0");
     expect(bindingWriter).not.toMatch(/--arg k|apiKey: \$/);
+  });
+
+  it("writes one create-only binding per provider, OpenAI on the historical path", () => {
+    expect(bindingWriter).toContain("PROVIDER=openai");
+    expect(bindingWriter).toContain("openai) BINDING=bindings/hermes;");
+    for (const provider of ["anthropic", "gemini", "mistral", "openrouter"])
+      expect(bindingWriter).toContain(`${provider}) BINDING=bindings/hermes-${provider};`);
+    expect(bindingWriter).toContain('"${BAO_ADDR}/v1/godseye/data/${BINDING}"');
+    expect(bindingWriter).toContain(
+      "--provider must be openai, anthropic, gemini, mistral or openrouter",
+    );
+    const renderer = read("templates/render-bindings.sh.tmpl");
+    expect(renderer).toContain("HERMES_PROVIDERS=(anthropic gemini mistral openrouter)");
+    expect(renderer).toContain('"hermes-${provider}-bindings.json"');
+    expect(read("templates/godseye-bindings-render.service.tmpl")).toContain(
+      "/run/godseye-bindings/hermes-openrouter-bindings.json",
+    );
+    expect(activation).toContain("--refresh-policy) REFRESH_POLICY=1");
   });
 
   it("restarts the control API and polls its health", () => {

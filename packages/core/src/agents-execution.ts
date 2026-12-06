@@ -5,9 +5,9 @@ import { schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { chatProgress, chatProviderRequest } from "./agents-chat-progress.js";
+import { agentDestination } from "./agents-pricing.js";
 import type { AgentObservation } from "./agents-provider.js";
 import {
-  AGENT_DESTINATION,
   AGENT_TOOL,
   type AgentState,
   currentProfile,
@@ -233,7 +233,7 @@ export async function executeAgent(
       await state.foundation.assertDispatch(tx, context, {
         actorId: context.workerId,
         tool: AGENT_TOOL,
-        destination: AGENT_DESTINATION,
+        destination: agentDestination(initial.profileSnapshot),
         costMicros: 0,
       });
       const task = await taskFor(tx, initial.id);
@@ -279,7 +279,7 @@ export async function executeAgent(
     await state.foundation.authorizeGrant(context, {
       actorId: context.workerId,
       tool: AGENT_TOOL,
-      destination: AGENT_DESTINATION,
+      destination: agentDestination(initial.profileSnapshot),
       costMicros: initial.profileSnapshot.limits.maxCostMicros,
     });
     const request = await chatProviderRequest(state, task);

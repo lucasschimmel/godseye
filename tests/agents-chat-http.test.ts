@@ -9,6 +9,7 @@ import { createApp } from "../apps/control-api/src/app.js";
 import { loadConfiguration } from "../apps/control-api/src/config.js";
 import { chatFrames } from "./helpers/agents-chat-stream.js";
 import { AgentProviderFixture } from "./helpers/agents-fixture.js";
+import { seedModelPrice } from "./helpers/agents-pricing.js";
 import { owner, projectInput } from "./helpers.js";
 import { type OwnerAuthFixture, ownerAuthFixture } from "./owner-auth-fixture.js";
 
@@ -24,6 +25,7 @@ describe("real owner authentication for chat streams and downloads", () => {
     headers.set(CONTROL_API_HEADER, CONTROL_API_VERSION);
     provider = new AgentProviderFixture();
     engine = new InfrastructureEngine(f.store, { agents: { provider, pollMs: 1 } });
+    await seedModelPrice(f.store);
     app = createApp(
       f.core,
       loadConfiguration({ GODSEYE_MODE: "local" }),

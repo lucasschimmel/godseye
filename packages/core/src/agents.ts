@@ -17,6 +17,7 @@ import {
   stopAgentTask,
 } from "./agents-execution.js";
 import type { GroundingSources } from "./agents-grounding.js";
+import { agentDestination, modelCatalog } from "./agents-pricing.js";
 import { configureAgentProfile, createAgentProfile, pauseAgentProfile } from "./agents-profiles.js";
 import { launchAgentTask } from "./agents-runs.js";
 import {
@@ -168,6 +169,7 @@ export class AgentEngine {
       .orderBy(desc(schema.agentTasks.createdAt))
       .limit(100);
     const available = this.options.provider?.qualified ?? false;
+    const catalog = await modelCatalog(this.store.db, this.state.now());
     return AgentOverview.parse({
       status: available ? "available" : "unconfigured",
       message: available
@@ -176,7 +178,8 @@ export class AgentEngine {
       profiles: profiles.map((p) => profileView(this.state, p, busy.get(p.id) ?? null)),
       tasks: tasks.map(taskView),
       roles: ["operations", "security", "research-marketing"],
-      models: [AGENT_DEFAULTS.model],
+      models: [...new Set(catalog.map((option) => option.model))],
+      catalog,
       defaults: {
         maxOutputTokens: AGENT_DEFAULTS.maxOutputTokens,
         timeoutSeconds: AGENT_DEFAULTS.timeoutSeconds,
@@ -213,7 +216,10 @@ export class AgentEngine {
       fingerprint(plan.tools) !==
         fingerprint(["agent.model", ...(task.toolGrant?.policy.tools ?? [])]) ||
       fingerprint(plan.destinations) !==
-        fingerprint(["api.openai.com", ...(task.toolGrant ? [AGENT_TOOL_DESTINATION] : [])])
+        fingerprint([
+          agentDestination(task.profileSnapshot),
+          ...(task.toolGrant ? [AGENT_TOOL_DESTINATION] : []),
+        ])
     )
       throw new DomainError("FENCED", "Hermes admission does not match its immutable task", 409);
     await tx

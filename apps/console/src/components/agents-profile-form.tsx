@@ -8,7 +8,18 @@ import {
 } from "@godseye/contracts";
 import { useState } from "react";
 import { environmentLabel } from "@/lib/environment-labels";
-import { type AgentPost, agentEnvironments, agentRoleLabels } from "./agents-labels";
+import {
+  type AgentPost,
+  agentCatalogProviders,
+  agentEnvironments,
+  agentModelCatalog,
+  agentProfileProvider,
+  agentProviderLabels,
+  agentProviderModels,
+  agentProviderNotes,
+  agentRoleLabels,
+  parseAgentProvider,
+} from "./agents-labels";
 import { AgentsToolsFields, toolPolicyFromForm } from "./agents-tools-fields";
 import { EmptyState } from "./shared";
 import { Button } from "./ui/button";
@@ -31,6 +42,13 @@ export function AgentsProfileForm({
   const [environmentId, setEnvironmentId] = useState(profile?.environmentId ?? "");
   const [problem, setProblem] = useState("");
   const [saved, setSaved] = useState(false);
+  const catalog = agentModelCatalog(overview.catalog);
+  const providers = agentCatalogProviders(catalog);
+  const [provider, setProvider] = useState(
+    profile ? agentProfileProvider(profile) : (providers[0] ?? "openai"),
+  );
+  const models = agentProviderModels(catalog, provider);
+  const providerNote = agentProviderNotes[provider];
   const candidates = projects.filter((row) => agentEnvironments(row).length > 0);
   const project =
     candidates.find((row) => row.id === projectId) ?? (profile ? undefined : candidates[0]);
@@ -120,7 +138,13 @@ export function AgentsProfileForm({
             setProblem("Vérifiez les plafonds de sortie, de durée et de réservation.");
             return;
           }
+          const selectedProvider = parseAgentProvider(data.get("provider"));
+          if (!selectedProvider) {
+            setProblem("Choisissez un fournisseur dont un modèle a un prix revu.");
+            return;
+          }
           const configuration = {
+            provider: selectedProvider,
             model: String(data.get("model")),
             limits: limits.data,
             toolPolicy,
@@ -169,20 +193,50 @@ export function AgentsProfileForm({
               </select>
             </label>
           )}
-          <label htmlFor={`${prefix}-model`}>
-            Modèle OpenAI
+          <label htmlFor={`${prefix}-provider`}>
+            Fournisseur du modèle
             <select
+              id={`${prefix}-provider`}
+              name="provider"
+              value={provider}
+              onChange={(event) => {
+                const next = parseAgentProvider(event.target.value);
+                if (next) setProvider(next);
+              }}
+            >
+              {(providers.includes(provider) ? providers : [provider, ...providers]).map(
+                (value) => (
+                  <option key={value} value={value}>
+                    {agentProviderLabels[value]}
+                  </option>
+                ),
+              )}
+            </select>
+            {providerNote && <small className="muted">{providerNote}</small>}
+          </label>
+          <label htmlFor={`${prefix}-model`}>
+            Modèle
+            <select
+              key={provider}
               id={`${prefix}-model`}
               name="model"
-              defaultValue={profile?.model ?? overview.models[0]}
+              defaultValue={
+                profile && agentProfileProvider(profile) === provider ? profile.model : models[0]
+              }
             >
-              {overview.models.map((model) => (
+              {models.map((model) => (
                 <option key={model} value={model}>
                   {model}
                 </option>
               ))}
             </select>
           </label>
+          {models.length === 0 && (
+            <p className="muted agents-wide">
+              Aucun modèle de ce fournisseur n’a de prix revu et non expiré. Enregistrez d’abord un
+              prix revu pour ce modèle.
+            </p>
+          )}
           <label htmlFor={`${prefix}-tokens`}>
             Plafond de sortie (tokens)
             <Input
@@ -222,7 +276,7 @@ export function AgentsProfileForm({
           </label>
           <p className="muted agents-wide">
             Sans outils sélectionnés pour une tâche : une seule requête modèle. La réservation
-            protège le budget ; elle ne représente pas une facture OpenAI.
+            protège le budget ; elle ne représente pas une facture du fournisseur.
           </p>
           <AgentsToolsFields
             key={`${profile?.id ?? "new"}:${profile?.revision ?? 0}`}
@@ -231,7 +285,7 @@ export function AgentsProfileForm({
             policy={profile?.toolPolicy}
             disabled={disabled}
           />
-          <Button className="agents-submit" type="submit">
+          <Button className="agents-submit" type="submit" disabled={models.length === 0}>
             {profile ? "Enregistrer la configuration" : "Créer le profil"}
           </Button>
         </fieldset>

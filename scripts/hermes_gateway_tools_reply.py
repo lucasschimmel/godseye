@@ -36,7 +36,7 @@ def frames(response, stop, deadline: float, model: str, grant: dict, accept_call
                 done = True
             else:
                 value = json.loads(data)
-                if not isinstance(value, dict) or value.get('object') != 'chat.completion.chunk' or value.get('model') != model:
+                if not isinstance(value, dict) or value.get('object') != 'chat.completion.chunk' or not (model(value.get('model')) if callable(model) else value.get('model') == model):
                     raise ValueError('Tool model response refused')
                 choices = value.get('choices')
                 if not isinstance(choices, list) or len(choices) > 1:

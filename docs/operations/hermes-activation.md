@@ -8,7 +8,7 @@ the server yet. Each run must be recorded as a new entry in
 | Script (in `infra/dedicated-server/`) | Who | What |
 |---|---|---|
 | `p19-activate-hermes.sh [--check] [--enable-tools\|--disable-tools]` | root on `godseye-pro` | Idempotent activation (steps below). `--check` changes nothing. |
-| `p19-hermes-binding-write.sh --project … --environment … --role …` | **owner**, `ssh -t` | Writes `bindings/hermes` into OpenBao from two masked prompts. |
+| `p19-hermes-binding-write.sh --project … --environment … --role … [--provider …]` | **owner**, `ssh -t` | Writes `bindings/hermes` (OpenAI) or `bindings/hermes-<provider>` into OpenBao from two masked prompts. |
 | `p19-install-inventory-collectors.sh dpkg\|platform [--check]` | root on each machine | Installs the read-only inventory collectors and their daily timers. |
 | `bin/godseye-inventory-submit FILE…` | **owner**, workstation | Posts collected inventory documents to `POST /security/inventory`. |
 
@@ -51,15 +51,22 @@ first, read the `PENDING` lines, then run it again without `--check`.
    content differs; the three units are enabled at boot.
 5. **Dedicated renderer AppRole**: the script logs in with `/etc/godseye/openbao-role-id` and
    `openbao-secret-id` and checks that the token carries exactly the policy
-   `godseye-hermes-bindings-render` (read `bindings/hermes` and `bindings/coding` plus their
-   metadata; `templates/godseye-hermes-bindings-render.hcl`), with no default policy. Otherwise it
+   `godseye-hermes-bindings-render` (read `bindings/hermes`, `bindings/hermes-<provider>` for
+   anthropic, gemini, mistral and openrouter, and `bindings/coding`, plus their metadata;
+   `templates/godseye-hermes-bindings-render.hcl`), with no default policy. Otherwise, or with
+   `--refresh-policy` (needed once when the installed policy predates ADR-026), it
    asks for the admin token at a silent prompt, writes that policy, updates the AppRole
    `godseye-bindings-render` (TTL 5 min, bound to `127.0.0.1/32`), and replaces the credential
    files (a new secret-id only when the role-id changed or the login failed). The control API's
    AppRole (`/etc/godseye/openbao-approle.env`) is never read or reused. The older, broader policy
    `godseye-bindings-render` (`bindings/*`) is left in OpenBao unused; delete it later if wanted.
-6. **`bindings/hermes` presence**: checked through KV **metadata** with the renderer token; the
-   value is never read. When absent the script prints the owner command of section 3.
+6. **Binding presence**: `bindings/hermes` (OpenAI) and each optional `bindings/hermes-<provider>`
+   are checked through KV **metadata** with the renderer token; no value is ever read. When the
+   OpenAI binding is absent the script prints the owner command of section 3; an absent other
+   provider is reported as optional (only that provider stays unavailable). An HTTP 403 on a
+   provider path means the renderer policy is outdated: rerun with `--refresh-policy`.
+   The renderer writes `hermes-bindings.json` and `hermes-<provider>-bindings.json` side by side on
+   tmpfs; the control API reads every file present next to `GODSEYE_HERMES_BINDINGS_FILE`.
 7. **Tools opt-in**: `--enable-tools` writes `hermes-tools.conf` with
    `GODSEYE_HERMES_TOOLS_ENABLED=true`; `--disable-tools` removes it; otherwise unchanged.
 8. **Restart and health**: restarts the renderer (when its files or credentials changed), the two
@@ -68,13 +75,17 @@ first, read the `PENDING` lines, then run it again without `--check`.
 
 ## 3. Owner-only steps
 
-### 3.1 OpenAI key into OpenBao (masked input)
+### 3.1 Provider keys into OpenBao (masked input)
 
 ```sh
 ssh -t godseye-pro sudo bash /opt/godseye/infra/dedicated-server/p19-hermes-binding-write.sh \
-  --project <project uuid> --environment <environment uuid> --role operations
+  --project <project uuid> --environment <environment uuid> --role operations \
+  [--provider openai|anthropic|gemini|mistral|openrouter]
 ```
 
+`--provider` defaults to `openai` (path `bindings/hermes`); the others write
+`bindings/hermes-<provider>` ([ADR-026](../adr/ADR-026-multi-provider-hermes.md)). Each document is
+optional and independent. OpenRouter routes prompts to third parties: bind it only deliberately.
 Two silent prompts: the admin token, then the key. The key never appears in argv, the environment
 of another process, history, logs or disk; the document is created with check-and-set `0`, so an
 existing `bindings/hermes` is never overwritten (edit it with your own OpenBao session). Today a
@@ -83,8 +94,12 @@ change (plan section 10). Re-run `p19-activate-hermes.sh` afterwards, then revok
 
 ### 3.2 Model and price review
 
-- Check on the official OpenAI pages that `gpt-6-luna` and the coding models still exist and what
-  they cost today. The prices in [agent-center.md](../development/agent-center.md) were read on
+- A Hermes profile can only select a provider/model that has a reviewed, unexpired usage price
+  (`POST /usage/prices`); configuration and admission refuse others with `AGENT_MODEL_UNPRICED`, and
+  the broker reserves from the price frozen at admission. Record the price of the default
+  `openai/gpt-6-luna` before the first call.
+- Check on the official provider pages that the selected models and the coding models still exist
+  and what they cost today. The prices in [agent-center.md](../development/agent-center.md) were read on
   2026-11-13 and are reference data only.
 - **The coding broker price catalog expired on 2026-11-21.** `scripts/coding_guest_broker.py` has
   `PRICE_REVIEW = 2026-11-14` and `PRICE_EXPIRY = 2026-11-21`; outside that window the broker
@@ -118,7 +133,8 @@ Then run the qualification on the work VM as the service user
 ### 3.5 First real call and PC-off check (F22)
 
 1. Console > **Agent Center**: the Hermes provider shows available for the bound scope.
-2. Start one task with the smallest budget on `gpt-6-luna`; confirm the result and the usage ledger.
+2. Start one task with the smallest budget on a priced provider/model (default `openai/gpt-6-luna`);
+   confirm the result and the usage ledger.
 3. **F22**: start a task, shut the workstation down, and check later that the task completed on the
    server alone. Record both results in the execution ledger.
 

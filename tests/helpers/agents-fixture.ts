@@ -10,6 +10,7 @@ import type {
   AgentProviderRequest,
 } from "../../packages/core/src/agents-provider.js";
 import { infrastructureFixture } from "../infra-helpers.js";
+import { seedModelPrice } from "./agents-pricing.js";
 
 type ObservationScript = (
   request: AgentProviderRequest,
@@ -84,6 +85,7 @@ export async function agentsFixture(
       },
     });
   const infrastructure = build();
+  await seedModelPrice(base.store);
   await infrastructure.foundation.configureBudget(
     base.freshOwner(),
     base.project.id,

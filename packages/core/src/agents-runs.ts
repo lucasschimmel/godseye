@@ -3,7 +3,12 @@ import { AGENT_DEFAULTS, AGENT_TOOL_DESTINATION, LaunchAgentTask } from "@godsey
 import { type DatabaseAccess, schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
 import {
-  AGENT_DESTINATION,
+  agentDestination,
+  agentProvider,
+  assertAffordable,
+  requireModelPrice,
+} from "./agents-pricing.js";
+import {
   AGENT_TERMINAL,
   AGENT_TOOL,
   AGENTS_ADAPTER_ID,
@@ -68,6 +73,14 @@ export async function launchAgentTask(
         if (snapshot.runtime !== "available")
           throw new DomainError("CAPABILITY_UNAVAILABLE", "Hermes provider is unconfigured", 503);
         await assertNotBusy(tx, profile.id);
+        // Re-checked at admission and frozen: the broker reserves from this price, not a constant.
+        const price = await requireModelPrice(
+          tx,
+          agentProvider(snapshot),
+          snapshot.model,
+          state.now(),
+        );
+        assertAffordable(snapshot.limits, price);
         const retained = await tx
           .select({ id: schema.agentTasks.id })
           .from(schema.agentTasks)
@@ -82,6 +95,7 @@ export async function launchAgentTask(
           profileRevision: profile.revision,
           profileSnapshot: snapshot,
           toolGrant: input.toolGrant ?? null,
+          price,
           runId: null,
           state: "queued",
           providerRunId: null,
@@ -138,7 +152,10 @@ export async function launchAgentTask(
         },
         maxCostMicros: task.profileSnapshot.limits.maxCostMicros,
         tools: [AGENT_TOOL, ...(task.toolGrant?.policy.tools ?? [])],
-        destinations: [AGENT_DESTINATION, ...(task.toolGrant ? [AGENT_TOOL_DESTINATION] : [])],
+        destinations: [
+          agentDestination(task.profileSnapshot),
+          ...(task.toolGrant ? [AGENT_TOOL_DESTINATION] : []),
+        ],
       },
       `agent-plan:${task.id}`,
     );
