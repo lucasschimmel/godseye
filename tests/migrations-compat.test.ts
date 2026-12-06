@@ -89,7 +89,9 @@ describe("migration forward-compatibility guard", () => {
     const client = await migrated();
     await client.exec(`
       DROP TABLE cell_provisioning;
-      DELETE FROM control_migrations WHERE name IN ('0028_project_lifecycle_consistency.sql', '0029_cell_provisioning.sql');
+      DROP INDEX notification_channels_project_idx;
+      ALTER TABLE notification_channels DROP COLUMN project_id, DROP COLUMN hint;
+      DELETE FROM control_migrations WHERE name IN ('0028_project_lifecycle_consistency.sql', '0029_cell_provisioning.sql', '0030_notification_adapters.sql');
       INSERT INTO projects(id, name, slug, kind, status, revision, created_at, updated_at)
       VALUES ('11111111-1111-4111-8111-111111111111', 'Suspended', 'suspended', 'web',
                'validated', 3, now(), now());

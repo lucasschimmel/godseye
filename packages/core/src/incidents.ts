@@ -3,6 +3,7 @@ import {
   AcknowledgeIncident,
   type AcknowledgeIncidentInput,
   type BackupOverviewView,
+  type IncidentView,
   MuteIncident,
   type MuteIncidentInput,
   type RotationOverviewView,
@@ -25,6 +26,12 @@ import { appendAudit, write } from "./journal.js";
 import { type Actor, assertOwner } from "./policy.js";
 
 export type { IncidentNotifier } from "./incidents-state.js";
+
+/** An incident that just resolved, with its row from before so the delivery it had can be consulted. */
+interface Cleared {
+  before: IncidentRow;
+  after: IncidentView;
+}
 export interface IncidentSources {
   backups(actor: Actor): Promise<BackupOverviewView>;
   rotations(actor: Actor): Promise<RotationOverviewView>;
@@ -134,14 +141,24 @@ export class IncidentEngine {
     const observability = this.options.sources.observability;
     if (observability) await collect(() => observability(actor));
     const configured = await this.notifierConfigured();
-    const replay = await write(this.store, async (tx) => {
+    const outcome = await write(this.store, async (tx) => {
       const request = await requestFor(tx, actor, key, "incident.evaluate", {});
-      if (request.existing) return true;
-      await this.reconcileFindings(tx, actor, findings, coveredKinds, coveredKeys, configured);
+      if (request.existing) return { replay: true, cleared: [] as Cleared[] };
+      const cleared = await this.reconcileFindings(
+        tx,
+        actor,
+        findings,
+        coveredKinds,
+        coveredKeys,
+        configured,
+      );
       await recordRequest(tx, this.fresh, key, request.digest, randomUUID(), "incident.evaluate");
-      return false;
+      return { replay: false, cleared };
     });
-    if (!replay) await this.deliver();
+    if (!outcome.replay) {
+      await this.announceResolved(outcome.cleared);
+      await this.deliver();
+    }
     return this.overview(actor);
   }
   /** Server lifecycle entry point; it consumes only explicitly injected system detectors. */
@@ -150,7 +167,7 @@ export class IncidentEngine {
     const result = await this.options.sources.system();
     const actor: Actor = { id: "godseye:incidents:controller", kind: "service", projectIds: [] };
     const configured = await this.notifierConfigured();
-    await write(this.store, (tx) =>
+    const cleared = await write(this.store, (tx) =>
       this.reconcileFindings(
         tx,
         actor,
@@ -160,6 +177,21 @@ export class IncidentEngine {
         configured,
       ),
     );
+    await this.announceResolved(cleared);
+  }
+  /**
+   * Tells the notifier that incidents it was asked to announce (delivery `notified`, or `unknown`
+   * because it may have reached a channel) are resolved. Best effort: failures neither retry nor
+   * change any incident or delivery state, and an incident nobody was told about stays silent.
+   */
+  private async announceResolved(cleared: Cleared[]) {
+    const notifier = this.options.notifier;
+    if (!notifier?.resolved) return;
+    const announce = notifier.resolved.bind(notifier);
+    const due = cleared.filter((item) =>
+      ["notified", "unknown"].includes(item.before.deliveryState),
+    );
+    await Promise.allSettled(due.map((item) => announce(item.after)));
   }
   async acknowledge(actor: Actor, id: string, input: AcknowledgeIncidentInput, key: string) {
     const data = parseInput(AcknowledgeIncident, input);
@@ -178,12 +210,20 @@ export class IncidentEngine {
   }
   async resolve(actor: Actor, id: string, input: AcknowledgeIncidentInput, key: string) {
     const data = parseInput(AcknowledgeIncident, input);
-    return this.mutate(actor, id, key, "resolve", data, (_row, now) => ({
-      state: "resolved",
-      resolution: "manual",
-      resolvedAt: now,
-      mutedUntil: null,
-    }));
+    return this.mutate(
+      actor,
+      id,
+      key,
+      "resolve",
+      data,
+      (_row, now) => ({
+        state: "resolved",
+        resolution: "manual",
+        resolvedAt: now,
+        mutedUntil: null,
+      }),
+      (cleared) => this.announceResolved([cleared]),
+    );
   }
   private get fresh() {
     return foundationState(this.store, { now: this.options.now });
@@ -195,9 +235,12 @@ export class IncidentEngine {
     action: string,
     data: { expectedRevision: number },
     patch: (row: IncidentRow, now: Date) => Partial<IncidentRow>,
+    /** Runs after commit and only when this call applied the change (never on an idempotent replay). */
+    afterApplied?: (change: Cleared) => Promise<void>,
   ) {
     assertOwner(actor);
-    return write(this.store, async (tx) => {
+    const applied: { change: Cleared | null } = { change: null };
+    const view = await write(this.store, async (tx) => {
       const request = await requestFor(tx, actor, key, `incident.${action}`, { id, data });
       const row = await this.row(tx, id);
       if (request.existing) return incidentView(row, this.options.now());
@@ -212,8 +255,12 @@ export class IncidentEngine {
         .where(eq(schema.incidents.id, id));
       await recordRequest(tx, this.fresh, key, request.digest, id, `incident.${action}`);
       await appendAudit(tx, actor, row.projectId, `incident.${action}`, `Incident ${id}`);
-      return incidentView(await this.row(tx, id), now);
+      const after = incidentView(await this.row(tx, id), now);
+      applied.change = { before: row, after };
+      return after;
     });
+    if (applied.change && afterApplied) await afterApplied(applied.change);
+    return view;
   }
   private async row(tx: DatabaseAccess, id: string) {
     const [row] = await tx.select().from(schema.incidents).where(eq(schema.incidents.id, id));
@@ -227,8 +274,9 @@ export class IncidentEngine {
     _coveredKinds: string[],
     coveredKeys: string[] = [],
     notifierConfigured = false,
-  ) {
+  ): Promise<Cleared[]> {
     const now = this.options.now();
+    const cleared: Cleared[] = [];
     const active = await tx
       .select()
       .from(schema.incidents)
@@ -244,17 +292,17 @@ export class IncidentEngine {
     for (const row of active.filter(
       (item) => !keys.has(item.key) && coveredKeys.includes(item.key),
     )) {
-      await tx
-        .update(schema.incidents)
-        .set({
-          state: "resolved",
-          resolution: "cleared",
-          resolvedAt: now,
-          revision: row.revision + 1,
-        })
-        .where(eq(schema.incidents.id, row.id));
+      const patch = {
+        state: "resolved" as const,
+        resolution: "cleared" as const,
+        resolvedAt: now,
+        revision: row.revision + 1,
+      };
+      await tx.update(schema.incidents).set(patch).where(eq(schema.incidents.id, row.id));
       await appendAudit(tx, actor, row.projectId, "incident.cleared", `Incident ${row.id}`);
+      cleared.push({ before: row, after: incidentView({ ...row, ...patch }, now) });
     }
+    return cleared;
   }
   private async raise(
     tx: DatabaseAccess,

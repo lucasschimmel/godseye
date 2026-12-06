@@ -7,7 +7,8 @@ import { isPublicAddress } from "./notification-address.js";
 
 export type NotificationFailureReason = (typeof NOTIFICATION_FAILURE_REASONS)[number];
 export type TransportOutcome =
-  | { kind: "response"; status: number }
+  /** `retryAfterMs` is the server's `Retry-After` hint in milliseconds, when it sent a valid one. */
+  | { kind: "response"; status: number; retryAfterMs?: number | null }
   /** `sent` is true once the TLS session was established, so the receiver may have processed the body. */
   | { kind: "error"; reason: NotificationFailureReason; sent: boolean };
 export interface WebhookRequest {
@@ -29,8 +30,14 @@ export interface SendPolicy {
   /** Total attempts per send, first included. */
   maxAttempts: number;
   backoffMs: number;
+  /**
+   * Longest `Retry-After` (HTTP 429) this send will wait out. A longer hint is not honoured: the
+   * send stops with `RATE_LIMITED` so the incident outbox acknowledgement window is never exceeded.
+   */
+  maxRetryAfterMs?: number;
   sleep: (ms: number) => Promise<void>;
 }
+export const DEFAULT_MAX_RETRY_AFTER_MS = 2000;
 /** Two 3 s attempts plus backoff stay inside the incident outbox's 10 s acknowledgement window. */
 export const DEFAULT_REQUEST_TIMEOUT_MS = 3000;
 export const DEFAULT_SEND_POLICY: SendPolicy = {
@@ -120,7 +127,12 @@ export function httpsTransport(options: HttpsTransportOptions = {}): WebhookTran
             minVersion: "TLSv1.2",
             rejectUnauthorized: true,
           },
-          (response) => finish({ kind: "response", status: response.statusCode ?? 0 }),
+          (response) =>
+            finish({
+              kind: "response",
+              status: response.statusCode ?? 0,
+              retryAfterMs: parseRetryAfter(response.headers?.["retry-after"]),
+            }),
         );
         const deadline = setTimeout(
           () => finish({ kind: "error", reason: "TIMED_OUT", sent }),
@@ -135,8 +147,18 @@ export function httpsTransport(options: HttpsTransportOptions = {}): WebhookTran
   };
 }
 
+const MAX_RETRY_AFTER_MS = 3_600_000;
+/** Reads a delta-seconds `Retry-After` (fractions allowed, as Discord sends them); HTTP dates are ignored. */
+export function parseRetryAfter(value: string | string[] | undefined): number | null {
+  const text = (Array.isArray(value) ? value[0] : value)?.trim();
+  if (!text || !/^\d+(\.\d+)?$/.test(text)) return null;
+  const seconds = Number(text);
+  return Number.isFinite(seconds) ? Math.min(Math.round(seconds * 1000), MAX_RETRY_AFTER_MS) : null;
+}
+
 function statusFailure(status: number): NotificationFailureReason {
   if (status >= 300 && status < 400) return "REDIRECT_REFUSED";
+  if (status === 429) return "RATE_LIMITED";
   if (status >= 500) return "SERVER_ERROR";
   if (status >= 400) return "REJECTED";
   return "NO_CONFIRMATION";
@@ -146,15 +168,58 @@ export function signWebhook(secret: string, timestamp: string, body: string): st
   return `v1=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`;
 }
 
+/**
+ * The shared bounded-retry delivery loop every adapter uses. `confirmed` means only that the
+ * receiver answered 2xx; any attempt that may have reached the receiver without a usable answer
+ * makes a final failure `unknown` rather than `failed`. HTTP 408 and 5xx are retried after the
+ * policy backoff. HTTP 429 is retried after the server's `Retry-After` (or the backoff when it sent
+ * none) only when that wait fits `maxRetryAfterMs`; otherwise the send stops as `RATE_LIMITED`.
+ * `build` runs once per attempt so a signature can carry a fresh timestamp.
+ */
+export async function postBounded(
+  transport: WebhookTransport,
+  policy: SendPolicy,
+  build: () => WebhookRequest,
+): Promise<SendResult> {
+  const cap = policy.maxRetryAfterMs ?? DEFAULT_MAX_RETRY_AFTER_MS;
+  let ambiguous = false;
+  let last: SendResult = {
+    state: "failed",
+    reason: "NO_CONFIRMATION",
+    httpStatus: null,
+    attempts: 0,
+  };
+  for (let attempt = 1; attempt <= policy.maxAttempts; attempt += 1) {
+    let delay = policy.backoffMs;
+    const outcome = await transport.post(build());
+    if (outcome.kind === "response") {
+      if (outcome.status >= 200 && outcome.status < 300)
+        return { state: "confirmed", reason: null, httpStatus: outcome.status, attempts: attempt };
+      last = {
+        state: "failed",
+        reason: statusFailure(outcome.status),
+        httpStatus: outcome.status,
+        attempts: attempt,
+      };
+      if (outcome.status === 429) {
+        delay = outcome.retryAfterMs ?? policy.backoffMs;
+        if (delay > cap) break;
+      } else if (!(outcome.status === 408 || outcome.status >= 500)) break;
+    } else {
+      ambiguous ||= outcome.sent;
+      last = { state: "failed", reason: outcome.reason, httpStatus: null, attempts: attempt };
+      if (!RETRYABLE.has(outcome.reason)) break;
+    }
+    if (attempt < policy.maxAttempts) await policy.sleep(delay);
+  }
+  return ambiguous ? { ...last, state: "unknown" } : last;
+}
+
 export interface WebhookTarget {
   url: string;
   secret: string | null;
 }
-/**
- * Delivers one JSON event with bounded retries. `confirmed` means only that the receiver answered
- * 2xx; any attempt that may have reached the receiver without a usable answer makes a final
- * failure `unknown` rather than `failed`. The idempotency key lets receivers drop retries.
- */
+/** Delivers one generic signed JSON event (the `webhook` adapter's wire format). The idempotency key lets receivers drop retries. */
 export async function sendWebhook(
   transport: WebhookTransport,
   policy: SendPolicy,
@@ -167,41 +232,20 @@ export async function sendWebhook(
   if (Buffer.byteLength(body) > MAX_BODY_BYTES)
     return { state: "failed", reason: "REJECTED", httpStatus: null, attempts: 0 };
   const url = new URL(target.url);
-  let ambiguous = false;
-  let last: SendResult = {
-    state: "failed",
-    reason: "NO_CONFIRMATION",
-    httpStatus: null,
-    attempts: 0,
-  };
-  for (let attempt = 1; attempt <= policy.maxAttempts; attempt += 1) {
+  return postBounded(transport, policy, () => {
     const timestamp = String(Math.floor(now().getTime() / 1000));
-    const headers: Record<string, string> = {
-      "content-type": "application/json",
-      "user-agent": "godseye-controller",
-      "idempotency-key": idempotencyKey,
-      "x-godseye-timestamp": timestamp,
-      ...(target.secret
-        ? { "x-godseye-signature": signWebhook(target.secret, timestamp, body) }
-        : {}),
+    return {
+      url,
+      body,
+      headers: {
+        "content-type": "application/json",
+        "user-agent": "godseye-controller",
+        "idempotency-key": idempotencyKey,
+        "x-godseye-timestamp": timestamp,
+        ...(target.secret
+          ? { "x-godseye-signature": signWebhook(target.secret, timestamp, body) }
+          : {}),
+      },
     };
-    const outcome = await transport.post({ url, body, headers });
-    if (outcome.kind === "response") {
-      if (outcome.status >= 200 && outcome.status < 300)
-        return { state: "confirmed", reason: null, httpStatus: outcome.status, attempts: attempt };
-      last = {
-        state: "failed",
-        reason: statusFailure(outcome.status),
-        httpStatus: outcome.status,
-        attempts: attempt,
-      };
-      if (!(outcome.status === 408 || outcome.status === 429 || outcome.status >= 500)) break;
-    } else {
-      ambiguous ||= outcome.sent;
-      last = { state: "failed", reason: outcome.reason, httpStatus: null, attempts: attempt };
-      if (!RETRYABLE.has(outcome.reason)) break;
-    }
-    if (attempt < policy.maxAttempts) await policy.sleep(policy.backoffMs);
-  }
-  return ambiguous ? { ...last, state: "unknown" } : last;
+  });
 }

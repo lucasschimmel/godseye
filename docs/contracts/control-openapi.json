@@ -28914,12 +28914,13 @@
                       ]
                     },
                     "kinds": {
-                      "maxItems": 4,
+                      "maxItems": 8,
                       "type": "array",
                       "items": {
                         "type": "string",
                         "enum": [
-                          "webhook"
+                          "webhook",
+                          "discord"
                         ]
                       }
                     },
@@ -28942,7 +28943,8 @@
                           "kind": {
                             "type": "string",
                             "enum": [
-                              "webhook"
+                              "webhook",
+                              "discord"
                             ]
                           },
                           "label": {
@@ -28953,8 +28955,42 @@
                             "type": "string",
                             "maxLength": 253
                           },
+                          "hint": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 8
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "signed": {
                             "type": "boolean"
+                          },
+                          "projectId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "projectName": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "revision": {
                             "type": "integer",
@@ -28996,6 +29032,7 @@
                                       "TLS_FAILED",
                                       "TIMED_OUT",
                                       "REJECTED",
+                                      "RATE_LIMITED",
                                       "REDIRECT_REFUSED",
                                       "SERVER_ERROR",
                                       "NO_CONFIRMATION"
@@ -29068,6 +29105,7 @@
                                       "TLS_FAILED",
                                       "TIMED_OUT",
                                       "REJECTED",
+                                      "RATE_LIMITED",
                                       "REDIRECT_REFUSED",
                                       "SERVER_ERROR",
                                       "NO_CONFIRMATION"
@@ -29116,7 +29154,10 @@
                           "kind",
                           "label",
                           "host",
+                          "hint",
                           "signed",
+                          "projectId",
+                          "projectName",
                           "revision",
                           "test",
                           "delivery",
@@ -29225,7 +29266,8 @@
                     "kind": {
                       "type": "string",
                       "enum": [
-                        "webhook"
+                        "webhook",
+                        "discord"
                       ]
                     },
                     "label": {
@@ -29236,8 +29278,42 @@
                       "type": "string",
                       "maxLength": 253
                     },
+                    "hint": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 8
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "signed": {
                       "type": "boolean"
+                    },
+                    "projectId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "projectName": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "revision": {
                       "type": "integer",
@@ -29279,6 +29355,7 @@
                                 "TLS_FAILED",
                                 "TIMED_OUT",
                                 "REJECTED",
+                                "RATE_LIMITED",
                                 "REDIRECT_REFUSED",
                                 "SERVER_ERROR",
                                 "NO_CONFIRMATION"
@@ -29351,6 +29428,7 @@
                                 "TLS_FAILED",
                                 "TIMED_OUT",
                                 "REJECTED",
+                                "RATE_LIMITED",
                                 "REDIRECT_REFUSED",
                                 "SERVER_ERROR",
                                 "NO_CONFIRMATION"
@@ -29399,7 +29477,10 @@
                     "kind",
                     "label",
                     "host",
+                    "hint",
                     "signed",
+                    "projectId",
+                    "projectName",
                     "revision",
                     "test",
                     "delivery",
@@ -29454,7 +29535,8 @@
                   "kind": {
                     "type": "string",
                     "enum": [
-                      "webhook"
+                      "webhook",
+                      "discord"
                     ]
                   },
                   "label": {
@@ -29470,6 +29552,11 @@
                     "minLength": 16,
                     "maxLength": 200,
                     "pattern": "^[!-~]+$"
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   }
                 },
                 "required": [
@@ -29548,7 +29635,8 @@
                     "kind": {
                       "type": "string",
                       "enum": [
-                        "webhook"
+                        "webhook",
+                        "discord"
                       ]
                     },
                     "label": {
@@ -29559,8 +29647,42 @@
                       "type": "string",
                       "maxLength": 253
                     },
+                    "hint": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 8
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "signed": {
                       "type": "boolean"
+                    },
+                    "projectId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "projectName": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "revision": {
                       "type": "integer",
@@ -29602,6 +29724,7 @@
                                 "TLS_FAILED",
                                 "TIMED_OUT",
                                 "REJECTED",
+                                "RATE_LIMITED",
                                 "REDIRECT_REFUSED",
                                 "SERVER_ERROR",
                                 "NO_CONFIRMATION"
@@ -29674,6 +29797,7 @@
                                 "TLS_FAILED",
                                 "TIMED_OUT",
                                 "REJECTED",
+                                "RATE_LIMITED",
                                 "REDIRECT_REFUSED",
                                 "SERVER_ERROR",
                                 "NO_CONFIRMATION"
@@ -29722,7 +29846,10 @@
                     "kind",
                     "label",
                     "host",
+                    "hint",
                     "signed",
+                    "projectId",
+                    "projectName",
                     "revision",
                     "test",
                     "delivery",
@@ -29854,7 +29981,8 @@
                     "kind": {
                       "type": "string",
                       "enum": [
-                        "webhook"
+                        "webhook",
+                        "discord"
                       ]
                     },
                     "label": {
@@ -29865,8 +29993,42 @@
                       "type": "string",
                       "maxLength": 253
                     },
+                    "hint": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 8
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "signed": {
                       "type": "boolean"
+                    },
+                    "projectId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "projectName": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "revision": {
                       "type": "integer",
@@ -29908,6 +30070,7 @@
                                 "TLS_FAILED",
                                 "TIMED_OUT",
                                 "REJECTED",
+                                "RATE_LIMITED",
                                 "REDIRECT_REFUSED",
                                 "SERVER_ERROR",
                                 "NO_CONFIRMATION"
@@ -29980,6 +30143,7 @@
                                 "TLS_FAILED",
                                 "TIMED_OUT",
                                 "REJECTED",
+                                "RATE_LIMITED",
                                 "REDIRECT_REFUSED",
                                 "SERVER_ERROR",
                                 "NO_CONFIRMATION"
@@ -30028,7 +30192,10 @@
                     "kind",
                     "label",
                     "host",
+                    "hint",
                     "signed",
+                    "projectId",
+                    "projectName",
                     "revision",
                     "test",
                     "delivery",
