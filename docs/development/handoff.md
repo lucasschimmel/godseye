@@ -1,5 +1,7 @@
 # Cross-machine development handoff
 
+Latest server handoff: [Gemini / Antigravity execution prompt](gemini-server-handoff.md), updated 2026-11-14 with local E07/E08 status and deployment-specific qualification gaps. The E06 checkpoint below is historical.
+
 Updated: 2026-11-14. This checkpoint records local development, not a server installation or release.
 
 ## Resume here
