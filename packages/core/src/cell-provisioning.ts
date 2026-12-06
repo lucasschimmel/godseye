@@ -7,6 +7,7 @@ import {
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { and, eq, inArray } from "drizzle-orm";
 import { configureBackend } from "./backend-configuration.js";
+import { CELL_ABANDONED } from "./cell-hold.js";
 import type { DatabaseEngine } from "./database.js";
 import { databasePreparationFor } from "./database-state.js";
 import { DomainError } from "./errors.js";
@@ -31,8 +32,7 @@ export interface CellRuntimeProvider {
   stop(environmentId: string): Promise<void>;
 }
 
-/** Error code of a failed, never-allocated cell intent that the owner abandoned. */
-export const CELL_ABANDONED = "ABANDONED";
+export { CELL_ABANDONED };
 
 /**
  * A composed environment's application and database plans may only be claimed for the cell's
