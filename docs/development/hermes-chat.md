@@ -129,3 +129,42 @@ The later [trusted data-tool continuation](hermes-tools.md#measured-local-eviden
 passed its local acceptance and final regression/review/build gates on 2026-11-14.
 Its counts are separate from the historical chat checkpoint above. Tool-enabled
 turns still need explicit grants and current operator runtime availability.
+
+## Grounding
+
+A chat turn may carry `grounding: "security" | "platform" | "none"` (default `none`, which
+keeps the exact previous input and request digest). The console composer exposes it as
+**Contexte : aucun / sécurité / plateforme**.
+
+Before admission the controller builds a deterministic context pack from read-only system
+queries and appends it to the owner's message as a delimited block
+(`<<<GODSEYE_CONTEXT v1 ...>>>` ... `<<<END_GODSEYE_CONTEXT>>>`) labeled UNTRUSTED DATA. The
+JSON inside is escaped (`<`, `>`, `` ` ``, `&` as `\uXXXX`) so quoted source text cannot close
+the fence or the block. Owner messages containing the reserved delimiters are refused (422).
+The context grants nothing: tool grants, profile, scope and budget come only from the request
+and the profile.
+
+- `security`: CVE ids in the message map to archive dossiers (title, severity, KEV/EPSS,
+  `affectsUs`, CERT-FR bulletins) plus their open findings; package names map to matching open
+  findings; otherwise the top open P1/P2 findings and the five latest bulletins.
+- `platform`: projects with status and environments, latest delivery per environment, open
+  incidents, open finding counts per project and watches with their last run.
+
+Security data comes from the `SecurityKnowledge` port and watches from the watch engine through
+`AgentEngine.bindGrounding({ security, watches })` (`GroundingSources` in
+`packages/core/src/agents-grounding-sources.ts`). Missing or failing sources render as
+`données indisponibles` and are listed in the header.
+
+The composed text must fit the 8,192-byte UTF-8 task input bound. The pack is truncated
+deterministically: the last item of the lowest-priority non-empty section is dropped until the
+block fits (`truncated=1` in the header). The composed text is the frozen task input, so
+replay and idempotency stay exact; a lost-response retry never rebuilds the pack. The turn view
+derives `grounding` counts from the frozen header (console: "Contexte sécurité : 3 CVE,
+5 vulnérabilités"). Only the owner message, not the pack, is carried into later history.
+
+Profiles select one reviewed catalog skill (`skill: { id, version }` at creation or
+configuration, default `godseye-context@1.0.0`), pinned to its exact LF-normalized digest:
+`godseye-security` (Sentinelle, `security` role), `godseye-concierge` (Hermès, any role),
+`godseye-research` (Éclaireur, `research-marketing` role). The runtime materializes and
+auto-loads only that skill. `buildTriagePrompt` and `extractAnalysis` (from
+`agents-grounding.ts`) serve the watch engine's Sentinelle triage.

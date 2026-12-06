@@ -10,6 +10,7 @@ import { schema } from "@godseye/store";
 import { asc, desc, eq } from "drizzle-orm";
 import { artifactView, proposalView } from "./agents-chat-outputs.js";
 import { chatEvent, chatHistory, conversationFor, conversationView } from "./agents-chat-state.js";
+import { groundChatInput, parseGroundedInput } from "./agents-grounding.js";
 import { launchAgentTask } from "./agents-runs.js";
 import { type AgentState, currentProfile, profileFor, taskFor, taskView } from "./agents-state.js";
 import { DomainError, parseInput } from "./errors.js";
@@ -76,15 +77,19 @@ export async function chatDetail(state: AgentState, actor: Actor, id: string) {
       .where(eq(schema.agentChatTurns.conversationId, id))
       .orderBy(asc(schema.agentChatTurns.sequence));
     const turns = [];
-    for (const row of rows)
+    for (const row of rows) {
+      const task = await taskFor(tx, row.taskId);
+      const { summary } = parseGroundedInput(task.input);
       turns.push({
         id: row.id,
         conversationId: id,
         sequence: row.sequence,
-        task: taskView(await taskFor(tx, row.taskId)),
+        task: taskView(task),
         partialText: row.partialText,
         omittedTurns: row.omittedTurns,
+        ...(summary ? { grounding: summary } : {}),
       });
+    }
     const artifacts = await tx
       .select()
       .from(schema.agentChatArtifacts)
@@ -110,7 +115,10 @@ export async function chatSend(
   key: string,
 ) {
   assertOwner(actor);
-  const input = parseInput(SendAgentChatTurn, raw);
+  const parsed = parseInput(SendAgentChatTurn, raw);
+  // "none" is the default: omit it so ungrounded request digests stay byte-identical.
+  const { grounding = "none", ...ungrounded } = parsed;
+  const input = grounding === "none" ? ungrounded : parsed;
   const existing = await write(state.store, async (tx) => {
     await conversationFor(state, tx, actor, id, true);
     const receipt = await requestFor(tx, actor, key, "chat.send", { id, ...input });
@@ -136,13 +144,19 @@ export async function chatSend(
     return chatDetail(state, actor, id);
   }
   const conversation = await conversationFor(state, state.store.db, actor, id, true);
+  const modelInput = await groundChatInput(
+    state.store.db,
+    state.grounding ?? {},
+    input.input,
+    grounding,
+  );
   await launchAgentTask(
     state,
     actor,
     {
       profileId: conversation.profileId,
       expectedRevision: conversation.profileRevision,
-      input: input.input,
+      input: modelInput,
       ...(input.toolGrant ? { toolGrant: input.toolGrant } : {}),
     },
     `chat-task:${fingerprint({ key })}`,

@@ -129,9 +129,16 @@ def materialize(workspace: Path, directory: Path, request: dict, broker_port: in
     private_directory(home)
     registry, files = catalog(workspace)
     skill = request["profile"]["skill"]
-    if (len(registry["skills"]) != 1 or skill["id"] != "godseye-context" or skill["version"] != "1.0.0"
-            or registry["skills"][0]["files"]["SKILL.md"] != skill["sha256"]):
+    # The profile pins one reviewed catalog entry (id, version, exact LF-normalized digest).
+    if not isinstance(skill, dict) or set(skill) != {"id", "version", "sha256"}:
         raise RuntimeError("The exact approved bootstrap skill differs")
+    matches = [entry for entry in registry["skills"]
+               if entry["id"] == skill["id"] and entry["version"] == skill["version"]]
+    if len(matches) != 1 or matches[0]["files"]["SKILL.md"] != skill["sha256"]:
+        raise RuntimeError("The exact approved bootstrap skill differs")
+    # Only the selected skill's documents are materialized into the task home.
+    files = {name: content for name, content in files.items()
+             if name.startswith(f"skills/{skill['id']}/")}
     profile, limits = request["profile"], request["profile"]["limits"]
     cfg = configuration(profile["model"])
     cfg["model"].update({"base_url": f"http://127.0.0.1:{broker_port}/v1", "api_mode": "chat_completions"})

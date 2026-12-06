@@ -3,6 +3,20 @@ import { AgentTaskToolSelection, AgentToolName, AgentToolPolicy } from "./agents
 
 export const AGENT_ROLES = ["operations", "security", "research-marketing"] as const;
 export const AGENT_MODELS = ["gpt-6-luna"] as const;
+/** Reviewed first-party skills; the exact version digest is pinned by infra/hermes/catalog.json. */
+export const AGENT_SKILL_IDS = [
+  "godseye-context",
+  "godseye-security",
+  "godseye-concierge",
+  "godseye-research",
+] as const;
+export type AgentSkillId = (typeof AGENT_SKILL_IDS)[number];
+const SkillVersion = z.string().regex(/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/);
+/** Owner choice of one catalog skill at profile creation/configuration (default: context). */
+export const AgentSkillSelection = z
+  .object({ id: z.enum(AGENT_SKILL_IDS), version: SkillVersion })
+  .strict();
+export type AgentSkillSelectionInput = z.infer<typeof AgentSkillSelection>;
 export const AGENT_STATES = [
   "queued",
   "running",
@@ -42,6 +56,7 @@ export const AgentProfileConfiguration = z
     model: z.enum(AGENT_MODELS),
     limits: AgentLimits,
     toolPolicy: AgentToolPolicy.nullable().optional(),
+    skill: AgentSkillSelection.optional(),
   })
   .strict();
 function profilePolicy(
@@ -99,8 +114,8 @@ export const AgentProfile = z
     activeTaskId: Id.nullable(),
     skill: z
       .object({
-        id: z.literal("godseye-context"),
-        version: z.literal("1.0.0"),
+        id: z.enum(AGENT_SKILL_IDS),
+        version: SkillVersion,
         sha256: z.string().regex(/^[a-f0-9]{64}$/),
       })
       .strict(),
