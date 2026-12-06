@@ -4,7 +4,7 @@ Description=G.O.D.S.E.Y.E restricted Docker cell socket
 [Socket]
 ListenStream=/run/godseye-docker-cell-helper.sock
 SocketUser=root
-SocketGroup=godseye
+SocketGroup=godseye-cell-docker
 SocketMode=0660
 Accept=yes
 RemoveOnStop=yes

@@ -10,6 +10,7 @@ import {
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { and, eq, gt, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { cellHoldsEnvironment } from "./cell-hold.js";
 import { DomainError } from "./errors.js";
 import { environmentFor, type FoundationState } from "./foundation-data.js";
 import type { FoundationEngine } from "./foundations.js";
@@ -206,10 +207,14 @@ export async function heldEnvironmentIds(tx: DatabaseAccess, now: Date): Promise
     );
   for (const row of previews) held.add(row.id);
   const composed = await tx
-    .select({ id: schema.cellProvisioning.environmentId })
+    .select({
+      id: schema.cellProvisioning.environmentId,
+      state: schema.cellProvisioning.state,
+      errorCode: schema.cellProvisioning.errorCode,
+    })
     .from(schema.cellProvisioning)
     .where(ne(schema.cellProvisioning.state, "ready"));
-  for (const row of composed) held.add(row.id);
+  for (const row of composed) if (cellHoldsEnvironment(row)) held.add(row.id);
   return [...held].sort();
 }
 /** Ordinary job authority requires an active, unsuspended cell that belongs to the stated project. */
@@ -242,10 +247,13 @@ export async function activeCell(
     throw new DomainError("DELIVERY_HOLD", "Expired environments cannot run jobs", 409);
   if (!definitionOnly) {
     const [composed] = await tx
-      .select({ state: schema.cellProvisioning.state })
+      .select({
+        state: schema.cellProvisioning.state,
+        errorCode: schema.cellProvisioning.errorCode,
+      })
       .from(schema.cellProvisioning)
       .where(eq(schema.cellProvisioning.environmentId, environmentId));
-    if (composed && composed.state !== "ready")
+    if (composed && cellHoldsEnvironment(composed))
       throw new DomainError("DELIVERY_HOLD", "Composed application services are held", 409);
   }
   return { environment, project };
