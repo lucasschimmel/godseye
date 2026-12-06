@@ -4,6 +4,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { DomainError } from "./errors.js";
 import {
   adapterFor,
+  assertCellAdmission,
   consumesAdapter,
   currentEpoch,
   environmentFor,
@@ -273,15 +274,18 @@ export async function claim(
       try {
         assertPlanIntegrity(plan);
         adapterFor(state, plan.adapterId);
-        await environmentFor(
+        const now = state.now();
+        const environment = await environmentFor(
           tx,
           { id: "executor", kind: "service", projectIds: [run.projectId] },
           run.projectId,
           run.environmentId,
           false,
           plan.command.kind === "delivery.lifecycle" && plan.command.intent === "cleanup",
-          state.now(),
+          now,
         );
+        if (plan.command.kind === "cell.lifecycle" && plan.command.intent === "provision")
+          await assertCellAdmission(tx, environment, now);
       } catch (error) {
         if (!(error instanceof DomainError)) throw error;
         await rejectQueued(tx, state, run, error.code);

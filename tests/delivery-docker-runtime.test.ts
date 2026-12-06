@@ -17,6 +17,7 @@ const CADDY = "godseye-edge";
 const SAME_PROJECT = crypto.randomUUID();
 interface FakeContainer {
   args: string[];
+  image: string;
   labels: Record<string, string>;
   running: boolean;
 }
@@ -29,10 +30,14 @@ function fakeDocker() {
   const log: string[][] = [];
   const failing = new Set<string>();
   const routes = new Map<string, string>();
+  let loaded = new Map<string, string>();
   let healthy = true;
   const ok = (stdout = ""): CommandResult => ({ code: 0, stdout, stderr: "" });
   const fail = (stderr: string): CommandResult => ({ code: 1, stdout: "", stderr });
-  const flag = (args: readonly string[], name: string) => args[args.indexOf(name) + 1] as string;
+  const flag = (args: readonly string[], name: string) => {
+    const index = args.indexOf(name);
+    return index === -1 ? "" : (args[index + 1] ?? "");
+  };
   const run: CommandRunner = async (argv) => {
     const args = argv.slice(1) as string[];
     log.push([...argv]);
@@ -40,7 +45,31 @@ function fakeDocker() {
     for (const f of failing) if (verb.includes(f)) return fail("injected failure");
     if (argv[0] !== "docker") return fail("unexpected executable");
     const [command, sub] = args;
-    if (command === "exec") return args.includes("wget") ? (healthy ? ok() : fail("down")) : ok();
+    if (command === "exec") {
+      if (args.includes("reload")) loaded = new Map(routes);
+      if (args.at(-1)?.endsWith("/config/apps/http/servers")) {
+        const activeRoutes = [...loaded.values()].map((content) => ({
+          match: [{ host: [/https:\/\/([^ ]+)/.exec(content)?.[1]] }],
+          handle: [
+            {
+              handler: "subroute",
+              routes: [
+                {
+                  handle: [
+                    {
+                      handler: "reverse_proxy",
+                      upstreams: [{ dial: /reverse_proxy ([^ ]+)/.exec(content)?.[1] }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }));
+        return ok(JSON.stringify({ https: { listen: [":443"], routes: activeRoutes } }));
+      }
+      return args.includes("wget") ? (healthy ? ok() : fail("down")) : ok();
+    }
     if (command === "image")
       return images.has(args[2] as string) ? ok("[]") : fail("No such image");
     if (command === "pull") return (images.add(args[1] as string), ok());
@@ -77,7 +106,12 @@ function fakeDocker() {
           labels[k as string] = v as string;
         }
       });
-      containers.set(flag(args, "--name"), { args, labels, running: false });
+      containers.set(flag(args, "--name"), {
+        args,
+        image: args.at(-1) ?? "",
+        labels,
+        running: false,
+      });
       return ok();
     }
     if (command === "start") {
@@ -92,14 +126,27 @@ function fakeDocker() {
       return ok(
         JSON.stringify([
           {
-            Config: { Labels: c.labels },
+            Config: { Labels: c.labels, User: flag(a, "--user"), Image: c.image },
             State: { Running: c.running },
+            Mounts: a.includes("--mount") ? [{ Type: "volume", Destination: "/data" }] : [],
             HostConfig: {
               Runtime: a.find((x) => x.startsWith("--runtime="))?.split("=")[1] ?? "",
               ReadonlyRootfs: a.includes("--read-only"),
+              Privileged: a.includes("--privileged"),
               CapDrop: a.includes("--cap-drop") ? [flag(a, "--cap-drop")] : [],
-              Memory: 1,
+              CapAdd: a.includes("--cap-add") ? [flag(a, "--cap-add")] : [],
+              SecurityOpt: a.includes("--security-opt") ? [flag(a, "--security-opt")] : [],
+              NetworkMode: a.includes("--network") ? flag(a, "--network") : "",
+              PidMode: "",
+              IpcMode: "private",
+              Memory: (Number.parseInt(flag(a, "--memory"), 10) || 0) * 1024 * 1024,
+              MemorySwap: (Number.parseInt(flag(a, "--memory-swap"), 10) || 0) * 1024 * 1024,
+              NanoCpus: Math.round(Number(flag(a, "--cpus")) * 1_000_000_000),
               PidsLimit: Number(flag(a, "--pids-limit")),
+              Binds: a.includes("--volume") ? [flag(a, "--volume")] : [],
+              Devices: a.includes("--device") ? [flag(a, "--device")] : [],
+              PortBindings: a.includes("--publish") ? { "8080/tcp": [] } : {},
+              PublishAllPorts: a.includes("--publish-all"),
             },
           },
         ]),
@@ -235,6 +282,40 @@ describe("Docker runsc delivery runtime", () => {
     });
   });
 
+  it.each([
+    ["privileged mode", ["--privileged"]],
+    ["a host bind mount", ["--volume", "/srv/data:/data"]],
+    ["a volume mount", ["--mount", "type=volume,target=/data"]],
+    ["a device", ["--device", "/dev/kvm"]],
+    ["a published port", ["--publish", "8080:8080"]],
+    ["an added capability", ["--cap-add", "NET_ADMIN"]],
+  ])(
+    "reports the runtime as not private when the container drifted to %s",
+    async (_label, extra) => {
+      const { docker, provider } = setup();
+      const r = release(crypto.randomUUID(), digestOf("one"));
+      await provider.stage(r.scope, r.manifest, r.artifact, guard);
+      docker.containers.get(`gdy-${r.scope.runId}`)?.args.push(...extra);
+
+      const state = await provider.readiness(r.scope, r.manifest);
+
+      expect(state?.privateRuntime).toBe(false);
+    },
+  );
+
+  it("refuses to re-stage a container whose CPU limit exceeds the admitted ceiling", async () => {
+    const { docker, provider } = setup();
+    const r = release(crypto.randomUUID(), digestOf("one"));
+    await provider.stage(r.scope, r.manifest, r.artifact, guard);
+    const runtime = docker.containers.get(`gdy-${r.scope.runId}`);
+    if (!runtime) throw new Error("Missing staged container");
+    runtime.args[runtime.args.indexOf("--cpus") + 1] = "64.000";
+
+    await expect(provider.stage(r.scope, r.manifest, r.artifact, guard)).rejects.toThrow(
+      "differs from the admitted policy",
+    );
+  });
+
   it("is idempotent when stage is repeated after a lost acknowledgment", async () => {
     const { docker, provider } = setup();
     const r = release(crypto.randomUUID(), digestOf("one"));
@@ -322,7 +403,7 @@ describe("Docker runsc delivery runtime", () => {
     expect(docker.routes.size).toBe(0);
   });
 
-  it("reconciles an unknown promotion from labels and the route file alone", async () => {
+  it("reconciles an unknown promotion from the runtime and the route loaded by Caddy", async () => {
     const { docker, provider } = setup();
     const env = crypto.randomUUID();
     const r = release(env, digestOf("one"));
@@ -348,11 +429,32 @@ describe("Docker runsc delivery runtime", () => {
     expect(await again.inspect(r.scope, r.manifest)).toMatchObject({ present: true, active: true });
   });
 
+  it("does not report traffic active just because the route file was written", async () => {
+    const { docker, provider } = setup();
+    const env = crypto.randomUUID();
+    const a = release(env, digestOf("one"));
+    const b = release(env, digestOf("two"));
+    await provider.stage(a.scope, a.manifest, a.artifact, guard);
+    await provider.promote(a.scope, a.manifest, null, guard);
+    await provider.stage(b.scope, b.manifest, b.artifact, guard);
+    const oldRoute = docker.routes.get(env);
+    if (!oldRoute) throw new Error("Missing route");
+    docker.routes.set(
+      env,
+      oldRoute
+        .replaceAll(a.scope.runId, b.scope.runId)
+        .replace(a.artifact.digest, b.artifact.digest),
+    );
+
+    expect(await provider.inspect(b.scope, b.manifest)).toMatchObject({ active: false });
+  });
+
   it("refuses to adopt a container with the same name but foreign ownership", async () => {
     const { docker, provider } = setup();
     const r = release(crypto.randomUUID(), digestOf("one"));
     docker.containers.set(`gdy-${r.scope.runId}`, {
       args: [],
+      image: "",
       labels: { "godseye.managed": "true", "godseye.run": r.scope.runId },
       running: true,
     });
@@ -370,11 +472,44 @@ describe("Docker runsc delivery runtime", () => {
       intent: "cleanup" as const,
       cleanupReason: "ttl" as const,
     };
-    await provider.cleanup(r.scope, cleanup, guard);
+    const cleanupScope = { ...r.scope, runId: crypto.randomUUID() };
+    expect(await provider.inspect(cleanupScope, cleanup)).toMatchObject({ present: true });
+
+    await provider.cleanup(cleanupScope, cleanup, guard);
+
+    expect(await provider.inspect(cleanupScope, cleanup)).toMatchObject({ present: false });
     expect(docker.routes.size).toBe(0);
     expect(docker.containers.size).toBe(0);
     expect(docker.networks.size).toBe(0);
     expect(docker.images.size).toBe(1);
+  });
+
+  it("keeps preview cleanup uncertain when the network cannot be removed", async () => {
+    const { docker, provider } = setup();
+    const r = release(crypto.randomUUID(), digestOf("one"), "release", true);
+    await provider.stage(r.scope, r.manifest, r.artifact, guard);
+    const cleanup = { ...r.manifest, intent: "cleanup" as const };
+    const scope = { ...r.scope, runId: crypto.randomUUID() };
+    docker.failing.add("network rm");
+
+    await expect(provider.cleanup(scope, cleanup, guard)).rejects.toThrow("remove preview network");
+
+    expect(await provider.inspect(scope, cleanup)).toMatchObject({ present: true });
+  });
+
+  it("leaves a foreign preview network connected and refuses to report cleanup", async () => {
+    const { docker, provider } = setup();
+    const env = crypto.randomUUID();
+    const r = release(env, digestOf("one"), "release", true);
+    const cleanup = { ...r.manifest, intent: "cleanup" as const };
+    docker.networks.set(`gdy-env-${env}`, {
+      internal: true,
+      labels: { "godseye.environment": env, "godseye.ownership": "foreign" },
+    });
+
+    await expect(provider.cleanup(r.scope, cleanup, guard)).rejects.toThrow("foreign");
+
+    expect(docker.log.some((command) => command.includes("disconnect"))).toBe(false);
   });
 
   it("refuses cleanup of non-synthetic production runtime", async () => {

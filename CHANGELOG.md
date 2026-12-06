@@ -4,8 +4,22 @@
 
 ### Notification adapters and Discord
 
-- Owner API `1.23.0`, migration `0028_notification_adapters.sql`: notification channels are an adapter system. `kind` is now `webhook` (the classic signed JSON channel, unchanged) or `discord` (incoming webhook, only `https://discord.com|discordapp.com/api/webhooks/<id>/<token>`). Adding email, Telegram or WhatsApp later means adding one adapter. Discord messages are one embed (title, severity colour, project, short facts), sent with `?wait=true`, mentions disabled and Discord's limits enforced; confirmed only on 2xx. HTTP 429 honours `Retry-After` within the bounded retry policy, otherwise ends as the new failure reason `RATE_LIMITED`. The webhook URL is sealed; views carry only the host and the last 4 characters of the id (`hint`).
+- Owner API `1.23.0`, migration `0030_notification_adapters.sql`: notification channels are an adapter system. `kind` is now `webhook` (the classic signed JSON channel, unchanged) or `discord` (incoming webhook, only `https://discord.com|discordapp.com/api/webhooks/<id>/<token>`). Adding email, Telegram or WhatsApp later means adding one adapter. Discord messages are one embed (title, severity colour, project, short facts), sent with `?wait=true`, mentions disabled and Discord's limits enforced; confirmed only on 2xx. HTTP 429 honours `Retry-After` within the bounded retry policy, otherwise ends as the new failure reason `RATE_LIMITED`. The webhook URL is sealed; views carry only the host and the last 4 characters of the id (`hint`).
 - Messages: incident opened, rotation failure, incident resolved (best effort, only after an opening that was notified or unknown), arrival test, and `notify(projectId?, level, title, body)` for later features. A channel may be bound to a project (`projectId`, `projectName`); global channels receive everything. The console panel offers the kind and project choice with French explanations. Not qualified: no real Discord delivery was attempted.
+### Boards (Excalidraw)
+
+- New `apps/boards` workspace: a TanStack Start application embedding the upstream Excalidraw editor, with email/password accounts, several boards per account, owner/editor/viewer sharing and optimistic-concurrency autosave (a stale save is refused, never overwrites). Owner control API unchanged. Local only: it needs a database and volume that the delivery runtime does not yet provide. See [Boards](docs/development/boards.md).
+- `bun run typecheck` now also checks `apps/boards` with its own TypeScript project.
+
+### Console redesign
+
+- Console only (owner API unchanged). New information architecture: **Aujourd’hui** (decisions, incidents, unknown results, server state, day ribbon), **Projets**, **Hermes**, **Plateforme** (Serveur, Livraison, Données, Jobs), **Suivi** (Coûts, Journal) and **Réglages**. Former addresses (`/agents`, `/pipelines`, `/databases`, `/jobs`, `/usage`, `/observability`, `/operations`, `/infrastructure`, `/security`, `/access`) redirect to their new place.
+- New dark-first design system (light theme available): Geist and Geist Mono, a single amber accent meaning “this concerns you”, and one visual grammar for truth: solid = observed, hatched = declared or estimated, dashed amber = unknown. Feature panels inherit the tokens through a legacy bridge.
+- Live sidebar (measured server CPU/RAM, badges from pending decisions, incidents, unknown jobs and running Hermes tasks, session time left), `Ctrl/Cmd+K` command palette and `G` then letter shortcuts.
+- Project page: environment switch and tabs (Aperçu, Livraison, Domaines, Backend, Cycle de vie, Réglages); the overview shows the delivery path of the selected environment and its guards with their truth state.
+- Hermes is one workspace with views (Conversations, Plans, Tâches, Code, Profils). A sensitive action refused with `STEP_UP_REQUIRED` opens a single passkey sheet and is retried once with the same idempotency key; nothing is retried when the owner cancels.
+- The Journal merges the audit chronology (grouped by day, filterable), operations and incidents/telemetry.
+- No value is invented: unobserved server metrics, usage and backups are shown as unknown, never as zero or healthy.
 
 ### Jenkins build links on recent builds
 

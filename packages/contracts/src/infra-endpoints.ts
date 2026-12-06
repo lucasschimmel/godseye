@@ -1,7 +1,9 @@
+import { CellProvision, ComposedCellTransition, ProvisionCell } from "./cell-provisioning.js";
 import type { ControlEndpoint } from "./http-endpoints.js";
 import {
   AdmissionControl,
   AdmitInfrastructure,
+  CellLifecycleRequest,
   DeclareInventory,
   InfrastructureAllocation,
   InfrastructureHeadroom,
@@ -15,6 +17,34 @@ import { PlatformBuilds } from "./platform-builds.js";
 import { ServerObservation } from "./server-observation.js";
 
 export const INFRASTRUCTURE_HTTP_ENDPOINTS = [
+  {
+    method: "POST",
+    path: "/infrastructure/cell-provisioning",
+    operationId: "provisionCell",
+    request: ProvisionCell,
+    response: CellProvision,
+    success: 202,
+    access: "owner",
+    idempotent: true,
+  },
+  {
+    method: "GET",
+    path: "/infrastructure/cell-provisioning/{id}",
+    operationId: "cellProvision",
+    response: CellProvision,
+    success: 200,
+    access: "owner",
+  },
+  {
+    method: "POST",
+    path: "/infrastructure/cell-provisioning/{id}/lifecycle",
+    operationId: "transitionComposedCell",
+    request: ComposedCellTransition,
+    response: CellProvision,
+    success: 202,
+    access: "owner",
+    idempotent: true,
+  },
   {
     method: "GET",
     path: "/infrastructure",
@@ -50,6 +80,16 @@ export const INFRASTRUCTURE_HTTP_ENDPOINTS = [
     request: PrepareInfrastructure,
     response: InfrastructurePreparation,
     success: 201,
+    access: "owner",
+    idempotent: true,
+  },
+  {
+    method: "POST",
+    path: "/infrastructure/allocations/{id}/lifecycle",
+    operationId: "transitionCell",
+    request: CellLifecycleRequest,
+    response: InfrastructureAllocation,
+    success: 200,
     access: "owner",
     idempotent: true,
   },

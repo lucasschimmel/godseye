@@ -84,4 +84,25 @@ describe("migration forward-compatibility guard", () => {
     await run(client);
     expect(await snapshot(client)).toEqual(before);
   });
+
+  it("restores suspension when a previous version validated a suspended project", async () => {
+    const client = await migrated();
+    await client.exec(`
+      DROP TABLE cell_provisioning;
+      DROP INDEX notification_channels_project_idx;
+      ALTER TABLE notification_channels DROP COLUMN project_id, DROP COLUMN hint;
+      DELETE FROM control_migrations WHERE name IN ('0028_project_lifecycle_consistency.sql', '0029_cell_provisioning.sql', '0030_notification_adapters.sql');
+      INSERT INTO projects(id, name, slug, kind, status, revision, created_at, updated_at)
+      VALUES ('11111111-1111-4111-8111-111111111111', 'Suspended', 'suspended', 'web',
+               'validated', 3, now(), now());
+      INSERT INTO project_lifecycles(project_id, phase, resume_status, revision, suspended_at, updated_at)
+      VALUES ('11111111-1111-4111-8111-111111111111', 'suspended', 'draft', 1, now(), now());
+    `);
+
+    await run(client);
+    await run(client);
+
+    const { rows } = await client.query("SELECT status, revision FROM projects");
+    expect(rows).toEqual([{ status: "suspended", revision: 4 }]);
+  });
 });

@@ -44,6 +44,8 @@ Reserve professional-pool CPU, memory, process and storage budgets in the same t
 
 Allocate distinct private IPv4 and ULA IPv6 subnets from registered pools. Reject canonical aliases, overlaps and subnet collisions. Compiled application publication is empty; actual external protocol/port allocation remains in the qualified delivery/game integrations. Do not copy a routed public `/64` onto unrelated Docker bridges. The public address target remains one IPv4; a second needs an explicit owner-reviewed justification, and a third is refused.
 
+A preparation proposes subnets. Admission reserves them atomically. If another preparation reserves the same range first, prepare again against the updated reservations. Queued cancellations without provider effects release their network reservation.
+
 Prepared network policy is deny-by-default. Docker's internal-network setting alone does not block every bridge-gateway/host-service path. Both IPv4 and IPv6 host/forwarding enforcement require separate evidence. This stage does not publish database/admin ports or make an application publicly routable; domain/TLS delivery remains E05.
 
 ## Headroom, pressure and bounded heavy work (E02.S04)
@@ -60,13 +62,107 @@ The existing FoundationEngine owns the operation, consumer, effect identity, lea
 
 Persist each provider-step intention before dispatch. Create a sandbox stopped, inspect its actual effective runtime, identity, flags, limits, mounts, IPAM and ownership before starting application code, then inspect again before reporting a verified allocation. Caller-supplied JSON is not effective enforcement evidence.
 
-The concrete Docker protocol adapter uses bounded, typed local Engine requests and private helper interfaces for persistent quotas, both-family firewall policy, runtime configuration and immutable artifact verification. Helper proofs must be fresh and bound to the exact provider, target and generation. Real helper implementations have not been installed or qualified here. Inspection rejects unexpected published ports or image-declared volumes; rediscovery uses stable names plus complete ownership/configuration evidence. A verified allocation and successful Foundation terminal outcome settle in one transaction.
+The concrete Docker protocol adapter uses bounded, typed local Engine requests and private helper interfaces for persistent quotas, both-family firewall policy and runtime configuration. The default image check inspects a local Linux image by its exact repository digest, verifies the image ID and rejects image-declared volumes outside the managed data mount. This check neither pulls images nor establishes build provenance. Helper proofs must be fresh and bound to the exact provider, target and generation. Inspection requires internal bridges with isolated IPv4 and IPv6 gateway modes. Rediscovery uses stable names plus complete ownership/configuration evidence. A verified allocation and successful Foundation terminal outcome settle in one transaction.
 
 A lost receipt, cancellation, expired worker or epoch change cannot prove an in-flight effect disappeared. Retain uncertain allocations and reservations until exact owned state or absence is established. Reconciliation uses stable resource mappings and configuration/ownership evidence. A label or name prefix alone cannot authorize adoption or deletion. Drifted, foreign or orphaned resources remain quarantined and visible; no global prune or destructive project purge is implied.
 
 Protective-stop attempts are durable. An earlier stop does not prove safety while an already dispatched start can still finish. Cleanup stays pending until the uncertainty is resolved; an error, lost acknowledgment, or acknowledgment racing inspection cannot release reservations merely because a resource appeared absent. The UI distinguishes allocation state from cleanup state and keeps protective stops/data retention visible.
 
+Suspension and preview expiry close new cell admission. The control process requests protective stops for verified allocations with a matching provider and target. Confirmed stops retain the original allocation, network reservation and data. Project admission can reopen after the outstanding cell stops are confirmed. Reopening admission does not restart retained runtimes. Expired previews with retained allocations cannot be renewed.
+
 ## Dedicated gVisor laboratory
+
+On 2026-11-22, [the dedicated-server fixture](../../infra/dedicated-server/qualify-cell-isolation.sh)
+passed on the professional VM with Docker 29.9.3 and runsc. It exercised separate XFS-backed
+Docker volumes, a 2 MiB hard write limit, neighbour writes after the limit was reached, runtime
+restart with retained data, and bidirectional IPv4/IPv6 refusal between independently reachable
+fixture listeners. Host cgroup files confirmed CPU, RAM, swap and PID limits. The script removed
+its own containers, networks, volumes and temporary quota limits. Its results are specific to
+the disposable fixture. The control API still requires a restricted provider and qualified host
+helpers for production admission and lifecycle actions.
+
+## Restricted Docker cell helper
+
+The control API opts in through `GODSEYE_DOCKER_CELLS_FILE`. The private client binding contains
+the expected provider identity and the named Unix socket. The API account needs access to the
+restricted socket. The root helper alone opens the Docker Engine socket.
+
+Build the helper with `node scripts/build-cell-helper.mjs`. The systemd unit files under
+`infra/dedicated-server/units` expect the bundled entry point in a root-owned directory, a private
+`/etc/godseye/docker-cells.json` binding, and root-owned state and application directories. The
+binding defines the provider identity, allowable digest-pinned images, address pools, XFS mount
+and per-cell data ceiling. The helper records the immutable manifest under its state directory
+before it contacts Docker. Each creation regenerates the Docker request from that manifest.
+
+Place a root-owned `qualification.json` in the state directory after a successful dedicated
+isolation run. Record the professional VM boot ID, Docker's service start generation
+(`ActiveEnterTimestampMonotonic`), the UTC check time, and measured physical
+`hostCapacity` (`cpuMilliCores`, `memoryMiB`, `storageGiB`, `pids`). The helper rechecks the
+generation, runsc settings, cgroup support and XFS enforcement before reporting qualification.
+The receipt expires after 24 hours. The advertised API observation is shorter-lived.
+
+`POST /infrastructure/allocations/{id}/lifecycle` takes an exact manifest hash and one of
+`stop`, `resume` or `release`. Each action needs an owner step-up and an idempotency key.
+Resume verifies the stopped allocation and its current project admission and activation epoch.
+Release requires a stopped allocation and an empty quota-managed volume. A nonempty volume is
+retained. If the provider outcome is uncertain, the network and capacity reservations remain held.
+
+Build the isolated API proof with `node scripts/build-cell-helper.mjs --docker-api-proof` after
+`node scripts/build-api.mjs`. The proof accepts the private helper binding and a pinned
+`GODSEYE_CELL_PROOF_IMAGE`. It starts an ephemeral owner-authenticated loopback API and uses a
+disposable control database. Use a helper socket, state directory, address pools and image allowlist
+dedicated to this proof.
+
+On 2026-11-22, the loopback proof on `godseye-pro` admitted a pinned Linux image through
+the production Foundation worker. The API confirmed verify, stop, resume, stop and release.
+Docker and XFS checks found no remaining fixture container, network, volume or data path.
+The unprivileged helper client was refused when it requested an unrelated container or an
+arbitrary command. The proof used a temporary helper socket and a separate control database.
+
+## Composed cell
+
+Prepare the runsc manifest and the PostgreSQL profile for the same project and environment.
+`POST /api/v1/infrastructure/cell-provisioning` accepts both exact preparation hashes, the
+application backend configuration and an `application.archive` event definition in one
+owner-confirmed operation. Use an `Idempotency-Key` and replay the same payload after an
+interrupted admission. The operation reports `ready` only after both allocations are verified,
+the application has opened its scoped PostgreSQL store and the Inngest SDK has registered.
+Read progress through `GET /api/v1/infrastructure/cell-provisioning/{id}`. Submit stop, resume
+and release to its `lifecycle` route with a distinct key per action. Release requires an empty
+runsc volume and retains the suspended PostgreSQL allocation.
+
+The server reads preassigned application and engine listeners from
+`GODSEYE_COMPOSED_CELLS_FILE`, a private `0600` JSON array of entries with `projectId`,
+`environmentId`, `enginePort`, `workerPort`, `applicationPort`, `gatewayPort`,
+`gatewayGrpcPort` and `executorGrpcPort`. Use a common physical target UUID for the restricted
+Docker and PostgreSQL providers, distinct ports and the embedded jobs mode. Restrict the
+Inngest Connect listener ports to local access with the host firewall. The trusted application
+backend runs on the host and uses PostgreSQL over verified TLS with separate migration and
+runtime roles. Inngest engine state uses its own per-environment SQLite directory.
+
+The professional guest enables `godseye-docker-cell-helper.socket` and
+`godseye-docker-cell-qualification.timer` at boot. The timer renews the host attestation
+every four hours. Keep the root-owned Docker allowlist and control API binding separate.
+The API rereads the composed-cell binding for admission and reconciliation. Replace the
+private file atomically and preserve its owner and mode when adding an environment.
+
+The Docker cell helper socket is owned by `root:godseye-cell-docker` (mode 0660), a group whose
+only member is the control API user. It must not be the `godseye` group: the per-cell
+PostgreSQL units join that group, and the helper acts on every owned sandbox without matching a
+caller to a scope. Apply the change on an existing server with
+`p18-docker-cell-socket-group.sh units/godseye-docker-cell-helper.socket`; it creates the group,
+adds the API user, restarts the socket and the API, verifies the socket and the health endpoint,
+and restores the previous unit if either check fails.
+
+The dedicated proof selects this path when supplied with `GODSEYE_PG_CELLS_FILE` and a private
+writable `GODSEYE_CELL_PROOF_DIRECTORY`. It uses a one-time activation error in the fixture,
+registers a synthetic app user, submits an authenticated event, and exercises the lifecycle
+through the HTTP routes. Use isolated helper bindings and a disposable PostgreSQL repository.
+On 2026-11-22 on `godseye-pro`, the operation reached `interrupted` after both physical
+allocations were verified, then reached `ready` with the same allocations. A synthetic user
+and session survived stop and resume, and an authenticated application event produced a
+successful job. The final API release removed Docker resources and left PostgreSQL suspended
+for the operator to destroy as part of the disposable proof cleanup.
 
 The laboratory installer and [dedicated Vitest configuration](../../vitest.infra-lab.config.ts) are separate from the default unit/integration suite. Run from the repository root on a compatible Linux user-namespace environment or the existing Ubuntu WSL distribution:
 

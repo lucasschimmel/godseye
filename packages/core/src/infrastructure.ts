@@ -1,11 +1,17 @@
 import type {
   AdmitInfrastructureInput,
+  CellLifecycleRequestInput,
   DeclareInventoryInput,
   PrepareInfrastructureInput,
   SetAdmissionInput,
 } from "@godseye/contracts";
 import type { Store } from "@godseye/store";
 import { AgentEngine, type AgentOptions } from "./agents.js";
+import {
+  CellProvisioner,
+  type CellRuntimeProvider,
+  provisionClaimAllowed,
+} from "./cell-provisioning.js";
 import { CodingEngine, type CodingOptions } from "./coding.js";
 import { DATABASE_ADAPTER_ID, DatabaseEngine, type DatabaseProvider } from "./database.js";
 import { DatabaseRotationEngine, type DatabaseRotationProvider } from "./database-rotation.js";
@@ -21,6 +27,7 @@ import { FoundationEngine } from "./foundations.js";
 import { IncidentEngine, type IncidentNotifier } from "./incidents.js";
 import type { Finding } from "./incidents-state.js";
 import { gateAdmission, setAdmission } from "./infra-admission.js";
+import { transitionCell } from "./infra-cell-lifecycle.js";
 import { LocalSystemCollector } from "./infra-collector.js";
 import { executeInfrastructure, reconcileInfrastructure } from "./infra-execution.js";
 import { infrastructureHeadroom } from "./infra-headroom.js";
@@ -37,7 +44,7 @@ import {
   reserveInfrastructure,
 } from "./infra-preparation.js";
 import type { InfrastructureCollector, InfrastructureProvider } from "./infra-provider.js";
-import { fenceInfrastructure } from "./infra-quarantine.js";
+import { fenceInfrastructure, stopInactiveInfrastructure } from "./infra-quarantine.js";
 import { markInfrastructureUncertain, settleInfrastructure } from "./infra-settlement.js";
 import { INFRA_ADAPTER_ID, type InfrastructureState } from "./infra-state.js";
 import { JobEngine, type JobOptions } from "./jobs.js";
@@ -61,9 +68,16 @@ export interface InfrastructureOptions {
   provider?: InfrastructureProvider;
   leaseMs?: number;
   databaseProvider?: DatabaseProvider;
+  cellRuntime?: CellRuntimeProvider;
   recoveryProvider?: RecoveryProvider;
   /** Optional host backup-schedule detector feeding E08 incidents (see `backupScheduleDetector`). */
   backupSchedule?: () => Promise<{
+    findings: Finding[];
+    coveredKinds: readonly never[];
+    coveredKeys: string[];
+  }>;
+  /** Optional CI health detector (failed builds, offline agent, blocked queue) feeding incidents. */
+  ciHealth?: () => Promise<{
     findings: Finding[];
     coveredKinds: readonly never[];
     coveredKeys: string[];
@@ -91,6 +105,7 @@ export class InfrastructureEngine {
   readonly usage: UsageEngine;
   readonly foundation: FoundationEngine;
   readonly database: DatabaseEngine;
+  readonly cells: CellProvisioner;
   readonly recovery: RecoveryEngine;
   readonly rotation: DatabaseRotationEngine;
   readonly incidents: IncidentEngine;
@@ -124,19 +139,26 @@ export class InfrastructureEngine {
       notifier: options.incidentNotifier ?? this.notifications.notifier(),
       sources: {
         system: async () => {
-          const [health, usage, schedule] = await Promise.all([
+          const [health, usage, schedule, ci] = await Promise.all([
             this.observability.systemFindings(),
             this.usage.systemFindings(),
             // A failing detector must not hide the others; it contributes nothing instead of "healthy".
             options.backupSchedule?.().catch(() => null) ?? null,
+            options.ciHealth?.().catch(() => null) ?? null,
           ]);
           return {
-            findings: [...health.findings, ...usage.findings, ...(schedule?.findings ?? [])],
+            findings: [
+              ...health.findings,
+              ...usage.findings,
+              ...(schedule?.findings ?? []),
+              ...(ci?.findings ?? []),
+            ],
             coveredKinds: [...health.coveredKinds, ...usage.coveredKinds],
             coveredKeys: [
               ...health.coveredKeys,
               ...usage.coveredKeys,
               ...(schedule?.coveredKeys ?? []),
+              ...(ci?.coveredKeys ?? []),
             ],
           };
         },
@@ -165,6 +187,16 @@ export class InfrastructureEngine {
       sourceProvider: options.sourceProvider,
     });
     this.jobs = new JobEngine(store, { ...options.jobs, now });
+    this.cells = new CellProvisioner({
+      store,
+      now,
+      database: this.database,
+      jobs: this.jobs,
+      application: (actor, input, key) => this.admit(actor, input, key),
+      changeApplication: (actor, id, input, key) =>
+        transitionCell(this.state, actor, id, input, key),
+      runtime: options.cellRuntime,
+    });
     this.agents = new AgentEngine(store, { ...options.agents, now });
     this.coding = new CodingEngine(store, { ...options.coding, now });
     this.orchestration = new OrchestrationEngine(store, now);
@@ -187,6 +219,7 @@ export class InfrastructureEngine {
         (await this.delivery.delegatedAuthority(tx, plan, phase, actor)) ||
         this.jobs.delegatedAuthority(tx, plan, phase, actor),
       claimGate: async (tx, plan, runId) =>
+        (await provisionClaimAllowed(tx, plan)) &&
         (await this.usage.claimGate(tx, plan, runId)) &&
         heavySlotFree(tx, this.heavy, plan.command, runId),
       requeueAdmission: (tx, plan, runId) => gateAdmission(this.heavy, tx, plan.command, runId),
@@ -268,6 +301,9 @@ export class InfrastructureEngine {
   overview(actor: Actor) {
     return infrastructureOverview(this.state, actor);
   }
+  stopInactiveCells() {
+    return stopInactiveInfrastructure(this.state);
+  }
   headroom(actor: Actor) {
     return infrastructureHeadroom(this.state, this.heavy, actor);
   }
@@ -285,6 +321,9 @@ export class InfrastructureEngine {
   }
   admit(actor: Actor, input: AdmitInfrastructureInput, key: string) {
     return admitInfrastructure(this.state, actor, input, key);
+  }
+  transitionCell(actor: Actor, id: string, input: CellLifecycleRequestInput, key: string) {
+    return transitionCell(this.state, actor, id, input, key);
   }
 }
 export { LocalSystemCollector } from "./infra-collector.js";

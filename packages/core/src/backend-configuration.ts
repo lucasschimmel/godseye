@@ -5,6 +5,7 @@ import {
 } from "@godseye/contracts";
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
+import { cellHoldsEnvironment } from "./cell-hold.js";
 import { DomainError, parseInput } from "./errors.js";
 import { assertFresh, currentEpoch, environmentFor, foundationState } from "./foundation-data.js";
 import { appendAudit, existingRequest, fingerprint, write } from "./journal.js";
@@ -172,10 +173,18 @@ export function applicationLifecycleGuard(
         .select()
         .from(schema.backendConfigurations)
         .where(eq(schema.backendConfigurations.environmentId, binding.environmentId));
+      const [composed] = await tx
+        .select({
+          state: schema.cellProvisioning.state,
+          errorCode: schema.cellProvisioning.errorCode,
+        })
+        .from(schema.cellProvisioning)
+        .where(eq(schema.cellProvisioning.environmentId, binding.environmentId));
       return {
         epoch: await currentEpoch(tx, binding.environmentId),
         available: Boolean(
           configuration &&
+            (!composed || !cellHoldsEnvironment(composed)) &&
             configuration.projectId === binding.projectId &&
             configuration.revision === binding.configurationRevision &&
             configuration.projectRevision === project.revision &&

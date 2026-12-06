@@ -1,14 +1,19 @@
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { LocalApplicationOptions } from "@godseye/app-backend";
 import { DATABASE_ROLES } from "@godseye/contracts";
 import { z } from "zod";
 import { backupScheduleDetector } from "../../../packages/core/src/backup-schedule.js";
 import {
+  type CellHost,
   type CellHostConfigInput,
   type CellHostExecutor,
   parseCellHost,
+  parseEnv,
+  readCellFile,
 } from "../../../packages/core/src/cell-host.js";
+import type { CompiledDatabaseProfile } from "../../../packages/core/src/database-policy.js";
 import {
   createDatabaseMaterial,
   type DatabaseMaterial,
@@ -41,6 +46,24 @@ const Binding = z
     host: z.record(z.string(), z.unknown()),
   })
   .strict();
+const DisposableRepositoryBinding = z
+  .object({
+    projectId: z.uuid(),
+    environmentId: z.uuid(),
+    quotaGiB: z.number().int().min(1).max(8),
+  })
+  .strict();
+
+export function cellRepositoryHost(
+  host: CellHost,
+  binding: z.infer<typeof DisposableRepositoryBinding> | undefined,
+  scope: { projectId: string; environmentId: string },
+): CellHost {
+  if (binding?.projectId !== scope.projectId || binding.environmentId !== scope.environmentId)
+    return host;
+  return { ...host, s3Repository: undefined, repositoryQuotaGiB: binding.quotaGiB };
+}
+
 const key = (value: string) => {
   z.string().uuid().parse(value);
   return value;
@@ -109,6 +132,12 @@ export function configuredCellProviders(
   if (!file) return undefined;
   const binding = Binding.parse(readPrivateJson(file));
   const host = parseCellHost(binding.host as CellHostConfigInput);
+  const localFile = env.GODSEYE_DISPOSABLE_PGBACKREST_FILE;
+  const localRepository = localFile
+    ? DisposableRepositoryBinding.parse(readPrivateJson(localFile))
+    : undefined;
+  const hostForScope = (scope: { projectId: string; environmentId: string }) =>
+    cellRepositoryHost(host, localRepository, scope);
   const executor =
     injectedExecutor ?? new HelperSocketExecutor(new UnixSocketHelperTransport(host.helperSocket));
   const provider = {
@@ -119,20 +148,76 @@ export function configuredCellProviders(
   };
   const archiveCipher = (scope: DatabaseProviderScope) =>
     repositoryPassphrase(binding.secretsDirectory, scope.allocationId);
-  const databaseTransport = new ServerPostgresTransport({ host, executor, archiveCipher });
+  const databaseTransport = new ServerPostgresTransport({
+    host,
+    hostForScope,
+    executor,
+    archiveCipher,
+  });
+  const material = new FileDatabaseMaterial(binding.secretsDirectory);
   return {
     databaseProvider: new ManagedPostgresProvider(
       provider,
       databaseTransport,
-      new FileDatabaseMaterial(binding.secretsDirectory),
+      material,
       hostQualification(host, executor, provider),
     ),
     recoveryProvider: new ManagedPgBackRestProvider(
       provider,
-      new ServerPgBackRestTransport(host, executor),
+      new ServerPgBackRestTransport(host, executor, (scope) =>
+        hostForScope({ projectId: scope.projectId, environmentId: scope.sourceEnvironmentId }),
+      ),
       new FileRepositoryMaterial(binding.secretsDirectory),
       async () => null,
     ),
     backupSchedule: backupScheduleDetector({ executor }),
+    async applicationPostgres(
+      scope: DatabaseProviderScope,
+      profile: CompiledDatabaseProfile,
+    ): Promise<NonNullable<LocalApplicationOptions["postgres"]>> {
+      if (
+        scope.allocationId !== profile.allocationId ||
+        scope.projectId !== profile.projectId ||
+        scope.environmentId !== profile.environmentId
+      )
+        throw new Error("Application database profile differs from its verified allocation");
+      const info = parseEnv(await readCellFile(executor, scope.allocationId, "cell-env"));
+      const port = Number(info.PORT);
+      if (
+        info.PROJECT !== scope.projectId ||
+        info.ENVIRONMENT !== scope.environmentId ||
+        info.CONFIGURATION_HASH !== profile.configurationHash ||
+        !Number.isInteger(port) ||
+        port < 1024 ||
+        port > 65535
+      )
+        throw new Error("Application database endpoint is unverified");
+      const ca = await readCellFile(executor, scope.allocationId, "tls-ca");
+      if (!ca) throw new Error("Application database TLS authority is unavailable");
+      let result: LocalApplicationOptions["postgres"];
+      await material.withMaterial(
+        scope,
+        DATABASE_ROLES,
+        async (roles) => {
+          const url = (role: "api" | "migration") => {
+            const address = host.bindAddress.includes(":")
+              ? `[${host.bindAddress}]`
+              : host.bindAddress;
+            const url = new URL(`postgresql://${address}:${port}/${profile.applicationDatabase}`);
+            url.username = profile.roles[role].name;
+            url.password = roles[role];
+            return url.toString();
+          };
+          result = {
+            databaseUrl: url("api"),
+            migrationDatabaseUrl: url("migration"),
+            tls: { ca, servername: host.servername },
+          };
+        },
+        async () => undefined,
+      );
+      if (!result) throw new Error("Application database material is unavailable");
+      return result;
+    },
   };
 }

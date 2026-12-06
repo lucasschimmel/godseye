@@ -59,6 +59,7 @@ describe("custom domain TLS expiry in the owner overview", () => {
     const resolver: DomainResolver = {
       cname: async (name) => records.get(name) ?? [],
       ipv4: async () => [],
+      ipv6: async () => [],
       txt: async () => [],
     };
     infrastructure = new InfrastructureEngine(fixture.store, {
@@ -189,6 +190,7 @@ describe("custom domain TLS expiry in the owner overview", () => {
           resolver: {
             cname: async (n) => records.get(n) ?? [],
             ipv4: async () => [],
+            ipv6: async () => [],
             txt: async () => [],
           },
           target: { cname: CNAME, ipv4: [PUBLIC_IP], platformDomain: CNAME },

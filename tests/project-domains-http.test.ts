@@ -33,6 +33,7 @@ function fakeDns() {
   const resolver: DomainResolver = {
     cname: async (name) => records.cname.get(name) ?? [],
     ipv4: async (name) => records.ipv4.get(name) ?? [],
+    ipv6: async () => [],
     txt: async (name) => records.txt.get(name) ?? [],
   };
   return { records, resolver };

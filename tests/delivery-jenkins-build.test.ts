@@ -89,6 +89,7 @@ const evidenceFor = (
   findings = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
 ) => ({
   version: 1,
+  sourceCommit: "a".repeat(40),
   imageDigest,
   checks: checks.map((name) => ({ name, passed: true })),
   scanner: {
@@ -153,6 +154,19 @@ describe("Jenkins build backend", () => {
     const backend = new JenkinsBuildBackend(jenkins, registry, {
       sleep: async () => run("SUCCESS"),
     });
+    await expect(backend.build(scope, manifest, async () => undefined)).rejects.toThrow(
+      "verifiable evidence",
+    );
+  });
+
+  it("rejects evidence from a different checked-out commit despite matching build parameters", async () => {
+    const { jenkins, registry, state, run } = lab();
+    const { manifest, scope } = deliveryLabManifest();
+    state.evidence = { ...evidenceFor(manifest.requiredChecks), sourceCommit: "b".repeat(40) };
+    const backend = new JenkinsBuildBackend(jenkins, registry, {
+      sleep: async () => run("SUCCESS"),
+    });
+
     await expect(backend.build(scope, manifest, async () => undefined)).rejects.toThrow(
       "verifiable evidence",
     );

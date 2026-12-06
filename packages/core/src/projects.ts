@@ -31,6 +31,10 @@ export async function getProject(
     .select()
     .from(schema.databaseAllocations)
     .where(eq(schema.databaseAllocations.projectId, id));
+  const cells = await db
+    .select()
+    .from(schema.infrastructureAllocations)
+    .where(eq(schema.infrastructureAllocations.projectId, id));
   const deliveries = await db
     .select()
     .from(schema.deliveryRuns)
@@ -39,6 +43,7 @@ export async function getProject(
     .select()
     .from(schema.deliveryPreviews)
     .where(eq(schema.deliveryPreviews.projectId, id));
+  const now = new Date();
   return {
     ...project,
     createdAt: project.createdAt.toISOString(),
@@ -49,10 +54,10 @@ export async function getProject(
         (preview) =>
           preview.environmentId === environment.id &&
           (["cleanup-required", "retired", "unknown"].includes(preview.state) ||
-            preview.expiresAt.getTime() <= Date.now()),
+            preview.expiresAt <= now),
       ),
       expiresAt: environment.expiresAt?.toISOString() ?? null,
-      status: environmentStatus(environment, allocations, deliveries, previews),
+      status: environmentStatus(environment, allocations, deliveries, previews, cells, now),
       requestedState: (allocations.find(
         (row) => row.environmentId === environment.id && row.state !== "released",
       )?.requestedState ?? null) as "ready" | "suspended" | null,
@@ -123,13 +128,25 @@ function environmentStatus(
   allocations: (typeof schema.databaseAllocations.$inferSelect)[],
   deliveries: (typeof schema.deliveryRuns.$inferSelect)[],
   previews: (typeof schema.deliveryPreviews.$inferSelect)[],
+  cells: (typeof schema.infrastructureAllocations.$inferSelect)[],
+  now: Date,
 ): ProjectView["environments"][number]["status"] {
   const allocation = allocations.find(
     (row) => row.environmentId === environment.id && row.state !== "released",
   );
   const preview = previews.find((row) => row.environmentId === environment.id);
-  if (preview && preview.expiresAt.getTime() <= Date.now()) return "expired";
+  if (
+    (preview && preview.expiresAt <= now) ||
+    (environment.expiresAt && environment.expiresAt <= now)
+  )
+    return "expired";
   const delivery = deliveries.filter((row) => row.environmentId === environment.id);
+  const cell = cells.find(
+    (row) => row.environmentId === environment.id && row.state !== "released",
+  );
+  if (cell?.cleanupState === "pending") return "unknown";
+  if (cell?.cleanupState === "stopped") return "suspended";
+  if (cell?.state === "unknown" || cell?.state === "quarantined") return cell.state;
   if (delivery.some((row) => row.state === "unknown" || row.state === "quarantined"))
     return "unknown";
   if (preview?.state === "retired") return "suspended";
@@ -144,9 +161,8 @@ function environmentStatus(
   )
     return "reserved";
   if (allocation) return allocation.state as ProjectView["environments"][number]["status"];
-  return environment.expiresAt && environment.expiresAt.getTime() <= Date.now()
-    ? "expired"
-    : "planned";
+  if (cell?.state === "verified") return "ready";
+  return cell ? "reserved" : "planned";
 }
 
 export async function configureRepository(

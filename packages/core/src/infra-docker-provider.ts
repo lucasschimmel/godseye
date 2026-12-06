@@ -1,10 +1,6 @@
 import { DomainError } from "./errors.js";
 import { verifyDockerConfiguration } from "./infra-docker-inspection.js";
-import {
-  dockerOwnershipLabels,
-  renderDockerNetwork,
-  renderDockerSandbox,
-} from "./infra-docker-policy.js";
+import { dockerOwnershipLabels } from "./infra-docker-policy.js";
 import type { DockerEngineTransport } from "./infra-docker-transport.js";
 import { type CompiledApplication, immutableSnapshot } from "./infra-policy.js";
 import type {
@@ -119,14 +115,33 @@ export class DockerInfrastructureProvider implements InfrastructureProvider {
   readonly targetId: string;
   readonly version: string;
   private qualificationExpires = 0;
+  private readonly dependencies?: DockerProviderDependencies;
   constructor(
     readonly transport: DockerEngineTransport,
-    private readonly dependencies?: DockerProviderDependencies,
+    dependencies?: Omit<DockerProviderDependencies, "artifacts"> &
+      Partial<Pick<DockerProviderDependencies, "artifacts">>,
     private readonly now: () => Date = () => new Date(),
     target?: { targetId: string; version: string },
   ) {
     this.targetId = target?.targetId ?? "unconfigured";
     this.version = target?.version ?? "unconfigured";
+    if (dependencies)
+      this.dependencies = {
+        ...dependencies,
+        artifacts: dependencies.artifacts ?? {
+          verify: async (image, digest) => {
+            if (image.split("@")[1] !== digest) throw unavailable();
+            const actual = await transport.inspectImage(image);
+            if (!actual?.RepoDigests?.includes(image)) throw unavailable();
+            const imageVolumes = Object.keys(actual.Config.Volumes ?? {}).sort();
+            return {
+              imageId: actual.Id,
+              imageVolumes,
+              evidence: `docker-image:${fingerprint({ image, id: actual.Id, imageVolumes })}`,
+            };
+          },
+        },
+      };
   }
   get qualified() {
     return Boolean(this.dependencies) && this.qualificationExpires > this.now().getTime();
@@ -208,7 +223,7 @@ export class DockerInfrastructureProvider implements InfrastructureProvider {
     const scope = immutableSnapshot(scopeInput),
       manifest = immutableSnapshot(input);
     this.check(scope, manifest);
-    const id = await this.transport.createNetwork(renderDockerNetwork(scope, manifest));
+    const id = await this.transport.createCellNetwork(scope, manifest);
     this.helpers();
     return this.resource(scope, id);
   }
@@ -261,9 +276,11 @@ export class DockerInfrastructureProvider implements InfrastructureProvider {
     if (!assertDispatch) throw unavailable();
     await assertDispatch();
     this.check(scope, manifest);
-    const id = await this.transport.createSandbox(
-      manifest.names.sandbox,
-      renderDockerSandbox(scope, manifest, resources.network.id, quota.volumeName),
+    const id = await this.transport.createCellSandbox(
+      scope,
+      manifest,
+      resources.network.id,
+      quota.volumeName,
     );
     this.helpers();
     return this.resource(scope, id);
@@ -351,26 +368,33 @@ export class DockerInfrastructureProvider implements InfrastructureProvider {
   async quarantine(scopeInput: ProviderScope, input: ProviderResource) {
     const scope = immutableSnapshot(scopeInput),
       sandbox = immutableSnapshot(input);
-    this.helpers();
+    // A revoked or stale admission proof must not prevent the stop of an already owned sandbox.
+    if (!this.dependencies || this.targetId === "unconfigured") throw unavailable();
     assertResource(sandbox, scope);
     const actual = immutableSnapshot(await this.transport.inspectSandbox(sandbox.id));
     if (!actual) return { stopped: true, evidence: `sandbox-absent:${sandbox.id}` };
-    if (
-      actual.Id !== sandbox.id ||
-      fingerprint(actual.Config.Labels) !== fingerprint(dockerOwnershipLabels(scope)) ||
-      actual.Name !== `/gse-${scope.allocationId}-app` ||
-      !actual.Config.Image.includes("@sha256:")
-    )
+    const matches = (observed: typeof actual) =>
+      observed.Id === sandbox.id &&
+      fingerprint(observed.Config.Labels) === fingerprint(dockerOwnershipLabels(scope)) &&
+      observed.Name === `/gse-${scope.allocationId}-app` &&
+      /@sha256:[a-f0-9]{64}$/.test(observed.Config.Image);
+    if (!matches(actual))
       throw new DomainError(
         "PROFILE_DRIFT",
         "Protective stop refused a foreign or unidentified sandbox",
         409,
       );
+    if (!actual.State.Running) return { stopped: true, evidence: `sandbox-stopped:${sandbox.id}` };
     await this.transport.stopSandbox(sandbox.id);
-    const stopped = await this.transport.inspectSandbox(sandbox.id);
+    const stopped = immutableSnapshot(await this.transport.inspectSandbox(sandbox.id));
     return {
-      stopped: stopped === null || !stopped.State.Running,
+      stopped: stopped === null || (matches(stopped) && !stopped.State.Running),
       evidence: `protective-stop:${sandbox.id}`,
     };
+  }
+  async release(scopeInput: ProviderScope, input: CompiledApplication) {
+    const scope = immutableSnapshot(scopeInput);
+    this.check(scope, immutableSnapshot(input));
+    await this.transport.releaseCell(scope);
   }
 }

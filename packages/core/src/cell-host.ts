@@ -99,6 +99,7 @@ export type HelperVerb = (typeof HELPER_VERBS)[number];
 /** Files the helper may read or write for one allocation; paths, owners and modes are helper-defined. */
 export const CELL_FILE_KINDS = [
   "cell-env",
+  "tls-ca",
   "config",
   "hba",
   "ident",

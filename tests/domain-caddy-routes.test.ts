@@ -116,9 +116,14 @@ describe("hostname policy", () => {
 
 describe("routing evidence", () => {
   const target = { cname: CNAME, ipv4: ["203.0.113.10"], platformDomain: CNAME };
-  const dns = (cname: Record<string, string[]>, ipv4: Record<string, string[]>) => ({
+  const dns = (
+    cname: Record<string, string[]>,
+    ipv4: Record<string, string[]>,
+    ipv6: Record<string, string[]> = {},
+  ) => ({
     cname: async (name: string) => cname[name] ?? [],
     ipv4: async (name: string) => ipv4[name] ?? [],
+    ipv6: async (name: string) => ipv6[name] ?? [],
     txt: async () => [],
   });
 
@@ -135,6 +140,20 @@ describe("routing evidence", () => {
     const resolver = dns({}, { "a.c.com": ["203.0.113.10", "198.51.100.1"] });
 
     expect(await evaluateRouting(resolver, "a.c.com", target)).toEqual({ status: "elsewhere" });
+  });
+
+  it("rejects an unqualified AAAA answer even when the CNAME reaches the platform", async () => {
+    const resolver = dns({ "a.c.com": [CNAME] }, {}, { "a.c.com": ["2001:db8::10"] });
+
+    expect(await evaluateRouting(resolver, "a.c.com", target)).toEqual({ status: "elsewhere" });
+  });
+
+  it("accepts an explicitly configured IPv6 edge despite a different address spelling", async () => {
+    const resolver = dns({}, { "a.c.com": ["203.0.113.10"] }, { "a.c.com": ["2001:db8::10"] });
+
+    expect(
+      await evaluateRouting(resolver, "a.c.com", { ...target, ipv6: ["2001:0db8:0:0:0:0:0:10"] }),
+    ).toEqual({ status: "ok", via: "a" });
   });
 
   it("reports a name with no records as not configured", async () => {
