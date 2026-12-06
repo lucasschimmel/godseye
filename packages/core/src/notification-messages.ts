@@ -65,9 +65,26 @@ function build(
     })),
   };
 }
+/**
+ * Owner-facing wording of the findings whose summary is a fixed English sentence. Dynamic summaries
+ * (carrying measured numbers) and unknown reasons fall back to the recorded summary. The severity is
+ * already carried by the adapter's level, so it is not repeated as a field.
+ */
+const REASON_TEXT: Record<string, string> = {
+  BACKUP_STATUS_UNKNOWN:
+    "Aucun suivi de sauvegarde n’existe ; la restauration possible est inconnue.",
+  ARCHIVE_STATUS_UNKNOWN:
+    "L’état de l’archive ne peut pas être vérifié ; la restauration possible est inconnue.",
+  ARCHIVE_CHECK_FAILED_OR_OVERDUE:
+    "La vérification de l’archive continue a échoué ou est en retard.",
+  FULL_BACKUP_OVERDUE: "La sauvegarde complète hebdomadaire est en retard.",
+  DIFFERENTIAL_BACKUP_OVERDUE: "La sauvegarde différentielle quotidienne est en retard.",
+};
+function incidentText(incident: IncidentView): string {
+  return REASON_TEXT[incident.reason] ?? incident.summary;
+}
 function incidentFields(incident: IncidentView): NotificationField[] {
   return [
-    { name: "Gravité", value: incident.severity === "critical" ? "critique" : "avertissement" },
     { name: "Cause", value: incident.reason },
     ...(incident.subject ? [{ name: "Objet", value: incident.subject }] : []),
     { name: "Occurrences", value: String(incident.occurrences) },
@@ -84,7 +101,7 @@ export function incidentOpenedMessage(
     type: rotation ? "rotation_failure" : "incident_opened",
     level: SEVERITY_LEVEL[incident.severity],
     title: KIND_TITLES[incident.kind],
-    body: incident.summary,
+    body: incidentText(incident),
     fields: incidentFields(incident),
     project,
     at: incident.lastRaisedAt,
@@ -114,7 +131,7 @@ export function incidentResolvedMessage(
     type: "incident_resolved",
     level: "success",
     title: `Résolu : ${KIND_TITLES[incident.kind]}`,
-    body: `L’incident est ${how}. ${incident.summary}`,
+    body: `L’incident est ${how}. ${incidentText(incident)}`,
     fields: [
       { name: "Cause", value: incident.reason },
       ...(incident.subject ? [{ name: "Objet", value: incident.subject }] : []),
