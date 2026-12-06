@@ -22,7 +22,12 @@ export interface FetchedAdvisory {
   summary: string;
   details: string;
   /** CVSS v3/v4 base score when known, plus the raw vector. */
-  severity: { score: number | null; vector: string | null };
+  severity: {
+    score: number | null;
+    vector: string | null;
+    /** Level declared by the source (GHSA `database_specific.severity`), when present. */
+    level?: "critical" | "high" | "medium" | "low" | null;
+  };
   /** OSV `affected` entries, kept verbatim (validated shape) for local range evaluation. */
   affected: OsvAffected[];
   references: { type: string; url: string }[];
