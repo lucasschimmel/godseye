@@ -77,7 +77,9 @@ if [ "$MODE" = "config" ]; then
   write_status "ok" "config archive $(basename "$LATEST")"
 else
   FILES=()
-  for vmid in 100 200 300; do
+  # VM 300 (godseye-work) stays out of the off-host copy to fit the free storage tier; it keeps its local
+  # vzdump and is rebuilt from the installers after a total host loss.
+  for vmid in ${GODSEYE_OFFHOST_VMIDS:-100 200}; do
     f="$(ls -1t "$VZDUMP_DIR"/vzdump-qemu-"$vmid"-*.vma.zst 2>/dev/null | head -n 1 || true)"
     [ -n "$f" ] && FILES+=("$f")
   done

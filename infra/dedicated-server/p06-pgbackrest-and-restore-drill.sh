@@ -31,7 +31,7 @@ cat > /etc/pgbackrest/pgbackrest.conf <<EOF
 repo1-type=s3
 repo1-s3-uri-style=path
 repo1-path=/pgbackrest
-repo1-retention-full=2
+repo1-retention-full=1
 repo1-retention-diff=7
 repo1-cipher-type=aes-256-cbc
 process-max=2
@@ -94,7 +94,8 @@ echo "[p06] Verifying recovered rows after restore..."
 su - postgres -c "psql -d godseye_p06_drill -Atc 'SELECT id, marker FROM drill_records ORDER BY id;'"
 
 # Clean up drill DB and install the backup schedule for the control database stanza (`main`):
-# weekly full (Sunday), daily differential (Monday to Saturday) and an hourly archive check.
+# weekly full (Sunday), daily differential (Monday to Saturday) and an hourly archive check. One full is
+# kept and the weekly full expires the previous one, so the repository stays inside the free storage tier.
 # Per-project cells use the same cadence through the godseye-pg-backup-*@ templates (see p10).
 su - postgres -c "psql -c 'DROP DATABASE godseye_p06_drill;'"
 
@@ -104,7 +105,7 @@ declare -A CALENDAR=(
   [check]="*-*-* *:17:00 UTC"
 )
 declare -A COMMAND=(
-  [full]="--type=full --no-expire-auto backup"
+  [full]="--type=full backup"
   [diff]="--type=diff --no-expire-auto backup"
   [check]="check"
 )
