@@ -22,6 +22,7 @@ DEFAULT_PROVIDER = "openai"
 ANTHROPIC_VERSION = "2023-06-01"
 MICROS_PER_MILLION_TOKENS = 1_000_000
 MAX_RATE_MICROS_PER_MILLION = 10_000_000_000
+MAX_CONTEXT_TOKENS = 10_000_000
 # Backward compatibility only: the former fixed gpt-6-luna constants ($0.10 / $0.50 per million).
 LEGACY_PRICE = {"model": "gpt-6-luna", "inputMicrosPerMillion": 100_000, "outputMicrosPerMillion": 500_000}
 OPENAI_ONLY_FIELDS = ("service_tier", "reasoning_effort", "store")
@@ -62,14 +63,27 @@ def rates(request: dict) -> tuple[int, int]:
         if provider_of(request) == "openai" and request["profile"].get("model") == LEGACY_PRICE["model"]:
             return LEGACY_PRICE["inputMicrosPerMillion"], LEGACY_PRICE["outputMicrosPerMillion"]
         raise ValueError("Unpriced model attempt")
-    if not isinstance(price, dict) or set(price) != {"priceId", "inputMicrosPerMillion", "outputMicrosPerMillion"}:
+    required = {"priceId", "inputMicrosPerMillion", "outputMicrosPerMillion"}
+    if not isinstance(price, dict) or not required <= set(price) <= required | {"longContextAboveTokens"}:
         raise ValueError("Unpriced model attempt")
     if not isinstance(price["priceId"], str) or str(uuid.UUID(price["priceId"])) != price["priceId"]:
         raise ValueError("Unpriced model attempt")
     values = (price["inputMicrosPerMillion"], price["outputMicrosPerMillion"])
     if any(type(rate) is not int or not 0 < rate <= MAX_RATE_MICROS_PER_MILLION for rate in values):
         raise ValueError("Unpriced model attempt")
+    long_context_threshold(request)
     return values
+
+
+def long_context_threshold(request: dict) -> int | None:
+    """Prompt tokens past which the provider bills the higher long-context tier (ADR-027)."""
+    price = request.get("price")
+    value = price.get("longContextAboveTokens") if isinstance(price, dict) else None
+    if value is None:
+        return None
+    if type(value) is not int or not 1 <= value <= MAX_CONTEXT_TOKENS:
+        raise ValueError("Unpriced model attempt")
+    return value
 
 
 def output_reservation(request: dict) -> int:
@@ -80,10 +94,16 @@ def output_reservation(request: dict) -> int:
 
 
 def input_allowance(request: dict, overhead_tokens: int) -> int:
-    """UTF-8 bytes (an upper bound on tokens) still affordable once the output is reserved."""
+    """UTF-8 bytes (an upper bound on tokens) still affordable once the output is reserved.
+
+    With a long-context tier the prompt must also stay at or below its threshold, so the standard
+    rates used for the reservation always bound the real charge.
+    """
     input_rate, _ = rates(request)
     remaining = request["profile"]["limits"]["maxCostMicros"] - output_reservation(request)
-    return remaining * MICROS_PER_MILLION_TOKENS // input_rate - overhead_tokens
+    allowance = remaining * MICROS_PER_MILLION_TOKENS // input_rate - overhead_tokens
+    threshold = long_context_threshold(request)
+    return allowance if threshold is None else min(allowance, threshold - overhead_tokens)
 
 
 def attempt_reservation(request: dict, body_bytes: int, overhead_tokens: int) -> int:

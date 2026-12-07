@@ -205,7 +205,7 @@ export function attemptReporter(
             price.price.cacheWriteTtl !== input.cacheWriteTtl);
         const estimate =
           price && !ttlAmbiguous && input.state !== "unknown"
-            ? estimateUsage(input.categories, price.price.ratesMicrosPerMillion)
+            ? estimateUsage(input.categories, price.price)
             : null;
         await tx
           .update(schema.usageAttempts)

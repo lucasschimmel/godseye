@@ -17,6 +17,7 @@ import { TelemetryFilters } from "./telemetry-filters";
 import { micros, queryString, useTelemetryMutation } from "./telemetry-shared";
 import { Button } from "./ui/button";
 import { BudgetForm, InvoiceForm, PriceForm } from "./usage-forms";
+import { PriceCatalogForm } from "./usage-price-catalog";
 
 export function UsageTotals({ summary }: { summary: UsageSummaryView }) {
   return (
@@ -290,6 +291,7 @@ export function UsagePanel() {
             ))}
           </div>
         )}
+        <PriceCatalogForm post={post} disabled={disabled} />
         <PriceForm post={post} disabled={disabled} />
       </Section>
       <Section

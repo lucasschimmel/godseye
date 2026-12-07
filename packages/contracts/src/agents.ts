@@ -32,6 +32,11 @@ export const AgentModelPrice = z
     priceId: z.string().uuid(),
     inputMicrosPerMillion: Rate,
     outputMicrosPerMillion: Rate,
+    /**
+     * Long-context threshold of the reviewed price (ADR-027): the broker refuses prompts that could
+     * exceed it, so the standard rates above always bound the real charge.
+     */
+    longContextAboveTokens: z.number().int().min(1).max(10_000_000).optional(),
   })
   .strict();
 export type AgentModelPriceView = z.infer<typeof AgentModelPrice>;
