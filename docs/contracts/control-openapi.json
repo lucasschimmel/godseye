@@ -841,6 +841,13 @@
                               }
                             ]
                           },
+                          "billing": {
+                            "type": "string",
+                            "enum": [
+                              "api",
+                              "subscription"
+                            ]
+                          },
                           "evidence": {
                             "type": "string",
                             "const": "trusted-broker"
@@ -15787,6 +15794,13 @@
                               "openrouter"
                             ]
                           },
+                          "billing": {
+                            "type": "string",
+                            "enum": [
+                              "api",
+                              "subscription"
+                            ]
+                          },
                           "model": {
                             "type": "string",
                             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
@@ -16221,6 +16235,13 @@
                             ],
                             "additionalProperties": false
                           },
+                          "billing": {
+                            "type": "string",
+                            "enum": [
+                              "api",
+                              "subscription"
+                            ]
+                          },
                           "runId": {
                             "anyOf": [
                               {
@@ -16441,6 +16462,34 @@
                         "additionalProperties": false
                       }
                     },
+                    "subscriptionModels": {
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "openai",
+                              "anthropic",
+                              "gemini",
+                              "mistral",
+                              "openrouter"
+                            ]
+                          },
+                          "model": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "model"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "defaults": {
                       "type": "object",
                       "properties": {
@@ -16502,6 +16551,7 @@
                     "roles",
                     "models",
                     "catalog",
+                    "subscriptionModels",
                     "defaults",
                     "tools"
                   ],
@@ -16624,6 +16674,13 @@
                         "gemini",
                         "mistral",
                         "openrouter"
+                      ]
+                    },
+                    "billing": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "subscription"
                       ]
                     },
                     "model": {
@@ -16934,6 +16991,13 @@
                       "gemini",
                       "mistral",
                       "openrouter"
+                    ]
+                  },
+                  "billing": {
+                    "type": "string",
+                    "enum": [
+                      "api",
+                      "subscription"
                     ]
                   },
                   "model": {
@@ -17237,6 +17301,13 @@
                         "openrouter"
                       ]
                     },
+                    "billing": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "subscription"
+                      ]
+                    },
                     "model": {
                       "type": "string",
                       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
@@ -17547,6 +17618,13 @@
                       "openrouter"
                     ]
                   },
+                  "billing": {
+                    "type": "string",
+                    "enum": [
+                      "api",
+                      "subscription"
+                    ]
+                  },
                   "model": {
                     "type": "string",
                     "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
@@ -17831,6 +17909,13 @@
                         "gemini",
                         "mistral",
                         "openrouter"
+                      ]
+                    },
+                    "billing": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "subscription"
                       ]
                     },
                     "model": {
@@ -18237,6 +18322,13 @@
                         "gemini",
                         "mistral",
                         "openrouter"
+                      ]
+                    },
+                    "billing": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "subscription"
                       ]
                     },
                     "model": {
@@ -18771,6 +18863,13 @@
                         "workspace"
                       ],
                       "additionalProperties": false
+                    },
+                    "billing": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "subscription"
+                      ]
                     },
                     "runId": {
                       "anyOf": [
@@ -19354,6 +19453,13 @@
                           ],
                           "additionalProperties": false
                         },
+                        "billing": {
+                          "type": "string",
+                          "enum": [
+                            "api",
+                            "subscription"
+                          ]
+                        },
                         "runId": {
                           "anyOf": [
                             {
@@ -19820,6 +19926,13 @@
                       ],
                       "additionalProperties": false
                     },
+                    "billing": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "subscription"
+                      ]
+                    },
                     "runId": {
                       "anyOf": [
                         {
@@ -20240,6 +20353,13 @@
                         "workspace"
                       ],
                       "additionalProperties": false
+                    },
+                    "billing": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "subscription"
+                      ]
                     },
                     "runId": {
                       "anyOf": [
@@ -21332,6 +21452,13 @@
                                 ],
                                 "additionalProperties": false
                               },
+                              "billing": {
+                                "type": "string",
+                                "enum": [
+                                  "api",
+                                  "subscription"
+                                ]
+                              },
                               "runId": {
                                 "anyOf": [
                                   {
@@ -22156,6 +22283,13 @@
                                 ],
                                 "additionalProperties": false
                               },
+                              "billing": {
+                                "type": "string",
+                                "enum": [
+                                  "api",
+                                  "subscription"
+                                ]
+                              },
                               "runId": {
                                 "anyOf": [
                                   {
@@ -22955,6 +23089,13 @@
                                   "workspace"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "billing": {
+                                "type": "string",
+                                "enum": [
+                                  "api",
+                                  "subscription"
+                                ]
                               },
                               "runId": {
                                 "anyOf": [
@@ -59660,6 +59801,10 @@
                               "type": "string",
                               "format": "uuid",
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "billing": {
+                              "type": "string",
+                              "const": "subscription"
                             }
                           },
                           "required": [
@@ -60298,6 +60443,10 @@
                             "type": "string",
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "billing": {
+                            "type": "string",
+                            "const": "subscription"
                           }
                         },
                         "required": [
@@ -60923,6 +61072,10 @@
                               "type": "string",
                               "format": "uuid",
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "billing": {
+                              "type": "string",
+                              "const": "subscription"
                             }
                           },
                           "required": [
@@ -61612,6 +61765,10 @@
                               "type": "string",
                               "format": "uuid",
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "billing": {
+                              "type": "string",
+                              "const": "subscription"
                             }
                           },
                           "required": [
@@ -65169,6 +65326,10 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "billing": {
+                    "type": "string",
+                    "const": "subscription"
                   }
                 },
                 "required": [
@@ -66562,6 +66723,10 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "billing": {
+                    "type": "string",
+                    "const": "subscription"
                   }
                 },
                 "required": [
@@ -67145,6 +67310,10 @@
                 "type": "string",
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "billing": {
+                "type": "string",
+                "const": "subscription"
               }
             },
             "required": [

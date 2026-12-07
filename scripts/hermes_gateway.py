@@ -255,7 +255,9 @@ def main() -> None:
     validate_request(request)
     if action == "start":
         key = payload["providerKey"]
-        if not isinstance(key, str) or not 16 <= len(key) <= 1024:
+        # A plan-usage access token (subscription billing) is a longer JWT than an API key.
+        bound = 8192 if request["profile"].get("billing") == "subscription" else 1024
+        if not isinstance(key, str) or not 16 <= len(key) <= bound:
             raise ValueError("Private provider material is unavailable")
         run(workspace, request, key, payload.get("fixtureBaseUrl"))
     elif action in ("inspect", "stop"):

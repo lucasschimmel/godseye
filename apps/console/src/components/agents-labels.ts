@@ -1,8 +1,12 @@
 import {
+  AGENT_BILLING_MODES,
+  AGENT_PROVIDER_BILLING,
   AGENT_PROVIDERS,
+  type AgentBillingMode,
   type AgentModelOptionView,
   type AgentProfileView,
   type AgentProviderName,
+  type AgentSubscriptionModelOptionView,
   type ProjectDTO,
 } from "@godseye/contracts";
 import { ordinaryEnvironment } from "@/lib/environment-labels";
@@ -52,6 +56,42 @@ export const agentModelLabel = (profile: Pick<AgentProfileView, "provider" | "mo
   `${agentProviderLabels[agentProfileProvider(profile)]} · ${profile.model}`;
 export function parseAgentProvider(value: unknown): AgentProviderName | undefined {
   return AGENT_PROVIDERS.find((provider) => provider === value);
+}
+export const agentBillingLabels: Record<AgentBillingMode, string> = {
+  api: "Clé API",
+  subscription: "Abonnement ChatGPT",
+};
+/** Owner-facing caveats of subscription billing (OpenAI "Sign in with ChatGPT" plan usage). */
+export const agentSubscriptionNotes = [
+  "L’usage est décompté des limites de votre forfait ChatGPT, partagées avec vos autres applications.",
+  "OpenAI n’a pas confirmé que ce programme couvre une plateforme auto-hébergée : activation à vos risques.",
+  "Les abonnements Anthropic (Claude) ne peuvent pas être utilisés : Anthropic l’interdit.",
+] as const;
+export const AGENT_SUBSCRIPTION_INCLUDED = "inclus dans l’abonnement";
+/** Profiles, tasks and attempts written before billing modes carry none: they used an API key. */
+export const agentProfileBilling = (profile: { billing?: AgentBillingMode }): AgentBillingMode =>
+  profile.billing ?? "api";
+export const agentBillingModes = (provider: AgentProviderName): readonly AgentBillingMode[] =>
+  AGENT_PROVIDER_BILLING[provider];
+export function parseAgentBilling(value: unknown): AgentBillingMode | undefined {
+  return AGENT_BILLING_MODES.find((mode) => mode === value);
+}
+export function agentSubscriptionModels(
+  options: AgentSubscriptionModelOptionView[],
+  provider: AgentProviderName,
+) {
+  return options.filter((option) => option.provider === provider).map((option) => option.model);
+}
+/** Providers offered in the form: a reviewed price or a subscription model exists for them. */
+export function agentFormProviders(
+  catalog: AgentModelOptionView[],
+  subscriptions: AgentSubscriptionModelOptionView[],
+): AgentProviderName[] {
+  return AGENT_PROVIDERS.filter(
+    (provider) =>
+      catalog.some((o) => o.provider === provider) ||
+      subscriptions.some((o) => o.provider === provider),
+  );
 }
 export type AgentPost = (path: string, body: unknown, method?: "POST" | "PUT") => Promise<unknown>;
 export const agentMoney = (micros: number) =>

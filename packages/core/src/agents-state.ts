@@ -74,7 +74,7 @@ export function profileHash(
     | "projectRevision"
     | "environmentRevision"
     | "skill"
-  >,
+  > & { billing?: ProfileRow["billing"] },
   // The optional policy key is omitted for legacy hashes.
   toolPolicy?: ProfileRow["toolPolicy"],
 ) {
@@ -90,6 +90,7 @@ export function profileHash(
     projectRevision,
     environmentRevision,
     skill: exactSkill,
+    billing,
   } = row;
   return fingerprint({
     id,
@@ -105,6 +106,8 @@ export function profileHash(
     ...(toolPolicy ? { toolPolicy } : {}),
     // OpenAI is omitted so every hash computed before ADR-026 stays valid.
     ...(provider !== "openai" ? { provider } : {}),
+    // API billing is omitted so every hash computed before billing modes stays valid.
+    ...(billing === "subscription" ? { billing } : {}),
   });
 }
 export function profileView(
@@ -118,6 +121,7 @@ export function profileView(
     environmentId: row.environmentId,
     role: row.role,
     provider: row.provider,
+    ...(row.billing === "subscription" ? { billing: row.billing } : {}),
     model: row.model,
     limits: row.limits,
     ...(row.toolPolicy ? { toolPolicy: row.toolPolicy } : {}),
@@ -145,6 +149,7 @@ export function taskView(row: TaskRow) {
     environmentId: row.environmentId,
     profileRevision: row.profileRevision,
     ...(row.toolGrant ? { toolGrant: row.toolGrant } : {}),
+    ...(row.billing === "subscription" ? { billing: row.billing } : {}),
     runId: row.runId,
     state: row.state,
     providerRunId: row.providerRunId,

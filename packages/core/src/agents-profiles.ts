@@ -8,8 +8,8 @@ import {
 } from "@godseye/contracts";
 import { type DatabaseAccess, schema } from "@godseye/store";
 import { and, eq } from "drizzle-orm";
+import { admissionPrice } from "./agents-billing.js";
 import { DEFAULT_SKILL_SELECTION, isPinnedSkill, resolveSkill } from "./agents-grounding-skills.js";
-import { assertAffordable, requireModelPrice } from "./agents-pricing.js";
 import {
   type AgentState,
   activeScope,
@@ -85,13 +85,19 @@ export async function createAgentProfile(
     if (duplicate)
       throw new DomainError("AGENT_PROFILE_EXISTS", "This environment already has this role", 409);
     const provider = input.provider ?? AGENT_DEFAULTS.provider;
-    assertAffordable(input.limits, await requireModelPrice(tx, provider, input.model, state.now()));
+    const billing = input.billing ?? "api";
+    await admissionPrice(
+      tx,
+      { provider, billing, model: input.model, limits: input.limits },
+      state.now(),
+    );
     const profile = {
       id: randomUUID(),
       projectId: input.projectId,
       environmentId: input.environmentId,
       role: input.role,
       provider,
+      billing,
       model: input.model,
       limits: input.limits,
       toolPolicy: input.toolPolicy ?? null,
@@ -176,10 +182,16 @@ export async function configureAgentProfile(
       ...input,
     });
     const provider = input.provider ?? row.provider;
-    assertAffordable(input.limits, await requireModelPrice(tx, provider, input.model, state.now()));
+    const billing = input.billing ?? row.billing;
+    await admissionPrice(
+      tx,
+      { provider, billing, model: input.model, limits: input.limits },
+      state.now(),
+    );
     const next = {
       ...row,
       provider,
+      billing,
       model: input.model,
       limits: input.limits,
       toolPolicy,

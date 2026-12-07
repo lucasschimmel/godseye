@@ -84,6 +84,8 @@ export const ActionCommand = z.union([
       skillVersionId: Id,
       inputRef: Id,
       grantRef: Id,
+      /** Present only for subscription billing: the plan then reserves no money (0 micros). */
+      billing: z.literal("subscription").optional(),
     })
     .strict(),
   z.object({ kind: z.literal("agent.cancel"), runId: Id }).strict(),

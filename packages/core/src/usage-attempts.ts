@@ -134,16 +134,19 @@ export function attemptReporter(
             throw conflict();
         } else if (input.parentSequence !== null || input.relation !== "initial") throw conflict();
         const prices = await tx.select().from(schema.usagePrices);
+        // Subscription usage is included in the owner's plan: it is never priced per token.
+        const subscription = agent?.billing === "subscription";
         // An agent task estimates against the price frozen at its admission; others take the current one.
-        const priceId =
-          agent?.price?.priceId ??
-          reviewedPrice(
-            prices.map((p) => p.metadata),
-            input.provider,
-            input.model,
-            now(),
-          )?.id ??
-          null;
+        const priceId = subscription
+          ? null
+          : (agent?.price?.priceId ??
+            reviewedPrice(
+              prices.map((p) => p.metadata),
+              input.provider,
+              input.model,
+              now(),
+            )?.id ??
+            null);
         const metadata: UsageAttemptView = {
           ...input,
           id: randomUUID(),
@@ -159,6 +162,7 @@ export function attemptReporter(
           outcomeAt: null,
           estimatedMicros: null,
           priceId,
+          ...(subscription ? { billing: "subscription" as const } : {}),
           evidence: "trusted-broker",
           completeness: "pending",
         };
@@ -203,10 +207,13 @@ export function attemptReporter(
           ((input.cacheWriteTtl !== "5m" && input.cacheWriteTtl !== "1h") ||
             !price?.price.cacheWriteTtl ||
             price.price.cacheWriteTtl !== input.cacheWriteTtl);
+        // A subscription attempt's marginal cost is included in the plan: 0 once its outcome is known.
         const estimate =
-          price && !ttlAmbiguous && input.state !== "unknown"
-            ? estimateUsage(input.categories, price.price)
-            : null;
+          row.metadata.billing === "subscription"
+            ? 0
+            : price && !ttlAmbiguous && input.state !== "unknown"
+              ? estimateUsage(input.categories, price.price)
+              : null;
         await tx
           .update(schema.usageAttempts)
           .set({

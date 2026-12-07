@@ -1,14 +1,6 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import {
-  AGENT_PROVIDERS,
-  AgentModelPrice,
-  type AgentProviderName,
-  AgentToolCall,
-  AttemptIntent,
-  AttemptOutcome,
-} from "@godseye/contracts";
+import { resolve } from "node:path";
+import { AGENT_PROVIDERS, AgentToolCall, AttemptIntent, AttemptOutcome } from "@godseye/contracts";
 import { z } from "zod";
 import type {
   AgentObservation,
@@ -17,9 +9,20 @@ import type {
   AgentProviderProfile,
   AgentProviderRequest,
 } from "../../../packages/core/src/agents-provider.js";
-import { readPrivateJson } from "./private-json.js";
+import {
+  bindingProvider,
+  brokerRequest,
+  hasAdmittedPrice,
+  isSubscriptionProfile,
+} from "./hermes-provider-request.js";
+import {
+  type SubscriptionCredentials,
+  SubscriptionSigninRequired,
+} from "./hermes-subscription-credentials.js";
 
-const Binding = z
+export { brokerRequest, hasAdmittedPrice } from "./hermes-provider-request.js";
+
+export const Binding = z
   .object({
     projectId: z.string().uuid(),
     environmentId: z.string().uuid(),
@@ -34,30 +37,6 @@ const Binding = z
   })
   .strict();
 export type HermesBinding = z.input<typeof Binding>;
-const bindingProvider = (binding: { provider?: AgentProviderName }) => binding.provider ?? "openai";
-/**
- * A start needs a valid frozen price. Only tasks admitted before ADR-026 (OpenAI gpt-6-luna, no
- * price) may start without one: the broker maps that legacy shape to its historical rates.
- */
-export function hasAdmittedPrice(request: Pick<AgentProviderRequest, "price" | "profile">) {
-  if (request.price === undefined || request.price === null)
-    return bindingProvider(request.profile) === "openai" && request.profile.model === "gpt-6-luna";
-  return AgentModelPrice.safeParse(request.price).success;
-}
-/**
- * The request JSON the broker reads: priced requests always name their provider; an unpriced legacy
- * request keeps its historical shape (no provider, no price) so the broker applies the legacy rates.
- */
-export function brokerRequest(request: AgentProviderRequest): AgentProviderRequest {
-  if (request.price) {
-    return {
-      ...request,
-      profile: { ...request.profile, provider: bindingProvider(request.profile) },
-    };
-  }
-  const { provider: _provider, ...profile } = request.profile;
-  return { ...request, profile: profile as AgentProviderRequest["profile"] };
-}
 const Observation = z
   .object({
     attempts: z.array(AttemptOutcome).max(64).optional(),
@@ -131,6 +110,8 @@ const unknown = (providerRunId: string | null = null): AgentObservation => ({
 
 export interface HermesProviderOptions {
   bindings: HermesBinding[];
+  /** OpenAI plan-usage credentials; the broker only ever receives a short-lived access token. */
+  subscriptions?: SubscriptionCredentials;
   workspace?: string;
   distro?: string;
   /** Test-only programmatic option. Never read from owner HTTP input or environment. */
@@ -191,9 +172,10 @@ async function nativePath(path: string, distro: string): Promise<string> {
 export function createHermesProvider(options: HermesProviderOptions): ManagedHermesProvider {
   const bindings = z
     .array(Binding)
-    .min(1)
+    .min(options.subscriptions ? 0 : 1)
     .max(64 * AGENT_PROVIDERS.length)
     .parse(options.bindings);
+  const subscriptions = options.subscriptions;
   const workspace = resolve(options.workspace ?? process.cwd());
   const distro = options.distro ?? "Ubuntu";
   if (!/^[A-Za-z0-9_.-]{1,64}$/.test(distro)) throw new Error("Invalid Hermes WSL distribution");
@@ -227,12 +209,28 @@ export function createHermesProvider(options: HermesProviderOptions): ManagedHer
         bindingProvider(value) === bindingProvider(profile),
     );
   // The model itself is admitted by core against a reviewed price; here only a key must exist.
+  // Subscription billing needs an OpenAI plan-usage credential for the same scope instead.
+  const credentialFor = (profile: AgentProviderProfile) =>
+    isSubscriptionProfile(profile)
+      ? bindingProvider(profile) === "openai" && !!subscriptions?.supports(profile)
+      : !!bindingFor(profile);
   const supports = (profile: AgentProviderProfile) =>
-    !!bindingFor(profile) &&
+    credentialFor(profile) &&
     (profile.tools.length === 0 || !!profile.toolPolicy) &&
     profile.limits.maxRequests >= 1 &&
     profile.limits.maxRequests <= (profile.toolPolicy ? 4 : 1) &&
     profile.limits.maxTurns === profile.limits.maxRequests;
+
+  /** The provider material of one start: an API key, or a fresh short-lived plan access token. */
+  async function startKey(profile: AgentProviderProfile): Promise<string> {
+    if (isSubscriptionProfile(profile)) {
+      if (!subscriptions) throw new Error("Hermes scope is unavailable");
+      return subscriptions.accessToken(profile);
+    }
+    const binding = bindingFor(profile);
+    if (!binding) throw new Error("Hermes scope is unavailable");
+    return binding.apiKey;
+  }
 
   async function command(
     action: "start" | "inspect" | "stop",
@@ -241,12 +239,22 @@ export function createHermesProvider(options: HermesProviderOptions): ManagedHer
   ): Promise<AgentObservation> {
     // One lexical runtime owner retains pipe framing, late authorization and actual-close cleanup.
     // Keeping those callbacks together avoids releasing a task's live process on an HTTP timeout.
-    const binding = bindingFor(request.profile);
-    if (!binding || !supports(request.profile)) throw new Error("Hermes scope is unavailable");
+    if (!supports(request.profile)) throw new Error("Hermes scope is unavailable");
     // The broker reserves from the admitted price; a start without one is never sent.
     if (action === "start" && !hasAdmittedPrice(request))
       throw new Error("Hermes request has no admitted price");
     if (context) await context.assertActive();
+    let providerKey: string | undefined;
+    if (action === "start") {
+      try {
+        providerKey = await startKey(request.profile);
+      } catch (error) {
+        // A dead plan credential is a typed failure: no process ran, the owner must sign in again.
+        if (!(error instanceof SubscriptionSigninRequired)) throw error;
+        return { ...unknown(), state: "failed", stopped: true, reason: error.code };
+      }
+      if (context) await context.assertActive();
+    }
     const [localWorkspace, script] = await Promise.all([
       nativePath(workspace, distro),
       nativePath(resolve(workspace, "scripts/hermes_gateway.py"), distro),
@@ -467,7 +475,7 @@ export function createHermesProvider(options: HermesProviderOptions): ManagedHer
       request: brokerRequest(request),
       ...(action === "start"
         ? {
-            providerKey: binding.apiKey,
+            providerKey,
             ...(options.fixtureBaseUrl ? { fixtureBaseUrl: options.fixtureBaseUrl } : {}),
           }
         : {}),
@@ -498,49 +506,4 @@ export function createHermesProvider(options: HermesProviderOptions): ManagedHer
       await Promise.all([...runtimes.values()].map((runtime) => runtime.closed));
     },
   };
-}
-
-/**
- * Rendered binding file of one provider: the configured OpenAI file itself, and siblings
- * `hermes-<provider>-bindings.json` for the others (OpenBao `bindings/hermes-<provider>`).
- */
-export function hermesBindingsPath(openaiPath: string, provider: AgentProviderName) {
-  return provider === "openai"
-    ? openaiPath
-    : join(dirname(openaiPath), `hermes-${provider}-bindings.json`);
-}
-
-/** Optional private file configuration; never inherits a global provider key from the owner process. */
-export function configuredHermesProvider(
-  environment: NodeJS.ProcessEnv = process.env,
-): ManagedHermesProvider | undefined {
-  const path = environment.GODSEYE_HERMES_BINDINGS_FILE;
-  if (!path) return undefined;
-  // Each provider file is optional: a tmpfs-rendered file is absent while OpenBao is sealed or when
-  // the owner bound no key for that provider, which leaves only that provider unavailable.
-  const present = AGENT_PROVIDERS.map((provider) => ({
-    provider,
-    file: hermesBindingsPath(path, provider),
-  })).filter(({ file }) => existsSync(file));
-  if (!present.length) return undefined;
-  try {
-    const bindings = present.flatMap(({ provider, file }) =>
-      z
-        .array(Binding)
-        .parse(readPrivateJson(file))
-        .map((binding) => {
-          if (binding.provider && binding.provider !== provider)
-            throw new Error("Binding provider differs from its document");
-          return { ...binding, provider };
-        }),
-    );
-    return createHermesProvider({
-      bindings,
-      distro:
-        environment.GODSEYE_HERMES_WSL_DISTRO ?? environment.GODSEYE_PG_WSL_DISTRO ?? "Ubuntu",
-    });
-  } catch {
-    // A JSON parse error can quote private input; only a fixed classification escapes.
-    throw new Error("Private Hermes runtime configuration is unavailable or invalid");
-  }
 }

@@ -8,16 +8,20 @@ import {
 } from "@godseye/contracts";
 import { useState } from "react";
 import { environmentLabel } from "@/lib/environment-labels";
+import { AgentsBillingField, AgentsSubscriptionNote } from "./agents-billing-fields";
 import {
   type AgentPost,
-  agentCatalogProviders,
+  agentBillingModes,
   agentEnvironments,
+  agentFormProviders,
   agentModelCatalog,
+  agentProfileBilling,
   agentProfileProvider,
   agentProviderLabels,
   agentProviderModels,
   agentProviderNotes,
   agentRoleLabels,
+  agentSubscriptionModels,
   parseAgentProvider,
 } from "./agents-labels";
 import { AgentsToolsFields, toolPolicyFromForm } from "./agents-tools-fields";
@@ -48,11 +52,17 @@ export function AgentsProfileForm({
   const [problem, setProblem] = useState("");
   const [saved, setSaved] = useState(false);
   const catalog = agentModelCatalog(overview.catalog);
-  const providers = agentCatalogProviders(catalog);
+  const providers = agentFormProviders(catalog, overview.subscriptionModels);
   const [provider, setProvider] = useState(
     profile ? agentProfileProvider(profile) : (providers[0] ?? "openai"),
   );
-  const models = agentProviderModels(catalog, provider);
+  const [chosenBilling, setBilling] = useState(profile ? agentProfileBilling(profile) : "api");
+  // A provider without subscription billing always uses its API key.
+  const billing = agentBillingModes(provider).includes(chosenBilling) ? chosenBilling : "api";
+  const subscription = billing === "subscription";
+  const models = subscription
+    ? agentSubscriptionModels(overview.subscriptionModels, provider)
+    : agentProviderModels(catalog, provider);
   const providerNote = agentProviderNotes[provider];
   const candidates = projects.filter((row) => agentEnvironments(row).length > 0);
   const project =
@@ -146,6 +156,7 @@ export function AgentsProfileForm({
           }
           const configuration = {
             provider: selectedProvider,
+            billing,
             model: String(data.get("model")),
             limits: limits.data,
             toolPolicy,
@@ -217,21 +228,33 @@ export function AgentsProfileForm({
                 )}
               </select>
             </Field>
+            <AgentsBillingField
+              prefix={prefix}
+              provider={provider}
+              billing={billing}
+              onChange={setBilling}
+            />
             <Field
               id={`${prefix}-model`}
               label="Modèle"
               hint={
-                models.length === 0
-                  ? "Aucun modèle de ce fournisseur n’a de prix revu et non expiré. Enregistrez d’abord un prix revu pour ce modèle."
-                  : "Seul le skill de contexte versionné est chargé."
+                subscription
+                  ? "Modèles revus de l’abonnement ChatGPT ; aucun prix au token n’est appliqué."
+                  : models.length === 0
+                    ? "Aucun modèle de ce fournisseur n’a de prix revu et non expiré. Enregistrez d’abord un prix revu pour ce modèle."
+                    : "Seul le skill de contexte versionné est chargé."
               }
             >
               <select
-                key={provider}
+                key={`${provider}:${billing}`}
                 id={`${prefix}-model`}
                 name="model"
                 defaultValue={
-                  profile && agentProfileProvider(profile) === provider ? profile.model : models[0]
+                  profile &&
+                  agentProfileProvider(profile) === provider &&
+                  agentProfileBilling(profile) === billing
+                    ? profile.model
+                    : models[0]
                 }
               >
                 {models.map((model) => (
@@ -242,6 +265,7 @@ export function AgentsProfileForm({
               </select>
             </Field>
           </FieldGrid>
+          {subscription && <AgentsSubscriptionNote />}
           <FieldGrid dense>
             <Field id={`${prefix}-tokens`} label="Plafond de sortie (tokens)">
               <Input
@@ -268,7 +292,11 @@ export function AgentsProfileForm({
             <Field
               id={`${prefix}-cost`}
               label="Réservation maximale par tâche (USD)"
-              hint="Protège le budget ; ce n’est pas une facture du fournisseur."
+              hint={
+                subscription
+                  ? "Sans objet avec l’abonnement ChatGPT : aucune somme n’est réservée (valeur conservée pour le contrat)."
+                  : "Protège le budget ; ce n’est pas une facture du fournisseur."
+              }
             >
               <Input
                 id={`${prefix}-cost`}

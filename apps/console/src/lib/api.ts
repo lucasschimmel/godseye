@@ -19,6 +19,12 @@ const messages: Record<string, string> = {
     "La réservation maximale ne couvre pas une seule requête à ce prix. Augmentez-la ou réduisez le plafond de sortie.",
   AGENT_MODEL_UNPRICED:
     "Ce fournisseur et ce modèle n’ont pas de prix revu et non expiré. Enregistrez un prix avant de l’utiliser.",
+  AGENT_BILLING_UNSUPPORTED:
+    "Ce fournisseur n’accepte pas ce mode de facturation. Seul OpenAI peut utiliser un abonnement ChatGPT.",
+  AGENT_SUBSCRIPTION_MODEL_UNSUPPORTED:
+    "Ce modèle ne fait pas partie de la liste revue de l’abonnement ChatGPT.",
+  AGENT_SUBSCRIPTION_SIGNIN_REQUIRED:
+    "La connexion à l’abonnement ChatGPT a expiré ou a été révoquée. Reconnectez-vous puis réécrivez la liaison.",
   AGENT_BUSY:
     "Une tâche en cours ou incertaine conserve ce profil. Vérifiez son résultat avant de continuer.",
   AGENT_TASK_LIMIT: "La capacité de l’historique des tâches est atteinte.",

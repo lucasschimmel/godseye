@@ -7,7 +7,7 @@ import secrets
 import uuid
 from hermes_catalog import COMMIT, ROLES, VERSION, catalog, configuration
 from hermes_tools_policy import validate as validate_tool_grant
-from hermes_provider_adapters import provider_of, rates, validate_model
+from hermes_provider_adapters import billing_of, provider_of, validate_model, validate_pricing
 from hermes_files import (
     digest, document, existing_directory, private_directory, read_json, replace_json,
     runtime_root, write_new,
@@ -40,7 +40,7 @@ def validate_request(request: dict) -> None:
         # ADR-026: any reviewed (provider, model) pair; the frozen admission price must be complete.
         provider_of(request)
         validate_model(request)
-        rates(request)
+        validate_pricing(request)
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError("Unqualified Hermes profile") from error
     if not re.fullmatch(r"[a-f0-9]{64}", profile["hash"]):
@@ -84,6 +84,8 @@ def identity(request: dict) -> dict:
         value["conversationHash"] = digest(document(request["conversation"]))
     if request.get("price") is not None:
         value["priceHash"] = digest(document(request["price"]))
+    if billing_of(request) == "subscription":
+        value["billing"] = "subscription"
     if request.get('toolGrant') is not None:
         value['toolGrantHash'] = digest(document(request['toolGrant']))
         value['toolPolicyHash'] = request['toolPolicyHash']

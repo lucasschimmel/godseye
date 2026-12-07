@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AGENT_PROVIDERS, BoundedLabel, ModelLabel } from "./agents.js";
+import { AGENT_BILLING_MODES, AGENT_PROVIDERS, BoundedLabel, ModelLabel } from "./agents.js";
 import { UsagePage } from "./usage-query.js";
 
 const Id = z.string().uuid();
@@ -69,6 +69,11 @@ export const UsageAttempt = AttemptIntent.extend({
   outcomeAt: z.string().datetime().nullable(),
   estimatedMicros: Count.nullable(),
   priceId: Id.nullable(),
+  /**
+   * Absent means "api". A subscription attempt has no price; its marginal cost is included in
+   * the owner's plan, so its estimate is 0 once the outcome is known.
+   */
+  billing: z.enum(AGENT_BILLING_MODES).optional(),
   evidence: z.literal("trusted-broker"),
   completeness: z.enum(["pending", "complete", "partial", "unknown"]),
 }).strict();

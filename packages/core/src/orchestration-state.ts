@@ -9,6 +9,7 @@ import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
 import type { AgentAdmissionGate } from "./agent-controls.js";
 import type { AgentEngine } from "./agents.js";
+import { agentReservationMicros } from "./agents-billing.js";
 import { isPinnedSkill } from "./agents-grounding-skills.js";
 import { profileFor, profileHash, taskFor } from "./agents-state.js";
 import type { CodingEngine } from "./coding.js";
@@ -120,7 +121,7 @@ export async function freezeSteps(
       steps.push({
         step,
         bindingHash: p.hash,
-        maxCostMicros: p.limits.maxCostMicros,
+        maxCostMicros: agentReservationMicros(p),
         timeoutSeconds: p.limits.timeoutSeconds,
       });
     } else if (step.kind === "coding") {

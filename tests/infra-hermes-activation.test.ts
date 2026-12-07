@@ -67,6 +67,7 @@ describe("p19 Hermes activation script", () => {
       "hermes-gemini",
       "hermes-mistral",
       "hermes-openrouter",
+      "hermes-openai-subscription",
     ];
     expect(paths).toEqual([
       ...hermes.map((name) => `godseye/data/bindings/${name}`),
@@ -110,6 +111,25 @@ describe("p19 Hermes activation script", () => {
       "/run/godseye-bindings/hermes-openrouter-bindings.json",
     );
     expect(activation).toContain("--refresh-policy) REFRESH_POLICY=1");
+  });
+
+  it("writes the OpenAI subscription credential from a file, never for other providers", () => {
+    expect(bindingWriter).toContain("BINDING=bindings/hermes-openai-subscription");
+    expect(bindingWriter).toContain(
+      "--billing subscription is only available for --provider openai",
+    );
+    expect(bindingWriter).toContain('index("chatgpt.tokens.use.direct")');
+    expect(bindingWriter).toContain(".extAgentHostId == $host");
+    expect(bindingWriter).not.toMatch(/--arg [a-z]+ "\$\(cat "\$CREDENTIAL_FILE/);
+    const renderer = read("templates/render-bindings.sh.tmpl");
+    expect(renderer).toContain('for provider in "${HERMES_PROVIDERS[@]}" openai-subscription; do');
+    expect(read("templates/godseye-bindings-render.service.tmpl")).toContain(
+      "/run/godseye-bindings/hermes-openai-subscription-bindings.json",
+    );
+    expect(activation).toContain('"${HERMES_PROVIDERS[@]}" openai-subscription');
+    const hostId = read("p19-hermes-host-id.sh");
+    expect(hostId).toContain("/proc/sys/kernel/random/uuid");
+    expect(hostId).toContain("hermes-ext-agent-host-id");
   });
 
   it("restarts the control API and polls its health", () => {

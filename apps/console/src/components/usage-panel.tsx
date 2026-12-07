@@ -10,7 +10,7 @@ import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { resource, timestamp } from "@/lib/api";
 import { withStepUp } from "@/lib/step-up";
-import type { AgentPost } from "./agents-labels";
+import { AGENT_SUBSCRIPTION_INCLUDED, type AgentPost } from "./agents-labels";
 import { Note, Row, Rows, Section } from "./ds/layout";
 import { EmptyState, Failure, Loading } from "./shared";
 import { TelemetryFilters } from "./telemetry-filters";
@@ -81,7 +81,10 @@ function AttemptDetails({ attempt: a }: { attempt: Attempt }) {
     ],
     ["Requête fournisseur", a.outcome?.providerRequestId ?? "Inconnue"],
     ["Coût rapporté fournisseur", micros(a.outcome?.providerReportedMicros ?? null)],
-    ["Révision tarifaire", a.priceId ?? "Inconnue"],
+    [
+      "Révision tarifaire",
+      a.priceId ?? (a.billing === "subscription" ? "Abonnement ChatGPT (sans tarif)" : "Inconnue"),
+    ],
   ];
   return (
     <dl className="telemetry-totals">
@@ -181,7 +184,10 @@ export function UsagePanel() {
             {data.attempts.map((a) => (
               <details className="telemetry-record" key={a.id}>
                 <summary>
-                  {a.provider} · {a.model} · {a.completeness} · {micros(a.estimatedMicros)}
+                  {a.provider} · {a.model} · {a.completeness} ·{" "}
+                  {a.billing === "subscription"
+                    ? AGENT_SUBSCRIPTION_INCLUDED
+                    : micros(a.estimatedMicros)}
                 </summary>
                 <AttemptDetails attempt={a} />
                 <Button

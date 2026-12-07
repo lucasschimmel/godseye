@@ -11,10 +11,8 @@ import {
   agentProviderNotes,
   parseAgentProvider,
 } from "../apps/console/src/components/agents-labels.js";
-import {
-  createHermesProvider,
-  hermesBindingsPath,
-} from "../apps/control-api/src/hermes-provider.js";
+import { createHermesProvider } from "../apps/control-api/src/hermes-provider.js";
+import { hermesBindingsPath } from "../apps/control-api/src/hermes-provider-config.js";
 import { agentDestination } from "../packages/core/src/agents-pricing.js";
 import { profileHash } from "../packages/core/src/agents-state.js";
 import { fingerprint } from "../packages/core/src/journal.js";
