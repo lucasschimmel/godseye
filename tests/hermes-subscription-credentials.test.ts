@@ -150,6 +150,54 @@ describe("ChatGPT subscription credential store", () => {
     expect((await liveState()).dead).toBe(false);
   });
 
+  it("keeps the rotated token even when the rest of the reply is refused", async () => {
+    // The server consumed the old refresh token; losing the new one would kill the credential.
+    replies.push({
+      status: 200,
+      body: { access_token: material("access-x"), refresh_token: material("kept"), expires_in: -1 },
+    });
+    const credentials = store();
+    await expect(credentials.accessToken(scope)).rejects.toThrow(
+      "ChatGPT token endpoint reply is invalid",
+    );
+    expect((await liveState()).refreshToken).toBe(material("kept"));
+    replies.push({
+      status: 200,
+      body: {
+        access_token: material("access-y"),
+        refresh_token: material("kept-2"),
+        expires_in: 1,
+        scope: "openid",
+      },
+    });
+    await expect(credentials.accessToken(scope)).rejects.toMatchObject({
+      code: "AGENT_SUBSCRIPTION_CONFIGURATION",
+    });
+    expect(calls[1]?.get("refresh_token")).toBe(material("kept"));
+    expect((await liveState()).refreshToken).toBe(material("kept-2"));
+  });
+
+  it("accepts long access-token lifetimes but caches them for one hour at most", async () => {
+    let clock = Date.now();
+    replies.push({ ...rotate(), body: { ...rotate().body, expires_in: 864_000 } });
+    const credentials = store([binding()], () => clock);
+    const first = await credentials.accessToken(scope);
+    clock += 3600_000 - 4 * 60_000;
+    expect(await credentials.accessToken(scope)).not.toBe(first);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("refuses one sign-in bound to two scopes", () => {
+    const shared = material("shared");
+    expect(() =>
+      createSubscriptionCredentials({
+        bindings: [binding(shared), { ...binding(shared), role: "security" }],
+        stateDirectory: directory,
+        fixtureTokenUrl: url,
+      }),
+    ).toThrow("A ChatGPT sign-in is bound to more than one scope");
+  });
+
   it("validates binding documents strictly and refuses foreign fixtures", () => {
     const valid = binding();
     expect(parseSubscriptionBindings([valid])).toHaveLength(1);

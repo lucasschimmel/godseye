@@ -149,7 +149,7 @@ export async function enqueue(state: FoundationState, actor: Actor, planId: stri
       // agents.reserve then proves the marker matches the admitted task.
       (plan.command.kind === "agent.run" &&
         plan.maxCostMicros === 0 &&
-        plan.command.billing !== "subscription")
+        (plan.command.billing !== "subscription" || plan.adapterId !== "local.hermes"))
     )
       throw new DomainError("BUDGET_EXCEEDED", "Task budget cannot be reserved", 409);
     await tx

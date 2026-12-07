@@ -70,5 +70,11 @@ describe("owner ChatGPT sign-in tooling", () => {
     expect(() =>
       credentialFrom(reply, { clientId: "oaiapp_fixture", hostId, nonce: "other" }),
     ).toThrow("nonce");
+    expect(() =>
+      credentialFrom(
+        { ...reply, id_token: jwt({ sub: "user-fixture" }) },
+        { clientId: "oaiapp_fixture", hostId, nonce: "n1" },
+      ),
+    ).toThrow("nonce");
   });
 });

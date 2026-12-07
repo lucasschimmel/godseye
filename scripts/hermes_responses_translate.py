@@ -9,6 +9,7 @@ receives; raw upstream bytes are retained separately for usage evidence.
 """
 
 import json
+import re
 
 MAX_RAW_BYTES = 2 * 1024 * 1024
 MAX_EVENT_BYTES = 65536
@@ -151,6 +152,6 @@ def request_body(value: dict) -> bytes:
 
 def check_model(reported: object, model: str) -> None:
     """The plan may resolve a label to a dated snapshot of the same model, never another model."""
-    if reported is not None and (not isinstance(reported, str)
-                                 or not (reported == model or reported.startswith(model + "-"))):
+    if reported is not None and (not isinstance(reported, str) or not (
+            reported == model or re.fullmatch(re.escape(model) + r"-\d{4}-\d{2}-\d{2}", reported))):
         raise ValueError("Unqualified response model")

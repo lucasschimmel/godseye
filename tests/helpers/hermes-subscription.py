@@ -198,6 +198,14 @@ class SubscriptionStream(unittest.TestCase):
             with self.assertRaises(ValueError):
                 b''.join(validated_frames(self.translate(events), threading.Event(), time.time() + 5, MODEL))
 
+    def test_only_dated_snapshots_of_the_label_are_accepted(self) -> None:
+        from hermes_responses_translate import check_model
+        for reported in (None, MODEL, MODEL + '-2026-12-01'):
+            check_model(reported, MODEL)
+        for reported in (MODEL + '-pro', MODEL + '-2026-12', MODEL + '-2026-12-01-x', 7):
+            with self.subTest(reported=reported), self.assertRaises(ValueError):
+                check_model(reported, MODEL)
+
 
 class SubscriptionBroker(providers.ProviderBroker):
     """The production Broker against the loopback fixture: same host, Responses path, no price."""

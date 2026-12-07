@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { AGENT_ROLES } from "@godseye/contracts";
 import { z } from "zod";
@@ -107,12 +107,16 @@ const LiveState = z
   })
   .strict();
 type Live = z.infer<typeof LiveState>;
+/** Access tokens are cached at most this long, whatever lifetime the server announces. */
+const MAX_CACHED_SECONDS = 3600;
 const TokenReply = z.object({
   access_token: Material,
   refresh_token: Material.optional(),
-  expires_in: z.number().int().min(60).max(86_400),
+  expires_in: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   scope: z.string().max(2048).optional(),
 });
+/** Only the rotated refresh token, read before anything else in the reply is validated. */
+const RotatedToken = z.object({ refresh_token: Material.optional() });
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const identityOf = (scope: SubscriptionScope) =>
   digest(`${scope.projectId}:${scope.environmentId}:${scope.role}:openai-subscription`);
@@ -147,13 +151,33 @@ function tokenEndpoint(fixture: string | undefined) {
   return url.toString();
 }
 
+/** Makes a rename durable. Windows cannot open a directory for fsync; the server runs on Linux. */
+async function syncDirectory(directory: string) {
+  if (process.platform === "win32") return;
+  const handle = await open(directory, "r");
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
 async function persist(directory: string, live: Live) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const target = join(directory, `hermes-subscription-${live.identity}.json`);
   const temporary = join(directory, `.hermes-subscription-${live.identity}.${randomUUID()}.tmp`);
   try {
-    await writeFile(temporary, `${JSON.stringify(live)}\n`, { mode: 0o600, flag: "wx" });
+    // fsync the file before the rename and the directory after it: a rotated refresh token that a
+    // crash loses cannot be recovered without a new owner sign-in.
+    const handle = await open(temporary, "wx", 0o600);
+    try {
+      await handle.writeFile(`${JSON.stringify(live)}\n`);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
     await rename(temporary, target);
+    await syncDirectory(directory);
   } catch (error) {
     await rm(temporary, { force: true });
     throw error;
@@ -181,6 +205,10 @@ export function createSubscriptionCredentials(
   const identities = bindings.map(identityOf);
   if (new Set(identities).size !== identities.length)
     throw new Error("Duplicate scoped ChatGPT subscription binding");
+  // One sign-in is one rotating token family: two scopes refreshing it would revoke each other.
+  const seeds = bindings.map((binding) => digest(binding.credential.refreshToken));
+  if (new Set(seeds).size !== seeds.length)
+    throw new Error("A ChatGPT sign-in is bound to more than one scope; sign in once per scope");
   const endpoint = tokenEndpoint(options.fixtureTokenUrl);
   const now = options.now ?? Date.now;
   const cached = new Map<string, { token: string; expiresAt: number }>();
@@ -239,18 +267,19 @@ export function createSubscriptionCredentials(
     });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) return refused(live, body);
+    // Refresh tokens rotate on every refresh: the server has already consumed the old one, so the
+    // new one is made durable before any other check on the reply can refuse it.
+    const rotated = RotatedToken.safeParse(body);
+    if (rotated.success && rotated.data.refresh_token)
+      await persist(options.stateDirectory, { ...live, refreshToken: rotated.data.refresh_token });
     const reply = TokenReply.safeParse(body);
     if (!reply.success) throw new Error("ChatGPT token endpoint reply is invalid");
     const granted = reply.data.scope?.split(" ");
     if (granted && !granted.includes(CHATGPT_SIGN_IN.requiredScope))
       throw new SubscriptionConfigurationError();
-    // Refresh tokens rotate on every refresh: the new one is durable before the access token is used.
-    if (reply.data.refresh_token)
-      await persist(options.stateDirectory, { ...live, refreshToken: reply.data.refresh_token });
-    cached.set(identity, {
-      token: reply.data.access_token,
-      expiresAt: now() + reply.data.expires_in * 1000,
-    });
+    // Any lifetime is accepted; the cache never trusts it beyond the bounded window.
+    const lifetime = Math.min(Math.max(reply.data.expires_in, 0), MAX_CACHED_SECONDS);
+    cached.set(identity, { token: reply.data.access_token, expiresAt: now() + lifetime * 1000 });
     return reply.data.access_token;
   }
   async function refused(live: Live, body: unknown): Promise<never> {

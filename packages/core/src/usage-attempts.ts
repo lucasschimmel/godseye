@@ -210,7 +210,9 @@ export function attemptReporter(
         // A subscription attempt's marginal cost is included in the plan: 0 once its outcome is known.
         const estimate =
           row.metadata.billing === "subscription"
-            ? 0
+            ? input.state === "unknown"
+              ? null
+              : 0
             : price && !ttlAmbiguous && input.state !== "unknown"
               ? estimateUsage(input.categories, price.price)
               : null;

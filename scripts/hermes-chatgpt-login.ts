@@ -108,7 +108,7 @@ export function credentialFrom(
   options: { clientId: string; hostId: string; nonce: string },
 ): SubscriptionCredentialView {
   const claims = idClaims(reply.id_token);
-  if (claims.nonce !== undefined && claims.nonce !== options.nonce)
+  if (claims.nonce !== options.nonce)
     throw new Error("The id_token nonce does not match this sign-in");
   const scopes = typeof reply.scope === "string" ? reply.scope.split(" ").filter(Boolean) : [];
   if (!scopes.includes(CHATGPT_SIGN_IN.requiredScope))
