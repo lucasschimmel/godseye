@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# godseye-inventory-platform - lockfile inventory of the deployed platform checkout (ADR-022).
+#
+# Runs on godseye-pro from godseye-inventory-platform.service (as the service user, no network). It reads
+# the deployed checkout's bun.lock and HEAD commit and writes ONE SubmitInventory document:
+#   <dir>/platform-godseye.json   asset key platform:godseye, kind platform, source lockfile,
+#                                 reference = deployed commit SHA
+# The lockfile is parsed by the standalone godseye-inventory-lockfile.mjs (no repository import at
+# runtime); the control API re-validates the document. Submission is a separate, owner-run step.
+#
+# Environment (all optional):
+#   GODSEYE_WORKSPACE           deployed checkout (default: /opt/godseye)
+#   GODSEYE_INVENTORY_DIR       output directory (default: $STATE_DIRECTORY, else /var/lib/godseye-inventory-platform)
+#   GODSEYE_INVENTORY_EXPOSURE  public|private|unknown (default: private)
+set -euo pipefail
+umask 027
+
+log() { echo "[inventory-platform] $*"; }
+fail() { echo "[inventory-platform] $*" >&2; exit 1; }
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WORKSPACE="${GODSEYE_WORKSPACE:-/opt/godseye}"
+OUT_DIR="${GODSEYE_INVENTORY_DIR:-${STATE_DIRECTORY:-/var/lib/godseye-inventory-platform}}"
+EXPOSURE="${GODSEYE_INVENTORY_EXPOSURE:-private}"
+READER="${HERE}/godseye-inventory-lockfile.mjs"
+LOCKFILE="${WORKSPACE}/bun.lock"
+
+[ -f "$READER" ] || fail "lockfile reader is missing next to this script"
+[ -f "$LOCKFILE" ] || fail "bun.lock is missing in ${WORKSPACE}"
+[ -d "$OUT_DIR" ] || fail "output directory is missing: $OUT_DIR"
+RUNTIME="$(command -v node || command -v bun || true)"
+[ -n "$RUNTIME" ] || fail "node or bun is required"
+
+COMMIT="$(git -c safe.directory="$WORKSPACE" -C "$WORKSPACE" rev-parse --verify HEAD)"
+[[ "$COMMIT" =~ ^[a-f0-9]{40}$ ]] || fail "deployed commit could not be read"
+
+TARGET="${OUT_DIR}/platform-godseye.json"
+STAGE="$(mktemp "${OUT_DIR}/.platform-godseye.XXXXXX")"
+trap 'rm -f -- "$STAGE"' EXIT
+"$RUNTIME" "$READER" --lockfile "$LOCKFILE" --format bun --asset-key platform:godseye \
+  --asset-kind platform --label "Plateforme G.O.D.S.E.Y.E" --exposure "$EXPOSURE" \
+  --reference "$COMMIT" >"$STAGE"
+chmod 0640 "$STAGE"
+mv -f -- "$STAGE" "$TARGET"
+trap - EXIT
+log "wrote ${TARGET} for commit ${COMMIT}"

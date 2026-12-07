@@ -3,6 +3,7 @@ import {
   EmptyRequest,
   HttpId,
   LOCAL_DEFAULTS,
+  OpenCodingPullRequest,
   PrepareCodingTask,
 } from "@godseye/contracts";
 import { DomainError, type InfrastructureEngine } from "@godseye/core";
@@ -45,6 +46,17 @@ export function registerCodingRoutes(
   );
   app.get(`${base}/tasks/:id`, async (c) =>
     c.json(await engine().detail(c.get("actor"), HttpId.parse(c.req.param("id")))),
+  );
+  // Owner-approved and step-up gated in core; never merges and never pushes to an existing branch.
+  app.post(`${base}/tasks/:id/pull-request`, async (c) =>
+    c.json(
+      await engine().openPullRequest(
+        c.get("actor"),
+        HttpId.parse(c.req.param("id")),
+        OpenCodingPullRequest.parse(await c.req.json()),
+        c.req.header("idempotency-key") ?? "",
+      ),
+    ),
   );
   for (const action of ["cancel", "reconcile"] as const)
     app.post(`${base}/tasks/:id/${action}`, async (c) => {

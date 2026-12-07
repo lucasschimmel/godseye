@@ -17,6 +17,27 @@ const Id = z.string().uuid();
 const Revision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const Moment = z.string().datetime();
 const Hash = z.string().regex(/^[a-f0-9]{64}$/);
+/** Deterministic platform context appended to a chat turn as quoted untrusted data. */
+export const AGENT_CHAT_GROUNDING = ["none", "security", "platform"] as const;
+export type AgentChatGrounding = (typeof AGENT_CHAT_GROUNDING)[number];
+export const AGENT_GROUNDING_SOURCES = ["security", "bulletins", "watches"] as const;
+const Count = z.number().int().nonnegative().max(1000);
+/** What a grounded turn's frozen input included (derived from that frozen input). */
+export const AgentChatGroundingSummary = z
+  .object({
+    mode: z.enum(["security", "platform"]),
+    cves: Count,
+    findings: Count,
+    bulletins: Count,
+    projects: Count,
+    incidents: Count,
+    watches: Count,
+    deploys: Count,
+    unavailable: z.array(z.enum(AGENT_GROUNDING_SOURCES)).max(3),
+    truncated: z.boolean(),
+  })
+  .strict();
+export type AgentChatGroundingSummaryView = z.infer<typeof AgentChatGroundingSummary>;
 export const CreateAgentConversation = z
   .object({ profileId: Id, expectedRevision: Revision, title: z.string().trim().min(1).max(120) })
   .strict();
@@ -25,6 +46,7 @@ export const SendAgentChatTurn = z
     input: z.string().trim().min(1).max(8192),
     expectedRevision: Revision,
     toolGrant: AgentTaskToolSelection.optional(),
+    grounding: z.enum(AGENT_CHAT_GROUNDING).optional(),
   })
   .strict();
 export const ResolveAgentProposal = z
@@ -53,6 +75,7 @@ export const AgentChatTurn = z
     task: AgentTask,
     partialText: z.string().max(32768),
     omittedTurns: Revision,
+    grounding: AgentChatGroundingSummary.optional(),
   })
   .strict();
 export const AgentChatArtifact = z

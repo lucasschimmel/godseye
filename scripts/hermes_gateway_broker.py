@@ -3,12 +3,10 @@
 import json
 import hashlib
 from model_attempt_evidence import outcome as attempt_outcome
-import math
 import threading
 import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
 from urllib.request import Request
 from hermes_gateway_state import INPUT_OVERHEAD_TOKENS, write_state
 from hermes_files import replace_json
@@ -16,6 +14,11 @@ from hermes_gateway_reply import read_text_reply, validated_frames
 from hermes_gateway_tools_reply import frames as validated_tool_frames
 from hermes_tools_policy import schemas as tool_schemas, exact_call
 from hermes_files import digest, document
+import hermes_anthropic_translate as anthropic
+from hermes_provider_adapters import (
+    PROVIDERS, ReasoningStripped, attempt_reservation, check_fields, compatible_body, headers as provider_headers, input_allowance,
+    model_matcher, provider_of, target as provider_target, validate_model,
+)
 
 MAX_RESPONSE_BYTES = 262144
 MAX_MESSAGES = 8
@@ -60,9 +63,9 @@ class Authority:
 def outgoing_body(raw: bytes, request: dict, state: dict | None = None) -> bytes:
     """Use a conservative UTF-8 byte/token bound, including fixed protocol overhead."""
     profile, limits = request["profile"], request["profile"]["limits"]
-    output_cost = math.ceil(limits["maxOutputTokens"] * 0.5)
-    input_allowance = (limits["maxCostMicros"] - output_cost) * 10 - INPUT_OVERHEAD_TOKENS
-    if not 0 < len(raw) <= min(input_allowance, 262144):
+    provider = provider_of(request)
+    validate_model(request)
+    if not 0 < len(raw) <= min(input_allowance(request, INPUT_OVERHEAD_TOKENS), 262144):
         raise ValueError("Provider input exceeds its conservative reservation")
     value = json.loads(raw)
     grant = request.get('toolGrant')
@@ -107,12 +110,10 @@ def outgoing_body(raw: bytes, request: dict, state: dict | None = None) -> bytes
     caps = [value[key] for key in ("max_tokens", "max_completion_tokens", "max_output_tokens") if key in value]
     if not caps or any(type(cap) is not int or not 1 <= cap <= limits["maxOutputTokens"] for cap in caps):
         raise ValueError("Missing or widened output limit")
-    for key in ("max_tokens", "max_output_tokens", "store", "web_search_options", "functions", "function_call"):
-        value.pop(key, None)
-    value["max_completion_tokens"] = limits["maxOutputTokens"]
-    value["n"], value["service_tier"], value["reasoning_effort"] = 1, "default", "none"
-    value["store"] = False
-    return json.dumps(value, separators=(",", ":")).encode()
+    check_fields(value)  # Strict allowlist for every provider; never a denylist.
+    if PROVIDERS[provider]["shape"] == "anthropic":
+        return anthropic.request_body(value, limits["maxOutputTokens"])
+    return compatible_body(provider, value, limits["maxOutputTokens"])
 
 
 class Broker:
@@ -128,14 +129,8 @@ class Broker:
         self.cancel_requested = False
         self.deadline = min(datetime.fromisoformat(request["deadline"].replace("Z", "+00:00")).timestamp(),
                             time.time() + request["profile"]["limits"]["timeoutSeconds"])
-        self.target = "https://api.openai.com/v1/chat/completions"
-        if fixture_base is not None:
-            value = urlsplit(fixture_base)
-            if (value.scheme != "http" or value.hostname != "127.0.0.1" or not value.port
-                    or value.path.rstrip("/") != "/v1" or value.username or value.password
-                    or value.query or value.fragment):
-                raise ValueError("Invalid explicit local model fixture")
-            self.target = fixture_base.rstrip("/") + "/chat/completions"
+        self.provider = provider_of(request)
+        self.target = provider_target(self.provider, fixture_base)
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -212,7 +207,7 @@ class Broker:
                     return self.refuse(handler)
                 self.state["requests"] += 1
                 if self.request.get('toolGrant'):
-                    cost = math.ceil((len(body) + INPUT_OVERHEAD_TOKENS) * .1 + self.request['profile']['limits']['maxOutputTokens'] * .5)
+                    cost = attempt_reservation(self.request, len(body), INPUT_OVERHEAD_TOKENS)
                     spent = self.state.get('reservedCostMicros', 0) + cost
                     if spent > self.request['profile']['limits']['maxCostMicros']:
                         self.state['requests'] -= 1
@@ -224,10 +219,11 @@ class Broker:
                 self.settled.clear()
             attempt_sequence = self.state["requests"]
             request_hash = hashlib.sha256(body).hexdigest()
-            attempt = {'sequence': attempt_sequence, 'requestHash': request_hash, 'provider': 'openai',
+            attempt = {'sequence': attempt_sequence, 'requestHash': request_hash, 'provider': self.provider,
                        'model': self.request['profile']['model'], 'parentSequence': attempt_sequence-1 if attempt_sequence>1 else None,
                        'relation': 'continuation' if attempt_sequence>1 else 'initial'}
             content_parts = []
+            raw_reply = None
             complete = False
             streamed = False
             provider_request_id = None
@@ -237,9 +233,8 @@ class Broker:
                 stage = "dispatch-authorization"
                 if not self.authority.authorize() or self.stop.is_set() or time.time() >= self.deadline:
                     return self.refuse(handler)
-                upstream = Request(self.target, body, {
-                    "Content-Type": "application/json", "Authorization": "Bearer " + self.provider_key,
-                }, method="POST")
+                upstream = Request(self.target, body, provider_headers(self.provider, self.provider_key), method="POST")
+                native = PROVIDERS[self.provider]["shape"] == "anthropic"
                 stage = "provider-http"
                 # No caller URLs, redirects or HTTP retries may escape the physical attempt fence.
                 from urllib.request import HTTPRedirectHandler, build_opener
@@ -248,11 +243,22 @@ class Broker:
                     def redirect_request(self, *_args, **_kwargs):
                         return None
 
-                with build_opener(NoRedirect).open(upstream, timeout=max(1, self.deadline - time.time())) as response:
-                    provider_request_id = response.headers.get("x-request-id")
-                    if "text/event-stream" in response.headers.get("Content-Type", ""):
+                with build_opener(NoRedirect).open(upstream, timeout=max(1, self.deadline - time.time())) as upstream_response:
+                    provider_request_id = upstream_response.headers.get(PROVIDERS[self.provider]["requestIdHeader"])
+                    response = upstream_response
+                    event_stream = "text/event-stream" in upstream_response.headers.get("Content-Type", "")
+                    if native and event_stream:
+                        response = anthropic.StreamTranslation(upstream_response, self.request['profile']['model'],
+                                                               self.stop, self.deadline)
+                        raw_reply = response.raw
+                    elif native:
+                        raw_reply = anthropic.read_raw(upstream_response, self.stop, self.deadline)
+                        response = anthropic.BufferedReply(anthropic.completion(raw_reply, self.request['profile']['model']))
+                    elif event_stream and PROVIDERS[self.provider]["shape"] == "openai-compatible":
+                        response = ReasoningStripped(upstream_response, self.stop, self.deadline)
+                    if event_stream:
                         streamed = True
-                        handler.send_response(response.status)
+                        handler.send_response(upstream_response.status)
                         handler.send_header("Content-Type", "text/event-stream")
                         handler.send_header("Connection", "close")
                         handler.end_headers()
@@ -269,7 +275,8 @@ class Broker:
                                         raise ValueError('Repeated model tool call ID')
                                     known[selected['id']] = digest(document(selected))
                                 write_state(self.directory, self.state)
-                        iterator = validated_tool_frames(response, self.stop, self.deadline, self.request['profile']['model'], self.request['toolGrant'], accept_calls) if self.request.get('toolGrant') else validated_frames(response, self.stop, self.deadline, self.request['profile']['model'])
+                        accepted_model = model_matcher(self.provider, self.request['profile']['model'])
+                        iterator = validated_tool_frames(response, self.stop, self.deadline, accepted_model, self.request['toolGrant'], accept_calls) if self.request.get('toolGrant') else validated_frames(response, self.stop, self.deadline, accepted_model)
                         for frame in iterator:
                             content_parts.append(frame)
                             if self.stop.is_set():
@@ -291,7 +298,7 @@ class Broker:
                     replace_json(self.directory / "broker-status.json", {
                         "stage": "reply-validated", "requests": self.state["requests"], "replyBytes": len(reply),
                     })
-                    handler.send_response(response.status)
+                    handler.send_response(upstream_response.status)
                     handler.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
                     handler.send_header("Content-Length", str(len(reply)))
                     handler.send_header("Connection", "close")
@@ -302,7 +309,10 @@ class Broker:
                         "stage": "reply-published", "requests": self.state["requests"], "replyBytes": len(reply),
                     })
             finally:
-                report = attempt_outcome(attempt_sequence, request_hash, b''.join(content_parts), 'openai', streamed, complete, request_id=provider_request_id)
+                # Evidence reads the raw upstream reply; Anthropic is parsed in its native shape.
+                evidence = bytes(raw_reply) if raw_reply is not None else b''.join(content_parts)
+                report = attempt_outcome(attempt_sequence, request_hash, evidence, self.provider, streamed, complete,
+                                         request_id=provider_request_id)
                 with self.lock:
                     self.state.setdefault('attempts', []).append(report)
                     write_state(self.directory, self.state)
@@ -322,6 +332,10 @@ class Broker:
                 "Only bounded text model content is qualified": "nontext-content",
                 "Multiple completions exceed the admitted attempt": "multiple-completions",
                 "Missing or widened output limit": "output-limit",
+                "Unpriced model attempt": "unpriced",
+                "Unqualified model provider": "provider",
+                "Unqualified model label": "model-or-tools",
+                "Unknown model request field": "unknown-field",
                 "Model attempted an unauthorized tool call": "unauthorized-tool-reply",
             }
             replace_json(self.directory / "broker-status.json", {

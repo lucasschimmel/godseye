@@ -10,6 +10,7 @@ import {
 } from "@godseye/contracts";
 import { type Store, schema } from "@godseye/store";
 import { and, eq } from "drizzle-orm";
+import { agentProvider, reviewedPrice } from "./agents-pricing.js";
 import { DomainError } from "./errors.js";
 import { fingerprint, write } from "./journal.js";
 import { estimateUsage } from "./usage-pricing.js";
@@ -113,7 +114,11 @@ export function attemptReporter(
         const expectedModel =
           agent?.profileSnapshot.model ??
           (prep?.runner === "codex" ? "gpt-5.4-mini" : "claude-haiku-5-5");
-        const provider = agent || prep?.runner === "codex" ? "openai" : "anthropic";
+        const provider = agent
+          ? agentProvider(agent.profileSnapshot)
+          : prep?.runner === "codex"
+            ? "openai"
+            : "anthropic";
         if (input.model !== expectedModel || input.provider !== provider) throw conflict();
         if (input.sequence > 1) {
           const [parent] = await tx
@@ -129,16 +134,16 @@ export function attemptReporter(
             throw conflict();
         } else if (input.parentSequence !== null || input.relation !== "initial") throw conflict();
         const prices = await tx.select().from(schema.usagePrices);
-        const selectedPrice = prices
-          .map((p) => p.metadata)
-          .filter(
-            (p) =>
-              p.price.provider === input.provider &&
-              p.price.model === input.model &&
-              Date.parse(p.price.reviewedAt) <= now().getTime() &&
-              Date.parse(p.price.expiresAt) > now().getTime(),
-          )
-          .sort((a, b) => b.price.reviewedAt.localeCompare(a.price.reviewedAt))[0];
+        // An agent task estimates against the price frozen at its admission; others take the current one.
+        const priceId =
+          agent?.price?.priceId ??
+          reviewedPrice(
+            prices.map((p) => p.metadata),
+            input.provider,
+            input.model,
+            now(),
+          )?.id ??
+          null;
         const metadata: UsageAttemptView = {
           ...input,
           id: randomUUID(),
@@ -153,7 +158,7 @@ export function attemptReporter(
           outcome: null,
           outcomeAt: null,
           estimatedMicros: null,
-          priceId: selectedPrice?.id ?? null,
+          priceId,
           evidence: "trusted-broker",
           completeness: "pending",
         };

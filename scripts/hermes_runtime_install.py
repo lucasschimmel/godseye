@@ -12,7 +12,7 @@ from hermes_catalog import COMMIT, VERSION
 from hermes_files import document, existing_directory, private_directory, read_json, regular, replace_json, write_new
 from hermes_install_files import detach_build_hardlinks, digest, tree_hashes, read_json as read_install_json
 
-CONTROLLER_SOURCES = ("hermes_gateway.py", "hermes_gateway_broker.py", "hermes_gateway_reply.py", "hermes_gateway_tools_reply.py", "hermes_gateway_state.py", "hermes_gateway_transport.py", "hermes_gateway_events.py", "hermes_tools_bridge.py", "hermes_tools_policy.py", "model_attempt_evidence.py", "hermes_runtime_install.py", "hermes_files.py")
+CONTROLLER_SOURCES = ("hermes_gateway.py", "hermes_gateway_broker.py", "hermes_gateway_reply.py", "hermes_gateway_tools_reply.py", "hermes_gateway_state.py", "hermes_gateway_transport.py", "hermes_gateway_events.py", "hermes_tools_bridge.py", "hermes_tools_policy.py", "model_attempt_evidence.py", "hermes_provider_adapters.py", "hermes_anthropic_translate.py", "hermes_runtime_install.py", "hermes_files.py")
 
 def controller_hashes(workspace: Path) -> dict:
     return {name: digest(workspace / "scripts" / name) for name in CONTROLLER_SOURCES}

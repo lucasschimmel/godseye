@@ -3,7 +3,14 @@ import { useState } from "react";
 import { runtimeHeading } from "@/lib/deployment";
 import { useDeployment } from "@/lib/use-deployment";
 import { AgentsAction } from "./agents-action";
-import { type AgentPost, agentMoney, agentProfileScope, agentRoleLabels } from "./agents-labels";
+import {
+  type AgentPost,
+  agentMoney,
+  agentProfileProvider,
+  agentProfileScope,
+  agentProviderLabels,
+  agentRoleLabels,
+} from "./agents-labels";
 import { AgentsProfileForm } from "./agents-profile-form";
 import { Note, Section } from "./ds/layout";
 import { StatusPill, type Tone } from "./ds/viz";
@@ -101,6 +108,10 @@ function ProfileCard({
         <StatusPill tone={state.tone}>{state.label}</StatusPill>
       </div>
       <dl className="kv">
+        <div>
+          <dt>Fournisseur</dt>
+          <dd>{agentProviderLabels[agentProfileProvider(profile)]}</dd>
+        </div>
         <div>
           <dt>Modèle</dt>
           <dd>{profile.model}</dd>

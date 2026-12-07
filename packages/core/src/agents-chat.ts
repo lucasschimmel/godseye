@@ -6,10 +6,11 @@ import {
   CreateAgentConversation,
   SendAgentChatTurn,
 } from "@godseye/contracts";
-import { schema } from "@godseye/store";
+import { type DatabaseAccess, schema } from "@godseye/store";
 import { asc, desc, eq } from "drizzle-orm";
 import { artifactView, proposalView } from "./agents-chat-outputs.js";
 import { chatEvent, chatHistory, conversationFor, conversationView } from "./agents-chat-state.js";
+import { groundChatInput, parseGroundedInput } from "./agents-grounding.js";
 import { launchAgentTask } from "./agents-runs.js";
 import { type AgentState, currentProfile, profileFor, taskFor, taskView } from "./agents-state.js";
 import { DomainError, parseInput } from "./errors.js";
@@ -76,15 +77,19 @@ export async function chatDetail(state: AgentState, actor: Actor, id: string) {
       .where(eq(schema.agentChatTurns.conversationId, id))
       .orderBy(asc(schema.agentChatTurns.sequence));
     const turns = [];
-    for (const row of rows)
+    for (const row of rows) {
+      const task = await taskFor(tx, row.taskId);
+      const { summary } = parseGroundedInput(task.input);
       turns.push({
         id: row.id,
         conversationId: id,
         sequence: row.sequence,
-        task: taskView(await taskFor(tx, row.taskId)),
+        task: taskView(task),
         partialText: row.partialText,
         omittedTurns: row.omittedTurns,
+        ...(summary ? { grounding: summary } : {}),
       });
+    }
     const artifacts = await tx
       .select()
       .from(schema.agentChatArtifacts)
@@ -110,9 +115,12 @@ export async function chatSend(
   key: string,
 ) {
   assertOwner(actor);
-  const input = parseInput(SendAgentChatTurn, raw);
-  const existing = await write(state.store, async (tx) => {
-    await conversationFor(state, tx, actor, id, true);
+  const parsed = parseInput(SendAgentChatTurn, raw);
+  // "none" is the default: omit it so ungrounded request digests stay byte-identical.
+  const { grounding = "none", ...ungrounded } = parsed;
+  const input = grounding === "none" ? ungrounded : parsed;
+  // The chat receipt digest covers the ungrounded request only, never the rendered pack.
+  const admittedTurn = async (tx: DatabaseAccess) => {
     const receipt = await requestFor(tx, actor, key, "chat.send", { id, ...input });
     if (!receipt.existing) return null;
     const [turn] = await tx
@@ -122,6 +130,10 @@ export async function chatSend(
     if (!turn)
       throw new DomainError("JOURNAL_INCONSISTENT", "Conversation receipt is inconsistent", 500);
     return turn;
+  };
+  const existing = await write(state.store, async (tx) => {
+    await conversationFor(state, tx, actor, id, true);
+    return admittedTurn(tx);
   });
   if (existing) {
     const task = await taskFor(state.store.db, existing.taskId);
@@ -130,54 +142,68 @@ export async function chatSend(
       actor,
       { profileId: task.profileId, expectedRevision: task.profileRevision, input: task.input },
       `chat-task:${task.id}`,
-      undefined,
-      task.id,
+      { existingId: task.id },
     );
     return chatDetail(state, actor, id);
   }
   const conversation = await conversationFor(state, state.store.db, actor, id, true);
+  const modelInput = await groundChatInput(
+    state.store.db,
+    state.grounding ?? {},
+    input.input,
+    grounding,
+  );
   await launchAgentTask(
     state,
     actor,
     {
       profileId: conversation.profileId,
       expectedRevision: conversation.profileRevision,
-      input: input.input,
+      input: modelInput,
       ...(input.toolGrant ? { toolGrant: input.toolGrant } : {}),
     },
     `chat-task:${fingerprint({ key })}`,
-    async (tx, task) => {
-      const latest = await conversationFor(state, tx, actor, id, true);
-      const receipt = await requestFor(tx, actor, key, "chat.send", { id, ...input });
-      if (receipt.existing) throw new DomainError("REVISION_CONFLICT", "Turn already exists", 409);
-      if (latest.revision !== input.expectedRevision)
-        throw new DomainError("REVISION_CONFLICT", "Conversation changed", 409);
-      if (latest.revision >= AGENT_CHAT_LIMITS.turns)
-        throw new DomainError("CHAT_LIMIT", "Turn capacity exceeded", 409);
-      const context = await chatHistory(tx, id);
-      const turnId = randomUUID();
-      await tx.insert(schema.agentChatTurns).values({
-        id: turnId,
-        conversationId: id,
-        taskId: task.id,
-        sequence: latest.revision + 1,
-        partialText: "",
-        vendorSequence: -1,
-        ...context,
-      });
-      await tx
-        .update(schema.agentConversations)
-        .set({ revision: latest.revision + 1, updatedAt: state.now() })
-        .where(eq(schema.agentConversations.id, id));
-      await recordRequest(tx, state.request, key, receipt.digest, turnId, "chat.send");
-      await appendAudit(
-        tx,
-        actor,
-        task.projectId,
-        "agent.turn.created",
-        `Created turn ${turnId} linking task ${task.id}`,
-      );
-      await chatEvent(state, tx, id, turnId, "turn.created");
+    {
+      // A concurrent same-key send that committed first wins: replay its frozen pack instead of
+      // conflicting on a launch digest rendered from different live data.
+      replay: async (tx) => {
+        const turn = await admittedTurn(tx);
+        return turn ? taskFor(tx, turn.taskId) : null;
+      },
+      stage: async (tx, task) => {
+        const latest = await conversationFor(state, tx, actor, id, true);
+        const receipt = await requestFor(tx, actor, key, "chat.send", { id, ...input });
+        if (receipt.existing)
+          throw new DomainError("REVISION_CONFLICT", "Turn already exists", 409);
+        if (latest.revision !== input.expectedRevision)
+          throw new DomainError("REVISION_CONFLICT", "Conversation changed", 409);
+        if (latest.revision >= AGENT_CHAT_LIMITS.turns)
+          throw new DomainError("CHAT_LIMIT", "Turn capacity exceeded", 409);
+        const context = await chatHistory(tx, id);
+        const turnId = randomUUID();
+        await tx.insert(schema.agentChatTurns).values({
+          id: turnId,
+          conversationId: id,
+          taskId: task.id,
+          sequence: latest.revision + 1,
+          partialText: "",
+          vendorSequence: -1,
+          ...context,
+        });
+        await tx
+          .update(schema.agentConversations)
+          .set({ revision: latest.revision + 1, updatedAt: state.now() })
+          .where(eq(schema.agentConversations.id, id));
+        await recordRequest(tx, state.request, key, receipt.digest, turnId, "chat.send");
+        await appendAudit(
+          tx,
+          actor,
+          task.projectId,
+          "agent.turn.created",
+          `Created turn ${turnId} linking task ${task.id}`,
+        );
+        await chatEvent(state, tx, id, turnId, "turn.created");
+      },
     },
   );
   return chatDetail(state, actor, id);

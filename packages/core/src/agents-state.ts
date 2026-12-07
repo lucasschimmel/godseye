@@ -8,8 +8,11 @@ import {
 } from "@godseye/contracts";
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import catalog from "../../../infra/hermes/catalog.json" with { type: "json" };
+import type { AgentAdmissionGate } from "./agent-controls.js";
 import { chatTaskEvent } from "./agents-chat-state.js";
+import { DEFAULT_SKILL_SELECTION, isPinnedSkill, resolveSkill } from "./agents-grounding-skills.js";
+import type { GroundingSources } from "./agents-grounding-sources.js";
+import { agentProvider } from "./agents-pricing.js";
 import type { AgentProvider, AgentProviderRequest } from "./agents-provider.js";
 import { DomainError } from "./errors.js";
 import { environmentFor, type FoundationState } from "./foundation-data.js";
@@ -20,7 +23,6 @@ import { assertProjectMutable } from "./project-lifecycle-view.js";
 
 export const AGENTS_ADAPTER_ID = "local.hermes";
 export const AGENT_TOOL = "agent.model";
-export const AGENT_DESTINATION = "api.openai.com";
 export const AGENT_TERMINAL = ["succeeded", "failed", "cancelled"];
 export interface AgentOptions {
   provider?: AgentProvider;
@@ -28,14 +30,21 @@ export interface AgentOptions {
   now?: () => Date;
   pollMs?: number;
   timeoutMs?: (seconds: number) => number;
+  /** Owner kill switch; omitted means admission is always running. */
+  controls?: AgentAdmissionGate;
+  /** Optional read-only knowledge for chat grounding; absent sources degrade to "unavailable". */
+  grounding?: GroundingSources;
 }
 export interface AgentState {
+  grounding?: GroundingSources;
   store: Store;
   now: () => Date;
   foundation: FoundationEngine;
   request: FoundationState;
   provider?: AgentProvider;
   toolExecutor?: AgentToolExecutor;
+  /** Rechecked under the write lock so a pause between the early check and commit is honoured. */
+  controls?: AgentAdmissionGate;
   pollMs: number;
   timeoutMs: (seconds: number) => number;
   calls: Map<string, Promise<unknown>>;
@@ -44,11 +53,8 @@ export interface AgentState {
 }
 export type ProfileRow = typeof schema.agentProfiles.$inferSelect;
 export type TaskRow = typeof schema.agentTasks.$inferSelect;
-export const skill = {
-  id: "godseye-context" as const,
-  version: "1.0.0" as const,
-  sha256: catalog.skills[0]?.files["SKILL.md"] ?? "",
-};
+/** Default bootstrap skill pinned to its exact catalog digest. */
+export const skill = resolveSkill("operations", DEFAULT_SKILL_SELECTION);
 export const agentActor = (projectId: string): Actor => ({
   id: "hermes-worker",
   kind: "service",
@@ -61,6 +67,7 @@ export function profileHash(
     | "projectId"
     | "environmentId"
     | "role"
+    | "provider"
     | "model"
     | "limits"
     | "revision"
@@ -76,6 +83,7 @@ export function profileHash(
     projectId,
     environmentId,
     role,
+    provider,
     model,
     limits,
     revision,
@@ -95,6 +103,8 @@ export function profileHash(
     environmentRevision,
     skill: exactSkill,
     ...(toolPolicy ? { toolPolicy } : {}),
+    // OpenAI is omitted so every hash computed before ADR-026 stays valid.
+    ...(provider !== "openai" ? { provider } : {}),
   });
 }
 export function profileView(
@@ -107,6 +117,7 @@ export function profileView(
     projectId: row.projectId,
     environmentId: row.environmentId,
     role: row.role,
+    provider: row.provider,
     model: row.model,
     limits: row.limits,
     ...(row.toolPolicy ? { toolPolicy: row.toolPolicy } : {}),
@@ -211,7 +222,7 @@ export async function currentProfile(state: AgentState, tx: DatabaseAccess, row:
     row.hash !== profileHash(row, row.toolPolicy) ||
     row.projectRevision !== project.revision ||
     row.environmentRevision !== environment.revision ||
-    fingerprint(row.skill) !== fingerprint(skill)
+    !isPinnedSkill(row.skill, row.role)
   )
     throw new DomainError("AGENT_PROFILE_STALE", "Agent profile policy or target changed", 409);
   if (row.paused) throw new DomainError("AGENT_PROFILE_PAUSED", "Agent profile is paused", 409);
@@ -284,6 +295,7 @@ export function providerRequest(task: TaskRow): AgentProviderRequest {
     taskId: task.id,
     profile: {
       ...profile,
+      provider: agentProvider(profile),
       tools: task.toolGrant?.policy.tools ?? [],
       limits: {
         ...profile.limits,
@@ -298,6 +310,7 @@ export function providerRequest(task: TaskRow): AgentProviderRequest {
       task.deadline ??
       new Date(task.createdAt.getTime() + task.profileSnapshot.limits.timeoutSeconds * 1000)
     ).toISOString(),
+    ...(task.price ? { price: task.price } : {}),
     ...(task.toolGrant
       ? { toolGrant: task.toolGrant, toolPolicyHash: fingerprint(task.toolGrant) }
       : {}),

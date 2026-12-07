@@ -1,4 +1,5 @@
 import {
+  type AgentChatGrounding,
   AgentConversationDetail,
   type AgentConversationDetailView,
   type AgentConversationView,
@@ -9,6 +10,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { api } from "@/lib/api";
+import { GroundingSelect } from "./agents-chat-grounding";
 import { AgentsChatOutputs } from "./agents-chat-outputs";
 import { useAgentChatStream } from "./agents-chat-stream";
 import { AgentsChatTranscript } from "./agents-chat-transcript";
@@ -25,6 +27,8 @@ export function AgentsChat({
   disabled,
   fresh,
   toolsAvailable = false,
+  initialInput,
+  initialGrounding,
 }: {
   profiles: AgentProfileView[];
   projects: ProjectDTO[];
@@ -32,19 +36,29 @@ export function AgentsChat({
   disabled: boolean;
   fresh: boolean;
   toolsAvailable?: boolean;
+  /** Seeds the composer draft (deep link from another screen). */
+  initialInput?: string;
+  /** Seeds the composer context choice (deep link from another screen). */
+  initialGrounding?: AgentChatGrounding;
 }) {
   const [selected, select] = useState("");
   const formId = useId();
   const [profileId, setProfile] = useState("");
   const [title, setTitle] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [groundings, setGroundings] = useState<Record<string, AgentChatGrounding>>({});
   const [failure, setFailure] = useState("");
   const [sendIntentions, setSendIntentions] = useState<
     Record<
       string,
       {
         id: string;
-        body: { input: string; expectedRevision: number; toolGrant?: AgentTaskToolSelection };
+        body: {
+          input: string;
+          expectedRevision: number;
+          toolGrant?: AgentTaskToolSelection;
+          grounding?: AgentChatGrounding;
+        };
       }
     >
   >({});
@@ -55,8 +69,11 @@ export function AgentsChat({
     enabled: typeof window !== "undefined",
   });
   const id = selected || list.data?.conversations[0]?.id || "";
-  const input = drafts[id] ?? "";
+  const input = drafts[id] ?? initialInput ?? "";
   const setInput = (value: string) => setDrafts((old) => ({ ...old, [id]: value }));
+  const grounding = groundings[id] ?? initialGrounding ?? "none";
+  const setGrounding = (value: AgentChatGrounding) =>
+    setGroundings((old) => ({ ...old, [id]: value }));
   const sendIntention = sendIntentions[id];
   const setSendIntention = (value: typeof sendIntention | null) =>
     setSendIntentions((old) => {
@@ -129,6 +146,7 @@ export function AgentsChat({
               input,
               expectedRevision: detail.data.conversation.revision,
               ...(toolGrant ? { toolGrant } : {}),
+              ...(grounding !== "none" ? { grounding } : {}),
             },
           };
     const frozen = structuredClone(intention);
@@ -253,6 +271,12 @@ export function AgentsChat({
                   profile={profile}
                   mode="message"
                   available={toolsAvailable}
+                  disabled={disabled || !fresh || busy || readOnly || retryingSend}
+                />
+                <GroundingSelect
+                  id={`${formId}-grounding`}
+                  value={grounding}
+                  onChange={setGrounding}
                   disabled={disabled || !fresh || busy || readOnly || retryingSend}
                 />
                 <div className="chat-compose-footer">

@@ -9,7 +9,37 @@ import { enrollConsoleOwner } from "./owner-fixture.js";
 test.use({ timezoneId: "Europe/Paris" });
 test.beforeEach(async ({ page, baseURL }, testInfo) => {
   await enrollConsoleOwner(page, baseURL, testInfo.project.metadata);
+  await reviewDefaultModelPrice(page);
 });
+
+/** ADR-026: profiles require a reviewed, unexpired price for their provider and model. */
+async function reviewDefaultModelPrice(page: Page) {
+  const status = await page.evaluate(async (key) => {
+    const now = Date.now();
+    const response = await fetch("/api/v1/usage/prices", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": key },
+      body: JSON.stringify({
+        provider: "openai",
+        model: "gpt-6-luna",
+        currency: "USD",
+        revision: `e2e-${key}`,
+        source: "operator-reviewed-e2e-fixture",
+        reviewedAt: new Date(now - 60_000).toISOString(),
+        expiresAt: new Date(now + 86_400_000).toISOString(),
+        ratesMicrosPerMillion: {
+          input: 100_000,
+          output: 500_000,
+          cacheRead: null,
+          cacheWrite: null,
+          reasoning: null,
+        },
+      }),
+    });
+    return response.status;
+  }, randomUUID());
+  expect(status).toBeLessThan(300);
+}
 
 test("T-AC-771 saves an actual owner tool ceiling while unavailable execution keeps task rights disabled", async ({
   page,

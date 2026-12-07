@@ -178,4 +178,6 @@ export * from "./orchestration-schema.js";
 export * from "./owner-schema.js";
 export * from "./protection-schema.js";
 export * from "./recovery-schema.js";
+export * from "./security-schema.js";
 export * from "./usage-schema.js";
+export * from "./watch-schema.js";

@@ -2,7 +2,60 @@ import { z } from "zod";
 import { AgentTaskToolSelection, AgentToolName, AgentToolPolicy } from "./agents-tools.js";
 
 export const AGENT_ROLES = ["operations", "security", "research-marketing"] as const;
+/** Historical single-model allowlist; the selectable catalog is now the reviewed usage prices (ADR-026). */
 export const AGENT_MODELS = ["gpt-6-luna"] as const;
+/** Model providers Hermes may reach through the trusted egress broker (ADR-026). */
+export const AGENT_PROVIDERS = ["openai", "anthropic", "gemini", "mistral", "openrouter"] as const;
+export type AgentProviderName = (typeof AGENT_PROVIDERS)[number];
+/** The one fixed HTTPS destination per provider; grants and plans record it instead of a constant. */
+export const AGENT_PROVIDER_HOSTS = {
+  openai: "api.openai.com",
+  anthropic: "api.anthropic.com",
+  gemini: "generativelanguage.googleapis.com",
+  mistral: "api.mistral.ai",
+  openrouter: "openrouter.ai",
+} as const satisfies Record<AgentProviderName, string>;
+/** Bounded identifier shared with usage labels (model names, revisions, provider ids). */
+export const BoundedLabel = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(/^[A-Za-z0-9._:/-]+$/);
+/** Model name: a bounded label starting with an alphanumeric character (the broker uses the same rule). */
+export const ModelLabel = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/);
+/** Upper rate bound shared with the broker: USD 10,000 per million tokens. */
+export const AGENT_MAX_RATE_MICROS_PER_MILLION = 10_000_000_000;
+const Rate = z.number().int().positive().max(AGENT_MAX_RATE_MICROS_PER_MILLION);
+/** Reviewed price frozen at admission; the broker derives its allowance and reservation from it. */
+export const AgentModelPrice = z
+  .object({
+    priceId: z.string().uuid(),
+    inputMicrosPerMillion: Rate,
+    outputMicrosPerMillion: Rate,
+  })
+  .strict();
+export type AgentModelPriceView = z.infer<typeof AgentModelPrice>;
+/** One selectable (provider, model) pair: a reviewed, unexpired usage price exists for it. */
+export const AgentModelOption = AgentModelPrice.extend({
+  provider: z.enum(AGENT_PROVIDERS),
+  model: ModelLabel,
+  expiresAt: z.string().datetime(),
+}).strict();
+export type AgentModelOptionView = z.infer<typeof AgentModelOption>;
+/** Reviewed first-party skills; the exact version digest is pinned by infra/hermes/catalog.json. */
+export const AGENT_SKILL_IDS = [
+  "godseye-context",
+  "godseye-security",
+  "godseye-concierge",
+  "godseye-research",
+] as const;
+export type AgentSkillId = (typeof AGENT_SKILL_IDS)[number];
+const SkillVersion = z.string().regex(/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/);
+/** Owner choice of one catalog skill at profile creation/configuration (default: context). */
+export const AgentSkillSelection = z
+  .object({ id: z.enum(AGENT_SKILL_IDS), version: SkillVersion })
+  .strict();
+export type AgentSkillSelectionInput = z.infer<typeof AgentSkillSelection>;
 export const AGENT_STATES = [
   "queued",
   "running",
@@ -14,6 +67,7 @@ export const AGENT_STATES = [
   "reconciling",
 ] as const;
 export const AGENT_DEFAULTS = {
+  provider: "openai",
   model: "gpt-6-luna",
   maxOutputTokens: 1024,
   timeoutSeconds: 120,
@@ -39,9 +93,12 @@ export const AgentLimits = z
 export type AgentLimitsInput = z.infer<typeof AgentLimits>;
 export const AgentProfileConfiguration = z
   .object({
-    model: z.enum(AGENT_MODELS),
+    /** Omitted: "openai" at creation, the current provider on reconfiguration. */
+    provider: z.enum(AGENT_PROVIDERS).optional(),
+    model: ModelLabel,
     limits: AgentLimits,
     toolPolicy: AgentToolPolicy.nullable().optional(),
+    skill: AgentSkillSelection.optional(),
   })
   .strict();
 function profilePolicy(
@@ -87,7 +144,8 @@ export const AgentProfile = z
     projectId: Id,
     environmentId: Id,
     role: z.enum(AGENT_ROLES),
-    model: z.enum(AGENT_MODELS),
+    provider: z.enum(AGENT_PROVIDERS).default("openai"),
+    model: ModelLabel,
     limits: AgentLimits,
     toolPolicy: AgentToolPolicy.optional(),
     revision: Revision,
@@ -99,8 +157,8 @@ export const AgentProfile = z
     activeTaskId: Id.nullable(),
     skill: z
       .object({
-        id: z.literal("godseye-context"),
-        version: z.literal("1.0.0"),
+        id: z.enum(AGENT_SKILL_IDS),
+        version: SkillVersion,
         sha256: z.string().regex(/^[a-f0-9]{64}$/),
       })
       .strict(),
@@ -168,7 +226,8 @@ export const AgentOverview = z
     profiles: z.array(AgentProfile).max(64),
     tasks: z.array(AgentTask).max(100),
     roles: z.array(z.enum(AGENT_ROLES)),
-    models: z.array(z.enum(AGENT_MODELS)),
+    models: z.array(ModelLabel).max(500),
+    catalog: z.array(AgentModelOption).max(500),
     defaults: AgentLimits,
     tools: z.array(AgentToolName).max(5),
   })

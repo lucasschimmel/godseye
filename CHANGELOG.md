@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Multi-provider Hermes models (ADR-026)
+
+- Agent profiles choose a provider (OpenAI, Anthropic, Google Gemini, Mistral, OpenRouter) and a model; only pairs with a reviewed, unexpired usage price are selectable (`AGENT_MODEL_UNPRICED`), and profiles whose limits cannot afford one attempt are refused (`AGENT_MODEL_UNAFFORDABLE`).
+- The egress broker targets one fixed host per provider, translates natively to the Anthropic Messages API, forwards only an allowlist of request fields, and reserves cost from the task's frozen price instead of hardcoded rates.
+- One OpenBao binding per provider (`p19-hermes-binding-write.sh --provider`); keys are selected by project, environment, role and provider.
+- Migration `0033_agent_providers`; control API `1.25.0`.
+
+### Hermes agent platform: CVE watch, CVE archive, watches, grounding, pull requests
+
+- Owner API `1.24.0`, migrations `0031_security_knowledge.sql` and `0032_watches.sql`. Plan: [Hermes agent platform](docs/plan/hermes-agent-platform.md); decisions ADR-022 to ADR-025.
+- **Vulnerability knowledge plane** (ADR-022): inventory snapshots per asset (images, repositories, platform, hosts) from lockfiles (`bun.lock`, `package-lock.json`, `pnpm-lock.yaml`, `requirements.txt`, `Cargo.lock`, `go.sum`), CycloneDX SBOMs and `dpkg-query`; OSV advisories, CISA KEV and FIRST EPSS signals; deterministic findings (semver, PEP 440, dpkg ordering) with computed priorities P1–P4, waivers with mandatory expiry and automatic `fixed` on a clean snapshot. `POST /security/inventory` accepts up to 8 MiB.
+- **CVE archive**: one durable dossier per CVE with an append-only history of OSV, NVD, CISA KEV, EPSS and CERT-FR sources and analyses (deterministic, Hermes, owner). CERT-FR avis/alertes and KEV entries are stored as bulletins linked to CVEs.
+- **Public feeds**: one guarded client (https, fixed host allowlist, no cross-host redirects, byte/time caps, fixed failure codes). Enabled in server mode, or locally with `GODSEYE_SECURITY_FEEDS=on`; optional `GODSEYE_NVD_API_KEY_FILE`. See [security feeds](docs/development/security-feeds.md).
+- **Watch engine** (ADR-023): built-in watches (advisory sync, CERT-FR bulletins, inventory refresh, CVE matching, Hermes CVE triage, dependency freshness, platform releases) and owner-defined research watches; schedules, run now, run history, per-run and 30-day budgets, delta-only Discord notifications and immediate alerts for new P1 findings. Agent **kill switch** pausing every new agent, coding, plan and watch admission.
+- **Hermes** (ADR-024): chat turns may request a deterministic read-only `security` or `platform` context pack (untrusted, bounded, frozen in the turn hash); new reviewed skills `godseye-security`, `godseye-concierge`, `godseye-research`.
+- **Coding** (ADR-025): plans may dispatch up to four ready steps in parallel; GitHub lockfile reads for project inventory; owner-approved pull requests from a successful coding task on a new `godseye/fix-*` branch (requires granting the App `contents: write` and `pull_requests: write`).
+- **Console**: Hermès views Veilles, Sécurité and Archive CVE, the kill switch in the header, context selector in the chat, mobile bottom bar.
+- **Infra**: `p19-activate-hermes.sh` (server activation with a dedicated read-only bindings AppRole), `p19-hermes-binding-write.sh`, daily inventory collectors with systemd timers, CycloneDX SBOM per app build archived by Jenkins. Runbook: [Hermes activation](docs/operations/hermes-activation.md).
+
 ### Notification adapters and Discord
 
 - Owner API `1.23.0`, migration `0030_notification_adapters.sql`: notification channels are an adapter system. `kind` is now `webhook` (the classic signed JSON channel, unchanged) or `discord` (incoming webhook, only `https://discord.com|discordapp.com/api/webhooks/<id>/<token>`). Adding email, Telegram or WhatsApp later means adding one adapter. Discord messages are one embed (title, severity colour, project, short facts), sent with `?wait=true`, mentions disabled and Discord's limits enforced; confirmed only on 2xx. HTTP 429 honours `Retry-After` within the bounded retry policy, otherwise ends as the new failure reason `RATE_LIMITED`. The webhook URL is sealed; views carry only the host and the last 4 characters of the id (`hint`).

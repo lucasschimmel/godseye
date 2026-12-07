@@ -1,0 +1,47 @@
+# Installed by p19-install-inventory-collectors.sh platform (godseye-pro only).
+# Reads the deployed checkout's bun.lock and HEAD commit (read-only) and writes one JSON document to
+# /var/lib/godseye-inventory-platform (StateDirectory). Run it after each deploy as well:
+#   systemctl start godseye-inventory-platform.service
+[Unit]
+Description=G.O.D.S.E.Y.E platform lockfile inventory (read-only)
+Documentation=file:///opt/godseye/docs/operations/hermes-activation.md
+ConditionPathExists=/opt/godseye/bun.lock
+
+[Service]
+Type=oneshot
+User=godseye
+Group=godseye
+StateDirectory=godseye-inventory-platform
+StateDirectoryMode=0750
+EnvironmentFile=-/etc/godseye/inventory.env
+Environment=GODSEYE_WORKSPACE=/opt/godseye
+Environment=HOME=/var/lib/godseye-inventory-platform
+Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
+ExecStart=/usr/local/lib/godseye/godseye-inventory-platform
+UMask=0027
+TimeoutStartSec=120
+Nice=10
+# Hardening: the checkout is read-only (ProtectSystem=strict); only the state directory is writable.
+# No MemoryDenyWriteExecute: the JavaScript runtime needs a JIT.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/opt/godseye
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
