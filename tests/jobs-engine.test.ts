@@ -109,6 +109,36 @@ describe("durable job registry and runs", () => {
     await fixture.work();
     expect((await fixture.infrastructure.jobs.overview(fixture.freshOwner())).runs).toHaveLength(0);
   });
+  it("refuses pause, resume, trigger and cancel from a stale owner session without changing anything", async () => {
+    const stale = { ...fixture.freshOwner(), authenticatedAt: "2020-01-01T00:00:00.000Z" };
+    const definition = await fixture.register();
+    const run = await fixture.trigger(definition.id, definition.revision, "stale-cancel-0001");
+    const jobs = fixture.infrastructure.jobs;
+    const refusals = [
+      jobs.pause(stale, definition.id, definition.revision, randomUUID()),
+      jobs.resume(stale, definition.id, definition.revision, randomUUID()),
+      jobs.trigger(
+        stale,
+        definition.id,
+        { expectedRevision: definition.revision, dedupeKey: "stale-trigger-0001" },
+        randomUUID(),
+      ),
+      jobs.cancel(stale, run.id, { reason: "stale session" }, randomUUID()),
+    ];
+    for (const refusal of refusals)
+      await expect(refusal).rejects.toMatchObject({ code: "STEP_UP_REQUIRED" });
+    const overview = await jobs.overview(fixture.freshOwner());
+    expect(overview.definitions[0]).toMatchObject({ paused: false, revision: definition.revision });
+    expect(overview.runs).toHaveLength(1);
+    expect((await fixture.state(run.id)).state).toBe("queued");
+    const cancelled = await jobs.cancel(
+      fixture.freshOwner(),
+      run.id,
+      { reason: "confirmed owner" },
+      randomUUID(),
+    );
+    expect(cancelled.state).toBe("cancelled");
+  });
   it("runs a cron fire exactly once under duplicate scheduler ticks", async () => {
     const definition = await fixture.register({ trigger: { kind: "cron", cron: "*/5 * * * *" } });
     fixture.clock.advance(5 * 60_000);

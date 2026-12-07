@@ -9,7 +9,7 @@ import { type DatabaseAccess, schema } from "@godseye/store";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { DomainError, parseInput } from "./errors.js";
-import { recordRequest, requestFor } from "./foundation-data.js";
+import { assertFresh, recordRequest, requestFor } from "./foundation-data.js";
 import {
   activeCell,
   assertJobsConfigured,
@@ -20,7 +20,7 @@ import {
   runView,
 } from "./jobs-state.js";
 import { appendAudit, write } from "./journal.js";
-import { type Actor, assertOwner, assertProjectAccess } from "./policy.js";
+import { type Actor, assertProjectAccess } from "./policy.js";
 
 export interface NewRun {
   definition: typeof schema.jobDefinitions.$inferSelect;
@@ -102,7 +102,7 @@ export async function triggerJob(
   input: TriggerJobInput,
   key: string,
 ): Promise<JobRunView> {
-  assertOwner(actor);
+  assertFresh(actor, state.request);
   const data = parseInput(TriggerJob, input);
   return write(state.store, async (tx) => {
     const receipt = await requestFor(tx, actor, key, "job.trigger", { id, ...data });
@@ -188,7 +188,7 @@ export async function cancelJobRun(
   input: { reason: string },
   key: string,
 ): Promise<JobRunView> {
-  assertOwner(actor);
+  assertFresh(actor, state.request);
   const data = parseInput(CancelJobRun, input);
   const before = await write(state.store, async (tx) => {
     const receipt = await requestFor(tx, actor, key, "job.cancel", { id, ...data });

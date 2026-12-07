@@ -17,7 +17,7 @@ import {
   type JobState,
 } from "./jobs-state.js";
 import { appendAudit, fingerprint, write } from "./journal.js";
-import { type Actor, assertOwner } from "./policy.js";
+import type { Actor } from "./policy.js";
 
 function fireFor(state: JobState, trigger: RegisterJobDefinitionInput["trigger"], paused: boolean) {
   if (trigger.kind !== "cron" || paused) return null;
@@ -147,7 +147,7 @@ export async function changeJobPause(
   pause: boolean,
   key: string,
 ): Promise<JobDefinitionView> {
-  assertOwner(actor);
+  assertFresh(actor, state.request);
   const kind = pause ? "job.pause" : "job.resume";
   return write(state.store, async (tx) => {
     const receipt = await requestFor(tx, actor, key, kind, { id, expectedRevision });

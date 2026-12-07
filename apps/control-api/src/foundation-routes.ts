@@ -82,11 +82,14 @@ export function registerFoundationRoutes(app: Hono<ControlEnvironment>, engine?:
   app.get(`${base}/foundation/runs/:id`, async (c) =>
     c.json(await service().getRun(c.get("actor"), HttpId.parse(c.req.param("id")))),
   );
-  for (const action of ["cancel", "reconcile"] as const)
+  for (const [action, command] of [
+    ["cancel", "cancelAsOwner"],
+    ["reconcile", "reconcileAsOwner"],
+  ] as const)
     app.post(`${base}/foundation/runs/:id/${action}`, async (c) => {
       EmptyRequest.parse(await c.req.json());
       return c.json(
-        await service()[action](
+        await service()[command](
           c.get("actor"),
           HttpId.parse(c.req.param("id")),
           IdempotencyKey.parse(c.req.header("idempotency-key")),
