@@ -1,0 +1,12 @@
+# Daily OS package inventory; Persistent catches up after downtime, the random delay spreads machines.
+[Unit]
+Description=G.O.D.S.E.Y.E daily OS package inventory
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=2h
+Persistent=true
+AccuracySec=5min
+
+[Install]
+WantedBy=timers.target

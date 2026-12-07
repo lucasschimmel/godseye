@@ -156,7 +156,7 @@ jobs:
                   }
                 }
                 post {
-                  success { archiveArtifacts artifacts: 'evidence.json,trivy.json', allowEmptyArchive: false }
+                  success { archiveArtifacts artifacts: 'evidence.json,trivy.json,sbom.cdx.json,sbom.json', allowEmptyArchive: false }
                 }
               }
             '''.stripIndent())

@@ -56,6 +56,17 @@ trivy --cache-dir "${CACHE}" image --image-src docker --scanners vuln --format j
 DB_DIGEST="sha256:$(sha256sum "${CACHE}/db/trivy.db" | cut -d' ' -f1)"
 TRIVY_VERSION="$(trivy --version | head -n1 | sed 's/^Version: //')"
 
+# Full package list of the same image as a CycloneDX SBOM (inventory source for the knowledge plane).
+# It reuses the database the scan above used (--skip-db-update), so both describe the same DB digest.
+# evidence.json is strictly validated by the controller (JenkinsEvidenceDocument), so the SBOM is a
+# separate artifact; sbom.json binds its digest to the image digest for later verification.
+trivy --cache-dir "${CACHE}" image --image-src docker --skip-db-update --scanners vuln \
+  --format cyclonedx --output "${OUT}/sbom.cdx.json" "${REPO}@${DIGEST}"
+SBOM_DIGEST="sha256:$(sha256sum "${OUT}/sbom.cdx.json" | cut -d' ' -f1)"
+jq -n --arg format cyclonedx --arg sd "${SBOM_DIGEST}" --arg digest "${DIGEST}" --arg dbd "${DB_DIGEST}" \
+  '{ version: 1, format: $format, file: "sbom.cdx.json", digest: $sd, imageDigest: $digest,
+     databaseDigest: $dbd }' >"${OUT}/sbom.json"
+
 # The controller re-verifies digest and size against the registry; this document is only a claim.
 # Only checks that actually ran are listed: a policy requiring any other check name fails closed.
 jq -n --arg digest "${DIGEST}" --arg commit "${ACTUAL_COMMIT}" --arg dbd "${DB_DIGEST}" --arg tv "${TRIVY_VERSION}" \

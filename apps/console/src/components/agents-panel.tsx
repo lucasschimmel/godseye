@@ -5,8 +5,10 @@ import { RefreshCw } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, isStepUpRequired, resource } from "@/lib/api";
 import { runtimeHeading } from "@/lib/deployment";
+import type { HermesGrounding } from "@/lib/hermes-search";
 import { confirmIdentity, MANUAL_STEP_UP } from "@/lib/step-up";
 import { useDeployment } from "@/lib/use-deployment";
+import "@/styles/hermes-platform.css";
 import { AgentsChat } from "./agents-chat";
 import { AgentsCoding } from "./agents-coding";
 import { AGENT_REFRESH_MS, type AgentPost } from "./agents-labels";
@@ -16,13 +18,20 @@ import { AgentsProfiles } from "./agents-profiles";
 import { AgentsTaskForm } from "./agents-task-form";
 import { AgentsTaskHistory } from "./agents-task-history";
 import { HermesMark, StatusPill } from "./ds/viz";
+import { HermesArchive } from "./hermes-archive";
+import { HermesControls } from "./hermes-controls";
+import { HermesSecurity } from "./hermes-security";
+import { HermesWatches } from "./hermes-watches";
 import { Failure, Loading } from "./shared";
 import { Button } from "./ui/button";
 
 export const HERMES_VIEWS = {
   conversations: "Conversations",
-  plans: "Plans",
+  veilles: "Veilles",
+  securite: "Sécurité",
+  archive: "Archive CVE",
   taches: "Tâches",
+  plans: "Plans",
   code: "Code",
   profils: "Profils",
 } as const;
@@ -34,7 +43,21 @@ const ACTIVE_TASKS = new Set(["queued", "running", "cancel_requested"]);
  * Hermes workspace. One shared, idempotent `post` serves every view; a refused sensitive action
  * opens the passkey sheet and is retried once with the same idempotency key.
  */
-export function AgentsPanel({ view }: { view: HermesView }) {
+export function AgentsPanel({
+  view,
+  prefill,
+  grounding,
+  finding,
+  cve,
+}: {
+  view: HermesView;
+  /** Composer seed and grounding from `/hermes?prefill=…&grounding=…` (conversations view). */
+  prefill?: string;
+  grounding?: HermesGrounding;
+  /** Finding opened in the security view; CVE dossier opened in the archive view. */
+  finding?: string;
+  cve?: string;
+}) {
   const overview = useQuery({
     ...resource<AgentOverviewView>("agents", "/agents"),
     refetchInterval: AGENT_REFRESH_MS,
@@ -161,6 +184,7 @@ export function AgentsPanel({ view }: { view: HermesView }) {
             </Link>
           ))}
         </nav>
+        <HermesControls post={post} disabled={disabled} />
         <Button
           variant="ghost"
           size="icon"
@@ -184,7 +208,7 @@ export function AgentsPanel({ view }: { view: HermesView }) {
           <Failure error={mutation.error} />
         </div>
       )}
-      {!available && view !== "profils" && (
+      {!available && !["profils", "securite", "archive"].includes(view) && (
         <p className="callout hermes-notice">
           <span>
             <b>Runtime non connecté.</b> Les profils se configurent ; les lancements restent bloqués
@@ -211,7 +235,35 @@ export function AgentsPanel({ view }: { view: HermesView }) {
           disabled={disabled}
           fresh
           toolsAvailable={data.tools.length > 0}
+          initialInput={prefill}
+          initialGrounding={grounding}
         />
+      )}
+      {view === "veilles" && (
+        <div className="hermes-pad">
+          <HermesWatches
+            profiles={data.profiles}
+            projects={projects.data}
+            post={post}
+            disabled={disabled}
+          />
+        </div>
+      )}
+      {view === "securite" && (
+        <div className="hermes-pad">
+          <HermesSecurity
+            key={finding ?? ""}
+            projects={projects.data}
+            post={post}
+            disabled={disabled}
+            initialFinding={finding}
+          />
+        </div>
+      )}
+      {view === "archive" && (
+        <div className="hermes-pad">
+          <HermesArchive key={cve ?? ""} post={post} disabled={disabled} initialCve={cve} />
+        </div>
       )}
       {view === "plans" && (
         <div className="hermes-pad">

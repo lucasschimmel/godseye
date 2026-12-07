@@ -107,6 +107,8 @@ export async function admitCoding(
       409,
     );
   const task = await write(state.store, async (tx) => {
+    // Serialized with the kill switch update by the control lock: a committed pause always wins.
+    await state.controls?.assertRunning(tx);
     await delegated?.authorize(tx);
     const receipt = await requestFor(tx, actor, key, "coding.admit", input);
     if (receipt.existing) return (await codingTaskFor(tx, receipt.existing.resourceId)).task;

@@ -67,7 +67,7 @@ skills=find_all_skills()
 names=sorted(item['name'] for item in skills)
 assert cli == set(), 'CLI tools were enabled'
 assert api == set(), 'API tools were enabled'
-assert names == ['godseye-context'], 'Unreviewed skills were visible'
+assert names == ['godseye-concierge', 'godseye-context', 'godseye-research', 'godseye-security'], 'Unreviewed skills were visible'
 assert config['model']['provider'] == 'openai'
 assert config['model']['default'] == 'UNCONFIGURED'
 assert config['curator']['enabled'] is False
@@ -86,7 +86,8 @@ print(json.dumps({'skills':names,'cliTools':len(cli),'apiTools':len(api),'networ
                     self.assertEqual(result.returncode, 0, f"Role {role}: {result.stderr[-4000:]}")
                     evidence = json.loads(result.stdout.strip().splitlines()[-1])
                     self.assertEqual(evidence, {
-                        "skills": ["godseye-context"], "cliTools": 0, "apiTools": 0,
+                        "skills": ["godseye-concierge", "godseye-context", "godseye-research", "godseye-security"],
+                        "cliTools": 0, "apiTools": 0,
                         "network": "denied", "modelCalls": 0,
                     })
                     manifest = json.loads((Path(record["home"]) / "snapshot.json").read_bytes())

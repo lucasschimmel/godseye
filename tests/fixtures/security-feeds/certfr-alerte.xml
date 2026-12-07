@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Alertes - CERT-FR</title>
+    <link>https://www.cert.ssi.gouv.fr/alerte/</link>
+    <item>
+      <title><![CDATA[Vulnérabilité dans Ivanti Connect Secure]]></title>
+      <link>https://www.cert.ssi.gouv.fr/alerte/CERTFR-2026-ALE-014/</link>
+      <description>Une vulnérabilité activement exploitée a été découverte.</description>
+      <pubDate>Sat, 06 Dec 2026 07:45:00 +0100</pubDate>
+      <guid>https://www.cert.ssi.gouv.fr/alerte/CERTFR-2026-ALE-014/</guid>
+    </item>
+  </channel>
+</rss>

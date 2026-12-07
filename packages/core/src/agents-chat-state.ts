@@ -7,6 +7,7 @@ import {
 } from "@godseye/contracts";
 import { type DatabaseAccess, schema } from "@godseye/store";
 import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { parseGroundedInput } from "./agents-grounding-pack.js";
 import { type AgentState, currentProfile, profileFor, taskFor } from "./agents-state.js";
 import { DomainError } from "./errors.js";
 import { write } from "./journal.js";
@@ -105,7 +106,8 @@ export async function chatHistory(tx: DatabaseAccess, conversationId: string) {
       task.output !== null
     )
       pairs.push([
-        { role: "user", content: task.input },
+        // Grounding context is per-turn evidence; only the owner message carries into history.
+        { role: "user", content: parseGroundedInput(task.input).message },
         { role: "assistant", content: task.output },
       ]);
   }

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Avis - CERT-FR</title>
+    <link>https://www.cert.ssi.gouv.fr/avis/</link>
+    <description>Avis de sécurité du CERT-FR</description>
+    <item>
+      <title>Multiples vuln&#233;rabilit&#xE9;s dans OpenSSL &amp; LibreSSL (05 décembre 2026)</title>
+      <link>https://www.cert.ssi.gouv.fr/avis/CERTFR-2026-AVI-1201/</link>
+      <description><![CDATA[<p>De multiples vulnérabilités ont été découvertes dans OpenSSL &amp; LibreSSL. Elles permettent un déni de service (CVE-2026-1234, CVE-2026-56789).</p><script>alert(1)</script>]]></description>
+      <pubDate>Fri, 05 Dec 2026 14:12:00 +0000</pubDate>
+      <guid>https://www.cert.ssi.gouv.fr/avis/CERTFR-2026-AVI-1201/</guid>
+    </item>
+    <item>
+      <title>Vulnérabilité dans Microsoft Edge</title>
+      <link>https://www.cert.ssi.gouv.fr/avis/CERTFR-2026-AVI-1198/</link>
+      <description>Une vuln&#233;rabilit&#233; a &#233;t&#233; d&#233;couverte. Elle permet &lt;b&gt;un contournement&lt;/b&gt; &unknown;.</description>
+      <pubDate>Thu, 04 Dec 2026 09:30:00 +0000</pubDate>
+      <guid>https://www.cert.ssi.gouv.fr/avis/CERTFR-2026-AVI-1198/</guid>
+    </item>
+    <item>
+      <title>Lien hors domaine</title>
+      <link>https://evil.example/avis/CERTFR-2026-AVI-1197/</link>
+      <description>Ne doit pas être retenu (CVE-2026-9999).</description>
+      <pubDate>Thu, 04 Dec 2026 08:00:00 +0000</pubDate>
+      <guid>x</guid>
+    </item>
+  </channel>
+</rss>

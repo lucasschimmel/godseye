@@ -1,4 +1,5 @@
 import type { AgentConversationDetailView } from "@godseye/contracts";
+import { groundingLabel, splitGroundedInput } from "./agents-chat-grounding";
 import { type AgentPost, agentStateLabels } from "./agents-labels";
 import { AgentsToolsHistory } from "./agents-tools-history";
 import { Button } from "./ui/button";
@@ -34,11 +35,18 @@ export function AgentsChatTranscript({
         const live = !["succeeded", "failed", "cancelled"].includes(task.state);
         const uncertain = ["unknown", "cancel_requested", "reconciling"].includes(task.state);
         const text = task.state === "succeeded" ? task.output : turn.partialText;
+        const sent = splitGroundedInput(task.input, !!turn.grounding);
         return (
           <div className="chat-turn" key={turn.id}>
             <article className="chat-message chat-owner">
               <p className="eyebrow">VOUS</p>
-              <div>{task.input}</div>
+              <div>{sent.message}</div>
+              {turn.grounding && sent.context && (
+                <details className="chat-grounding-detail">
+                  <summary className="muted">{groundingLabel(turn.grounding)}</summary>
+                  <pre>{sent.context}</pre>
+                </details>
+              )}
             </article>
             <article className="chat-message chat-assistant">
               <div className="chat-message-meta">

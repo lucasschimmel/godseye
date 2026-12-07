@@ -1,8 +1,10 @@
 import { createVerify, generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  createGithubAppTransports,
   createGithubSourceProvider,
   githubAppAuthorizer,
+  githubAppWriteAuthorizer,
   signGithubAppJwt,
 } from "../apps/control-api/src/delivery/github-app-auth.js";
 
@@ -119,5 +121,41 @@ describe("GitHub App authentication", () => {
     await expect(
       provider.resolve(binding, { branch: "other", pullRequestNumber: null }),
     ).rejects.toMatchObject({ code: "SOURCE_UNAVAILABLE" });
+  });
+
+  it("mints write tokens in a separate cache and keeps read tokens read-only", async () => {
+    const bodies: { permissions: Record<string, string> }[] = [];
+    const request = (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return json(201, {
+        token: `ghs_${bodies.length}`,
+        expires_at: new Date(NOW.getTime() + 3600_000).toISOString(),
+      });
+    }) as unknown as typeof fetch;
+    const options = { request, now: () => NOW };
+    const write = githubAppWriteAuthorizer({ issuer: "1", privateKeyPem }, options);
+    const read = githubAppAuthorizer({ issuer: "1", privateKeyPem }, options);
+    expect(await write(456)).toBe("ghs_1");
+    expect(await read(456, "installation")).toBe("ghs_2");
+    expect(await write(456)).toBe("ghs_1");
+    expect(bodies).toEqual([
+      { permissions: { contents: "write", pull_requests: "write", metadata: "read" } },
+      { permissions: { contents: "read", pull_requests: "read", metadata: "read" } },
+    ]);
+  });
+
+  it("builds a read transport without write authority and a separate write transport", async () => {
+    const request = (async (url: string) =>
+      url.includes("access_tokens")
+        ? new Response("denied", { status: 422 })
+        : json(201, { sha: "a".repeat(40) })) as unknown as typeof fetch;
+    const transports = createGithubAppTransports({ issuer: "1", privateKeyPem }, { request });
+    await expect(transports.read.post("/repos/owner/app/git/blobs", {}, 456)).rejects.toMatchObject(
+      { code: "GITHUB_WRITE_NOT_GRANTED" },
+    );
+    // GitHub refuses to mint a write token for an App lacking the permissions.
+    await expect(
+      transports.write.post("/repos/owner/app/git/blobs", {}, 456),
+    ).rejects.toMatchObject({ code: "GITHUB_WRITE_NOT_GRANTED" });
   });
 });

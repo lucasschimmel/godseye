@@ -87,6 +87,7 @@ import {
   type AdmissionControlView,
   type AdmitDatabaseInput,
   type AdmitInfrastructureInput,
+  type AgentControls,
   type AuditAnchor,
   type AuditExportPage,
   type AuditResponse,
@@ -97,12 +98,19 @@ import {
   type CreateExecutionPlanInput,
   type CreateProjectInput,
   type CreateServiceIdentityInput,
+  type CreateWatchInput,
+  type CveDossierView,
+  CveId,
   type DatabaseAllocationView,
   type DatabaseOverviewView,
   type DatabasePreparationView,
   type DeclareInventoryInput,
+  type DossierPage,
+  type DossierQuery,
   type ExecutionPlanResponse,
   type ExecutionRunResponse,
+  type FindingPage,
+  type FindingQuery,
   type HealthResponse,
   HttpId,
   type InfrastructureAllocation,
@@ -121,11 +129,22 @@ import {
   type RegisterResourceInput,
   type RepositoryConfigurationInput,
   type ResourceResponse,
+  type SecurityAssetView,
+  type SecurityFindingView,
+  type SecurityOverviewView,
   type ServerObservationView,
   type ServiceIdentity,
   type SetAdmissionInput,
+  type SubmitInventoryInput,
+  type UpdateAgentControls,
   type UpdateEnvironmentInput,
+  type UpdateFindingInput,
   type UpdateProjectInput,
+  type UpdateWatchInput,
+  type Watch,
+  type WatchOverviewView,
+  type WatchRun,
+  type WatchRunPage,
 } from "@godseye/contracts";
 import type { z } from "zod";
 import { type ControlClientOptions, controlTransport } from "./transport.js";
@@ -134,6 +153,7 @@ export { ControlContractError } from "@godseye/contracts";
 export { type ControlClientOptions, ControlHttpError } from "./transport.js";
 
 const id = (value: string) => encodeURIComponent(HttpId.parse(value));
+const cveId = (value: string) => encodeURIComponent(CveId.parse(value));
 const identityId = (value: string) => {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(value)) throw new Error("Invalid owner identity object ID");
   return encodeURIComponent(value);
@@ -560,6 +580,40 @@ export function createControlClient(options: ControlClientOptions = {}) {
       );
     },
     auditAnchor: () => request<AuditAnchor>("GET", "/audit/anchor"),
+    securityOverview: () => request<SecurityOverviewView>("GET", "/security"),
+    submitSecurityInventory: (input: SubmitInventoryInput, key: string) =>
+      request<SecurityAssetView>("POST", "/security/inventory", input, key),
+    securityFindings: (query: z.input<typeof FindingQuery> = {}) =>
+      request<z.infer<typeof FindingPage>>("GET", `/security/findings${queryString(query)}`),
+    securityFinding: (value: string) =>
+      request<SecurityFindingView>("GET", `/security/findings/${id(value)}`),
+    updateSecurityFinding: (value: string, input: UpdateFindingInput, key: string) =>
+      request<SecurityFindingView>("POST", `/security/findings/${id(value)}`, input, key),
+    cveDossiers: (query: z.input<typeof DossierQuery> = {}) =>
+      request<z.infer<typeof DossierPage>>("GET", `/security/dossiers${queryString(query)}`),
+    cveDossier: (value: string) =>
+      request<CveDossierView>("GET", `/security/dossiers/${cveId(value)}`),
+    archiveCve: (value: string, key: string) =>
+      request<CveDossierView>("POST", "/security/dossiers", { cveId: CveId.parse(value) }, key),
+    annotateCveDossier: (
+      value: string,
+      input: { expectedRevision: number; text: string },
+      key: string,
+    ) => request<CveDossierView>("POST", `/security/dossiers/${cveId(value)}/notes`, input, key),
+    watches: () => request<WatchOverviewView>("GET", "/watches"),
+    createWatch: (input: CreateWatchInput, key: string) =>
+      request<Watch>("POST", "/watches", input, key),
+    updateWatch: (value: string, input: UpdateWatchInput, key: string) =>
+      request<Watch>("POST", `/watches/${id(value)}`, input, key),
+    runWatch: (value: string, expectedRevision: number, key: string) =>
+      request<WatchRun>("POST", `/watches/${id(value)}/run`, { expectedRevision }, key),
+    watchRuns: (value: string, query: { cursor?: string } = {}) =>
+      request<z.infer<typeof WatchRunPage>>(
+        "GET",
+        `/watches/${id(value)}/runs${queryString(query)}`,
+      ),
+    updateAgentControls: (input: z.input<typeof UpdateAgentControls>, key: string) =>
+      request<AgentControls>("POST", "/agents/controls", input, key),
   };
 }
 export type ControlClient = ReturnType<typeof createControlClient>;

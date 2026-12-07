@@ -24,15 +24,27 @@ import { appendAudit, write } from "./journal.js";
 import type { DelegatedTask } from "./orchestration-delegation.js";
 import { type Actor, assertOwner } from "./policy.js";
 
+export interface LaunchHooks {
+  /** Stages caller rows in the same transaction that inserts the new task. */
+  stage?: (tx: DatabaseAccess, task: TaskRow) => Promise<void>;
+  /**
+   * Resolves a task the caller already admitted under its own receipt, checked under the write
+   * lock before the launch digest so a concurrent retry replays instead of conflicting.
+   */
+  replay?: (tx: DatabaseAccess) => Promise<TaskRow | null>;
+  /** Resumes admission of an already committed task without opening a new write. */
+  existingId?: string;
+  delegated?: DelegatedTask;
+}
+
 export async function launchAgentTask(
   state: AgentState,
   actor: Actor,
   raw: unknown,
   key: string,
-  stage?: (tx: DatabaseAccess, task: TaskRow) => Promise<void>,
-  existingId?: string,
-  delegated?: DelegatedTask,
+  hooks: LaunchHooks = {},
 ) {
+  const { stage, replay, existingId, delegated } = hooks;
   if (!delegated) assertOwner(actor);
   const input = parseInput(LaunchAgentTask, raw);
   if (Buffer.byteLength(input.input, "utf8") > AGENT_DEFAULTS.maxInputBytes)
@@ -40,7 +52,11 @@ export async function launchAgentTask(
   const task = existingId
     ? await taskFor(state.store.db, existingId)
     : await write(state.store, async (tx) => {
+        // Serialized with the kill switch update by the control lock: a committed pause always wins.
+        await state.controls?.assertRunning(tx);
         await delegated?.authorize(tx);
+        const replayed = await replay?.(tx);
+        if (replayed) return replayed;
         const receipt = await requestFor(tx, actor, key, "agent.launch", input);
         if (receipt.existing) return taskFor(tx, receipt.existing.resourceId);
         const profile = await profileFor(tx, input.profileId);
