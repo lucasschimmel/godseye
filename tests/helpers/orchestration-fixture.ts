@@ -4,6 +4,7 @@ import type { OrchestrationDetailView, PrepareOrchestrationInput } from "@godsey
 import { InfrastructureEngine } from "@godseye/core";
 import { schema } from "@godseye/store";
 import { AgentProviderFixture } from "./agents-fixture.js";
+import { seedModelPrice } from "./agents-pricing.js";
 import { codingFixture } from "./coding-fixture.js";
 
 /** Reuses real PGlite/Foundation; only external Hermes/coding effects are synthetic. */
@@ -27,6 +28,7 @@ export async function orchestrationFixture(options: { dataDir?: string } = {}) {
       },
     });
   const infrastructure = build();
+  await seedModelPrice(base.store);
   const profile = await infrastructure.agents.createProfile(
     base.freshOwner(),
     {

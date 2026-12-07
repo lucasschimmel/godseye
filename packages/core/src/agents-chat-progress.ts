@@ -3,8 +3,8 @@ import { schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { chatEvent } from "./agents-chat-state.js";
+import { agentDestination } from "./agents-pricing.js";
 import {
-  AGENT_DESTINATION,
   AGENT_TOOL,
   type AgentState,
   currentProfile,
@@ -37,13 +37,14 @@ export async function chatProgress(
     throw new DomainError("PROVIDER_REJECTED", "Progress frame too large", 502);
   await write(state.store, async (tx) => {
     await validateLease(state.request, tx, context);
+    const task = await taskFor(tx, taskId);
+    const destination = agentDestination(task.profileSnapshot);
     await state.foundation.assertDispatch(tx, context, {
       actorId: context.workerId,
       tool: AGENT_TOOL,
-      destination: AGENT_DESTINATION,
+      destination,
       costMicros: 0,
     });
-    const task = await taskFor(tx, taskId);
     const profile = await profileFor(tx, task.profileId);
     await currentProfile(state, tx, profile);
     const retained = await runFor(tx, context.runId);
@@ -72,7 +73,7 @@ export async function chatProgress(
     await state.foundation.assertDispatch(tx, context, {
       actorId: context.workerId,
       tool: AGENT_TOOL,
-      destination: AGENT_DESTINATION,
+      destination,
       costMicros: 0,
     });
     if (signal.aborted) throw new DomainError("FENCED", "Progress was cancelled", 409);

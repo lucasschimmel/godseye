@@ -15,6 +15,10 @@ const messages: Record<string, string> = {
   AGENT_PROFILE_STALE:
     "Le projet, l’environnement ou la politique ont changé. Reconfigurez le profil.",
   AGENT_PROFILE_PAUSED: "Ce profil Hermès est en pause.",
+  AGENT_MODEL_UNAFFORDABLE:
+    "La réservation maximale ne couvre pas une seule requête à ce prix. Augmentez-la ou réduisez le plafond de sortie.",
+  AGENT_MODEL_UNPRICED:
+    "Ce fournisseur et ce modèle n’ont pas de prix revu et non expiré. Enregistrez un prix avant de l’utiliser.",
   AGENT_BUSY:
     "Une tâche en cours ou incertaine conserve ce profil. Vérifiez son résultat avant de continuer.",
   AGENT_TASK_LIMIT: "La capacité de l’historique des tâches est atteinte.",

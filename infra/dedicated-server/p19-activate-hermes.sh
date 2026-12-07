@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # P19 - root on godseye-pro, idempotent: activates Hermes on the server (plan section 10, milestone M0).
 #   sudo /opt/godseye/infra/dedicated-server/p19-activate-hermes.sh --check          report only, change nothing
-#   ssh -t godseye-pro sudo /opt/godseye/infra/dedicated-server/p19-activate-hermes.sh [--enable-tools|--disable-tools]
+#   ssh -t godseye-pro sudo /opt/godseye/infra/dedicated-server/p19-activate-hermes.sh [--enable-tools|--disable-tools] [--refresh-policy]
 #
 # Every step checks the current state first, acts only when needed and prints what it did:
 #   1. guard: pro VM, root, deployed checkout is `main` at origin/main with no tracked change;
@@ -10,11 +10,13 @@
 #   3. `loginctl enable-linger` for the service user (keeps user@<uid>.service and its delegated cgroup);
 #   4. renderer, readiness units and the control API drop-in rendered from templates/ (@@WORKSPACE@@,
 #      OpenBao address, service uid), enabled at boot;
-#   5. a DEDICATED read-only renderer AppRole: policy godseye-hermes-bindings-render (read bindings/hermes
-#      and bindings/coding only, never the control API's AppRole); needs a short-lived OpenBao admin token
-#      at a silent prompt only when the check fails;
-#   6. bindings/hermes presence (metadata only, the value is never read); when absent, prints the owner
-#      command (p19-hermes-binding-write.sh, masked prompt) - this script never accepts a key;
+#   5. a DEDICATED read-only renderer AppRole: policy godseye-hermes-bindings-render (read bindings/hermes,
+#      bindings/hermes-<provider> and bindings/coding only, never the control API's AppRole); needs a
+#      short-lived OpenBao admin token at a silent prompt only when the check fails or --refresh-policy
+#      reinstalls the policy (needed once when it predates the per-provider bindings of ADR-026);
+#   6. bindings/hermes (OpenAI) and the optional bindings/hermes-<provider> presence (metadata only, the
+#      value is never read); when absent, prints the owner command (p19-hermes-binding-write.sh
+#      [--provider ...], masked prompt) - this script never accepts a key;
 #   7. optional GODSEYE_HERMES_TOOLS_ENABLED drop-in (--enable-tools / --disable-tools; default unchanged);
 #   8. restart renderer + control API, poll health, print the owner's next manual checks.
 # Nothing secret is read into output, argv or logs. Runbook: docs/operations/hermes-activation.md.
@@ -42,13 +44,15 @@ CONTROL_API=godseye-control-api.service
 RENDERER=godseye-bindings-render.service
 READY_UNITS=(godseye-hermes-gateway-ready.service godseye-hermes-tools-ready.service)
 
-CHECK=0 TOOLS=unchanged CHANGED=0 RENDER_CHANGED=0 PENDING=()
+HERMES_PROVIDERS=(anthropic gemini mistral openrouter)
+CHECK=0 TOOLS=unchanged CHANGED=0 RENDER_CHANGED=0 REFRESH_POLICY=0 PENDING=()
 for arg in "$@"; do
   case "$arg" in
     --check) CHECK=1 ;;
     --enable-tools) TOOLS=enable ;;
     --disable-tools) TOOLS=disable ;;
-    *) echo "usage: $0 [--check] [--enable-tools|--disable-tools]" >&2; exit 2 ;;
+    --refresh-policy) REFRESH_POLICY=1 ;;
+    *) echo "usage: $0 [--check] [--enable-tools|--disable-tools] [--refresh-policy]" >&2; exit 2 ;;
   esac
 done
 
@@ -193,7 +197,7 @@ provision_renderer_role() {
   jq -n --arg p "$RENDER_POLICY" '{token_policies: [$p], token_no_default_policy: true, token_ttl: "5m",
       token_max_ttl: "10m", secret_id_bound_cidrs: ["127.0.0.1/32"], token_bound_cidrs: ["127.0.0.1/32"]}' \
     | admin_send POST "auth/approle/role/${RENDER_ROLE}" >/dev/null
-  log "policy ${RENDER_POLICY} and AppRole ${RENDER_ROLE} written (read bindings/hermes + bindings/coding only)"
+  log "policy ${RENDER_POLICY} and AppRole ${RENDER_ROLE} written (read bindings/hermes, bindings/hermes-<provider> + bindings/coding only)"
   install -d -m 0755 /etc/godseye
   # A role-id that changes (e.g. the files held the control API's AppRole) also needs a new secret-id.
   admin_get "auth/approle/role/${RENDER_ROLE}/role-id" | jq -jr '.data.role_id // empty' >"${WORK}/role-id"
@@ -213,7 +217,7 @@ provision_renderer_role() {
 
 step_approle() {
   bao_unsealed || fail "OpenBao is sealed or unreachable; unseal it first (exit 75)"
-  if renderer_is_dedicated; then log "ok: renderer uses its own AppRole with only ${RENDER_POLICY}"; return; fi
+  if [ "$REFRESH_POLICY" = 0 ] && renderer_is_dedicated; then log "ok: renderer uses its own AppRole with only ${RENDER_POLICY}"; return; fi
   local login_ok=0; [ -n "${RENDER_TOKEN:-}" ] && login_ok=1
   if ! act; then
     pending "renderer AppRole is not the dedicated read-only one (login ok=${login_ok}); apply mode will fix it with an admin token"
@@ -225,19 +229,33 @@ step_approle() {
   ADMIN_USED=1
 }
 
+binding_status() { # <kv path>: HTTP status of its metadata (presence only; the value is never read)
+  curl -s -o /dev/null -w '%{http_code}' --cacert "$BAO_CACERT" -K <(token_header "$RENDER_TOKEN") \
+    "${BAO_ADDR}/v1/godseye/metadata/$1"
+}
+
 step_binding() {
-  local code
+  local code provider
   if [ -z "${RENDER_TOKEN:-}" ]; then pending "cannot check bindings/hermes without the renderer AppRole"; return; fi
-  code="$(curl -s -o /dev/null -w '%{http_code}' --cacert "$BAO_CACERT" -K <(token_header "$RENDER_TOKEN") \
-    "${BAO_ADDR}/v1/godseye/metadata/bindings/hermes")"
+  code="$(binding_status bindings/hermes)"
   case "$code" in
-    200) log "ok: bindings/hermes exists in OpenBao (presence only; value not read)" ;;
+    200) log "ok: bindings/hermes (openai) exists in OpenBao (presence only; value not read)" ;;
     404)
       pending "bindings/hermes is absent. The OWNER writes it (masked prompts, no key argument):"
       echo "    ssh -t ${PRO_HOSTNAME} sudo bash ${HERE}/p19-hermes-binding-write.sh --project <project uuid> --environment <environment uuid> --role operations"
       ;;
     *) pending "bindings/hermes presence unknown (HTTP ${code})" ;;
   esac
+  # Other providers are optional: absent means only that provider stays unavailable.
+  for provider in "${HERMES_PROVIDERS[@]}"; do
+    code="$(binding_status "bindings/hermes-${provider}")"
+    case "$code" in
+      200) log "ok: bindings/hermes-${provider} exists in OpenBao (presence only; value not read)" ;;
+      404) log "optional: bindings/hermes-${provider} is not bound (p19-hermes-binding-write.sh --provider ${provider})" ;;
+      403) pending "the renderer policy cannot read bindings/hermes-${provider}: rerun with --refresh-policy (admin token)" ;;
+      *) pending "bindings/hermes-${provider} presence unknown (HTTP ${code})" ;;
+    esac
+  done
 }
 
 step_tools() {
@@ -284,7 +302,7 @@ next_checks() {
   echo
   log "OWNER NEXT CHECKS (manual):"
   echo "  1. Console > Agent Center: the Hermes provider shows available for the bound scope."
-  echo "  2. First real call: one task with the smallest budget, gpt-6-luna; confirm the usage ledger entry."
+  echo "  2. First real call: one task with the smallest budget on a priced provider/model (default openai/gpt-6-luna); confirm the usage ledger entry."
   echo "  3. PC-off proof (F22): start a task, shut the workstation down, check its result later."
   [ "${ADMIN_USED:-0}" = 0 ] || echo "  4. Revoke the admin token now: sudo ${HERE}/p13-openbao-controller-identity.sh revoke-admin"
   if [ "${#PENDING[@]}" -gt 0 ]; then log "${#PENDING[@]} item(s) pending - see PENDING lines above"; fi

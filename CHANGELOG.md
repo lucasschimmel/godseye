@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Multi-provider Hermes models (ADR-026)
+
+- Agent profiles choose a provider (OpenAI, Anthropic, Google Gemini, Mistral, OpenRouter) and a model; only pairs with a reviewed, unexpired usage price are selectable (`AGENT_MODEL_UNPRICED`), and profiles whose limits cannot afford one attempt are refused (`AGENT_MODEL_UNAFFORDABLE`).
+- The egress broker targets one fixed host per provider, translates natively to the Anthropic Messages API, forwards only an allowlist of request fields, and reserves cost from the task's frozen price instead of hardcoded rates.
+- One OpenBao binding per provider (`p19-hermes-binding-write.sh --provider`); keys are selected by project, environment, role and provider.
+- Migration `0033_agent_providers`; control API `1.25.0`.
+
 ### Hermes agent platform: CVE watch, CVE archive, watches, grounding, pull requests
 
 - Owner API `1.24.0`, migrations `0031_security_knowledge.sql` and `0032_watches.sql`. Plan: [Hermes agent platform](docs/plan/hermes-agent-platform.md); decisions ADR-022 to ADR-025.

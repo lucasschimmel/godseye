@@ -1,6 +1,7 @@
 import type { CreateExecutionPlanInput, ExecutionContext } from "@godseye/contracts";
 import { type DatabaseAccess, schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
+import { agentDestination } from "./agents-pricing.js";
 import { profileFor, taskFor } from "./agents-state.js";
 import { codingTaskFor, preparationFor } from "./coding-state.js";
 import { DomainError } from "./errors.js";
@@ -94,7 +95,7 @@ export async function delegatedOrchestration(
       t.toolGrant ||
       t.input !== (await dependencyInput(tx, d, child.stepId)) ||
       fingerprint(plan.tools) !== fingerprint(["agent.model"]) ||
-      fingerprint(plan.destinations) !== fingerprint(["api.openai.com"])
+      fingerprint(plan.destinations) !== fingerprint([agentDestination(t.profileSnapshot)])
     )
       throw new DomainError("FENCED", "Hermes child binding mismatch", 409);
   } else if (frozen.step.kind === "coding" && plan.command.kind === "coding.run") {

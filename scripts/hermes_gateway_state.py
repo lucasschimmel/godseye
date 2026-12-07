@@ -7,6 +7,7 @@ import secrets
 import uuid
 from hermes_catalog import COMMIT, ROLES, VERSION, catalog, configuration
 from hermes_tools_policy import validate as validate_tool_grant
+from hermes_provider_adapters import provider_of, rates, validate_model
 from hermes_files import (
     digest, document, existing_directory, private_directory, read_json, replace_json,
     runtime_root, write_new,
@@ -15,7 +16,6 @@ from hermes_files import (
 MAX_INPUT_BYTES = 8192
 MAX_OUTPUT_BYTES = 32768
 MAX_REQUEST_BYTES = 65536
-OUTPUT_PRICE_MICROS_PER_TOKEN = 0.5
 INPUT_OVERHEAD_TOKENS = 8192
 
 
@@ -34,8 +34,15 @@ def validate_request(request: dict) -> None:
         if not re.fullmatch('[a-f0-9]{64}', request.get('toolPolicyHash', '')):
             raise ValueError('Invalid task tool policy hash')
     expected_tools = grant['policy']['tools'] if grant is not None else []
-    if profile["role"] not in ROLES or profile["model"] != "gpt-6-luna" or profile["tools"] != expected_tools:
+    if profile["role"] not in ROLES or profile["tools"] != expected_tools:
         raise ValueError("Unqualified Hermes profile")
+    try:
+        # ADR-026: any reviewed (provider, model) pair; the frozen admission price must be complete.
+        provider_of(request)
+        validate_model(request)
+        rates(request)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError("Unqualified Hermes profile") from error
     if not re.fullmatch(r"[a-f0-9]{64}", profile["hash"]):
         raise ValueError("Invalid profile digest")
     limits = profile["limits"]
@@ -75,6 +82,8 @@ def identity(request: dict) -> dict:
             "inputHash": digest(request["input"].encode()), "deadline": request["deadline"]}
     if request.get("conversation") is not None:
         value["conversationHash"] = digest(document(request["conversation"]))
+    if request.get("price") is not None:
+        value["priceHash"] = digest(document(request["price"]))
     if request.get('toolGrant') is not None:
         value['toolGrantHash'] = digest(document(request['toolGrant']))
         value['toolPolicyHash'] = request['toolPolicyHash']

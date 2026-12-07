@@ -1,13 +1,10 @@
 import { z } from "zod";
+import { AGENT_PROVIDERS, BoundedLabel, ModelLabel } from "./agents.js";
 import { UsagePage } from "./usage-query.js";
 
 const Id = z.string().uuid();
 const Count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
-const Label = z
-  .string()
-  .min(1)
-  .max(128)
-  .regex(/^[A-Za-z0-9._:/-]+$/);
+const Label = BoundedLabel;
 export const USAGE_CATEGORIES = [
   "input",
   "output",
@@ -30,8 +27,8 @@ export const AttemptIntent = z
   .object({
     sequence: z.number().int().min(1).max(64),
     requestHash: z.string().regex(/^[a-f0-9]{64}$/),
-    provider: z.enum(["openai", "anthropic"]),
-    model: Label,
+    provider: z.enum(AGENT_PROVIDERS),
+    model: ModelLabel,
     parentSequence: z.number().int().min(1).max(64).nullable(),
     relation: z.enum(["initial", "continuation", "retry", "fallback"]),
   })
@@ -79,8 +76,8 @@ export type UsageAttemptView = z.infer<typeof UsageAttempt>;
 export const PutUsagePrice = z
   .object({
     cacheWriteTtl: z.enum(["5m", "1h"]).optional(),
-    provider: z.enum(["openai", "anthropic"]),
-    model: Label,
+    provider: z.enum(AGENT_PROVIDERS),
+    model: ModelLabel,
     currency: z.literal("USD"),
     revision: Label,
     source: z.string().min(1).max(512),
@@ -126,7 +123,7 @@ export type UsageBudgetView = z.infer<typeof UsageBudget>;
 export const ImportUsageInvoice = z
   .object({
     projectId: Id,
-    provider: z.enum(["openai", "anthropic"]),
+    provider: z.enum(AGENT_PROVIDERS),
     currency: z.literal("USD"),
     invoiceId: Label,
     source: z.enum(["operator-import", "fixture"]),
