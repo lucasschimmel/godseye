@@ -31,6 +31,22 @@ async function projectAndInfrastructure(page: Page) {
   return name;
 }
 
+/** Opens one sub-view of the server page through its segmented navigation. */
+async function openView(
+  page: Page,
+  name: "État du serveur" | "Capacité et admission" | "Environnements",
+) {
+  await page
+    .getByRole("navigation", { name: "Vues du serveur" })
+    .getByRole("link", { name, exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Vues du serveur" })
+      .getByRole("link", { name, exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+}
+
 test("T-AC-19 T-AC-24 prepares a scoped environment from declared inventory and honest local observations", async ({
   page,
 }) => {
@@ -41,6 +57,7 @@ test("T-AC-19 T-AC-24 prepares a scoped environment from declared inventory and 
       exact: true,
     }),
   ).toBeVisible();
+  await openView(page, "Capacité et admission");
   await page.getByLabel("Nom de l’hôte", { exact: true }).fill(hostName);
   await page.getByLabel("Prévoir une VM tâche jetable", { exact: true }).check();
 
@@ -52,6 +69,7 @@ test("T-AC-19 T-AC-24 prepares a scoped environment from declared inventory and 
     "Inventaire souhaité enregistré. Les mesures et la qualification restent indépendantes.",
   );
   await expect(page.getByText(new RegExp(`${hostName} · 3 VM prévues`))).toBeVisible();
+  await openView(page, "État du serveur");
   await expect(
     page.getByRole("heading", { name: "PC de développement local", exact: true }),
   ).toHaveCount(0);
@@ -65,6 +83,7 @@ test("T-AC-19 T-AC-24 prepares a scoped environment from declared inventory and 
     page.getByRole("heading", { name: "Exécution non qualifiée", exact: true }),
   ).toBeVisible();
 
+  await openView(page, "Environnements");
   const workload = page
     .locator("form")
     .filter({ has: page.getByLabel("Image OCI immuable", { exact: true }) });
@@ -95,6 +114,7 @@ test("T-AC-19 T-AC-24 prepares a scoped environment from declared inventory and 
   await expect(
     page.getByRole("heading", { name: `Préparé · ${projectName}`, exact: true }),
   ).toBeVisible();
+  await openView(page, "État du serveur");
   await expect(
     page.getByRole("heading", { name: "PC de développement local", exact: true }),
   ).toBeVisible();
@@ -105,10 +125,10 @@ test("T-AC-24 keeps public IPv4 exceptions explicit after native owner confirmat
   page,
 }) => {
   await projectAndInfrastructure(page);
-  await page.getByRole("button", { name: "Confirmer mon identité", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Votre identité a été confirmée.");
-  const details = page.locator("details").filter({ has: page.getByText(/^Modifier /) });
-  if (await details.count()) await details.locator("summary").click();
+  await openView(page, "Capacité et admission");
+  // Once an inventory exists, its form is folded behind a "Modifier <host>" disclosure.
+  const modify = page.getByRole("button", { name: /^Modifier / });
+  if (await modify.count()) await modify.click();
   const hostName = `Exception locale ${randomUUID().slice(0, 8)}`;
   await page.getByLabel("Nom de l’hôte", { exact: true }).fill(hostName);
   await page
@@ -159,39 +179,41 @@ test("T-AC-24 T05 shows unknown headroom for local observations and pauses then 
   page,
 }) => {
   await projectAndInfrastructure(page);
-  await page.getByRole("button", { name: "Confirmer mon identité", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Votre identité a été confirmée.");
-  const headroom = page.getByRole("region", { name: "Marge et pression" });
+  await openView(page, "Capacité et admission");
+  const headroom = page.getByRole("region", { name: "Marge et pression", exact: true });
+  const admission = page.getByRole("region", { name: "Admission des environnements" });
   await expect(headroom.getByText("Pression globale : Inconnu")).toBeVisible();
   await expect(headroom.getByText(/0 en cours sur 1 · 0 en attente sur 4/)).toBeVisible();
 
-  await headroom.getByLabel("Motif de la suspension").fill("Vérification du disque");
-  await headroom.getByRole("button", { name: "Suspendre l’admission", exact: true }).click();
+  await admission.getByLabel("Motif de la suspension").fill("Vérification du disque");
+  await admission.getByRole("button", { name: "Suspendre l’admission", exact: true }).click();
 
   await expect(page.getByRole("status")).toHaveText("Admission suspendue.");
-  await expect(headroom.getByRole("heading", { name: "Admission suspendue" })).toBeVisible();
-  await expect(headroom.getByText(/Motif : Vérification du disque/)).toBeVisible();
+  await expect(admission.getByRole("heading", { name: "Admission suspendue" })).toBeVisible();
+  await expect(admission.getByText(/Motif : Vérification du disque/)).toBeVisible();
   await expect(page.getByText(/nouvelles admissions sont suspendues/)).toBeVisible();
   await page.reload();
-  await expect(headroom.getByRole("heading", { name: "Admission suspendue" })).toBeVisible();
+  await expect(admission.getByRole("heading", { name: "Admission suspendue" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Confirmer mon identité", exact: true }).click();
-  await headroom.getByRole("button", { name: "Reprendre l’admission", exact: true }).click();
-  await expect(headroom.getByRole("heading", { name: "Admission ouverte" })).toBeVisible();
+  await admission.getByRole("button", { name: "Reprendre l’admission", exact: true }).click();
+  await expect(admission.getByRole("heading", { name: "Admission ouverte" })).toBeVisible();
 });
 
 test("confirms the exact composed-cell preparation pair before admission", async ({ page }) => {
   const name = await projectAndInfrastructure(page);
   // The isolated application is shared by this file's tests: an earlier test may already have
-  // recorded the desired inventory, in which case the save button is no longer offered.
+  // recorded the desired inventory, in which case the save button is folded away.
+  await openView(page, "Capacité et admission");
   await expect(page.getByRole("heading", { name: "Inventaire souhaité", level: 2 })).toBeVisible();
   const saveInventory = page.getByRole("button", { name: "Enregistrer l’inventaire souhaité" });
   if (await saveInventory.isVisible()) {
     await saveInventory.click();
     await expect(page.getByText("Inventaire souhaité enregistré.", { exact: false })).toBeVisible();
   }
+  await openView(page, "État du serveur");
   await page.getByRole("button", { name: "Actualiser les mesures" }).click();
   await expect(page.getByText(/Mesures locales actualisées/)).toBeVisible();
+  await openView(page, "Environnements");
   await page.getByRole("combobox", { name: "Projet", exact: true }).selectOption({ label: name });
   await page.getByLabel("Image OCI immuable").fill(`fixture.invalid/cell@sha256:${"a".repeat(64)}`);
   await page.getByRole("button", { name: "Préparer l’environnement" }).click();

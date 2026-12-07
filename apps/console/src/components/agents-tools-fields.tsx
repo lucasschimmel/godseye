@@ -7,6 +7,7 @@ import {
   AgentToolPolicy,
 } from "@godseye/contracts";
 import { useId, useState } from "react";
+import { Field, FieldGrid } from "./ds/layout";
 import { Input } from "./ui/input";
 
 export const toolLabels: Record<AgentToolName, string> = {
@@ -86,29 +87,32 @@ export function AgentsToolsFields({
     ["maxWorkspaceBytes", "Espace de fichiers (octets)"],
     ["maxOutputBytes", "Résultats et exports (octets)"],
   ] as const;
+  const blocked = mode !== "profile" && (!profile?.toolPolicy || !available);
   return (
-    <fieldset className="agents-tools-fields agents-wide" disabled={disabled}>
-      <label className="agents-tool-toggle" htmlFor={`${id}-enabled`}>
+    <fieldset className="agents-tools-fields" disabled={disabled}>
+      <div className="agents-tool-toggle">
         <input
           id={`${id}-enabled`}
           name="tools-enabled"
           type="checkbox"
           checked={enabled}
-          disabled={disabled || (mode !== "profile" && (!profile?.toolPolicy || !available))}
+          aria-describedby={`${id}-scope`}
+          disabled={disabled || blocked}
           onChange={(event) => setEnabled(event.target.checked)}
         />
-        {mode === "profile"
-          ? "Autoriser les outils de fichiers"
-          : mode === "task"
-            ? "Outils pour cette tâche"
-            : "Outils pour ce message"}
-      </label>
-      <p className="muted">
-        Fichiers copiés dans un espace privé jetable. Les commandes système et les builds restent
-        indisponibles.
-      </p>
-      {mode !== "profile" && (!profile?.toolPolicy || !available) && (
-        <p className="agents-notice">
+        <label htmlFor={`${id}-enabled`}>
+          {mode === "profile"
+            ? "Autoriser les outils de fichiers"
+            : mode === "task"
+              ? "Outils pour cette tâche"
+              : "Outils pour ce message"}
+        </label>
+        <small id={`${id}-scope`}>
+          Fichiers copiés dans un espace privé jetable. Ni commandes système ni builds.
+        </small>
+      </div>
+      {blocked && (
+        <p className="ds-note">
           {!profile?.toolPolicy
             ? "Activez d’abord une politique d’outils dans le profil."
             : "Le runtime d’outils isolé est indisponible."}
@@ -128,27 +132,27 @@ export function AgentsToolsFields({
             </label>
           ))}
         </div>
-        <label htmlFor={`${id}-model`}>
-          Requêtes modèle maximum
-          <Input
-            id={`${id}-model`}
-            name="tools-model-requests"
-            type="number"
-            min={2}
-            max={mode === "profile" ? 4 : (profile?.limits.maxRequests ?? 4)}
-            defaultValue={
-              profile?.limits.maxRequests && profile.limits.maxRequests > 1
-                ? profile.limits.maxRequests
-                : 4
-            }
-          />
-        </label>
-        <details>
+        <FieldGrid dense>
+          <Field id={`${id}-model`} label="Requêtes modèle maximum">
+            <Input
+              id={`${id}-model`}
+              name="tools-model-requests"
+              type="number"
+              min={2}
+              max={mode === "profile" ? 4 : (profile?.limits.maxRequests ?? 4)}
+              defaultValue={
+                profile?.limits.maxRequests && profile.limits.maxRequests > 1
+                  ? profile.limits.maxRequests
+                  : 4
+              }
+            />
+          </Field>
+        </FieldGrid>
+        <details className="agents-tools-more">
           <summary>Plafonds avancés des outils</summary>
-          <div className="agents-fields">
+          <FieldGrid dense>
             {fields.map(([key, label]) => (
-              <label key={key} htmlFor={`${id}-${key}`}>
-                {label}
+              <Field key={key} id={`${id}-${key}`} label={label}>
                 <Input
                   id={`${id}-${key}`}
                   name={`tools-${key}`}
@@ -157,38 +161,34 @@ export function AgentsToolsFields({
                   max={limits[key]}
                   defaultValue={defaults[key]}
                 />
-              </label>
+              </Field>
             ))}
-          </div>
+          </FieldGrid>
         </details>
         {mode !== "profile" && (
-          <details>
+          <details className="agents-tools-more">
             <summary>Copier un fichier texte pour cette tâche</summary>
-            <label htmlFor={`${id}-seed-path`}>
-              Chemin du fichier copié
-              <Input
-                id={`${id}-seed-path`}
-                name="tools-seed-path"
-                defaultValue="scratch/input.txt"
-                maxLength={160}
-              />
-            </label>
-            <label htmlFor={`${id}-seed`}>
-              Contenu du fichier copié
-              <textarea id={`${id}-seed`} name="tools-seed-content" rows={4} maxLength={16384} />
-            </label>
+            <FieldGrid>
+              <Field id={`${id}-seed-path`} label="Chemin du fichier copié" wide>
+                <Input
+                  id={`${id}-seed-path`}
+                  name="tools-seed-path"
+                  defaultValue="scratch/input.txt"
+                  maxLength={160}
+                />
+              </Field>
+              <Field id={`${id}-seed`} label="Contenu du fichier copié" wide>
+                <textarea id={`${id}-seed`} name="tools-seed-content" rows={4} maxLength={16384} />
+              </Field>
+            </FieldGrid>
           </details>
         )}
-        <p className="muted">
+        <p className="ds-note">
           512 Mio de mémoire · aucun swap · 0,5 CPU · 128 processus. La réservation USD couvre toute
           la tâche et toutes ses requêtes.
+          {mode === "profile" &&
+            " Activer ou étendre les outils demande votre passkey ; chaque tâche choisit ensuite ses droits."}
         </p>
-        {mode === "profile" && (
-          <p className="agents-notice">
-            L’activation ou l’extension exige une validation récente par passkey. Chaque tâche
-            choisira ensuite ses propres droits.
-          </p>
-        )}
       </fieldset>
     </fieldset>
   );

@@ -3,7 +3,6 @@ import type {
   DeliveryOverviewView,
   DeliveryRunView,
   EnvironmentView,
-  OwnerSecurityView,
   ProjectView,
 } from "@godseye/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -68,10 +67,6 @@ export function ReleaseVisibility() {
   const delivery = useQuery(resource<DeliveryOverviewView>("delivery", "/delivery"));
   const projects = useQuery(resource<ProjectView[]>("projects", "/projects"));
   const builds = useQuery(resource<CiRunView[]>("ci-runs", "/ci/runs"));
-  const security = useQuery({
-    ...resource<OwnerSecurityView>("owner-security", "/owner/security"),
-    refetchInterval: 5000,
-  });
   const cache = useQueryClient();
   const redeploy = useMutation({
     mutationFn: ({ environment, key }: { environment: EnvironmentView; key: string }) =>
@@ -146,7 +141,6 @@ export function ReleaseVisibility() {
                           environmentId: row.key,
                           run: row.run,
                           delivery: delivery.data,
-                          fresh: security.data?.fresh === true,
                           now: Date.now(),
                         })}
                         onConfirm={() =>

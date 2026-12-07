@@ -1,7 +1,8 @@
 import type { JobDefinitionView, JobsOverviewView, ProjectDTO } from "@godseye/contracts";
 import { timestamp } from "@/lib/api";
+import { Note, Section } from "./ds/layout";
 import { effectLabels, JobState, triggerDetail } from "./jobs-labels";
-import { EmptyState, SectionTitle } from "./shared";
+import { EmptyState } from "./shared";
 import { Button } from "./ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 
@@ -22,24 +23,22 @@ export function JobsDefinitions({
   overview: JobsOverviewView;
   projects: ProjectDTO[];
   disabled: boolean;
-  post: (path: string, body: unknown) => void;
+  post: (path: string, body: unknown) => void | Promise<void>;
 }) {
   const engineActive = overview.engine.state === "local_fixture";
   return (
-    <section className="panel jobs-list" aria-label="Définitions de jobs">
-      <SectionTitle count={overview.definitions.length}>Définitions</SectionTitle>
+    <Section label="Définitions de jobs" title="Définitions" count={overview.definitions.length}>
       {!overview.definitions.length ? (
         <EmptyState
           title="Aucune définition de job"
-          description="Enregistrez un job ci-dessous : nom, gestionnaire, déclencheur et limites. Une définition enregistrée ne s’exécute pas tant que le moteur n’est pas actif."
+          description="Enregistrez un job ci-dessous : nom, gestionnaire, déclencheur et limites."
         />
       ) : (
         <>
           {!engineActive && (
-            <p className="muted">
-              Le moteur n’est pas actif : « Déclencher » ne fait que mettre l’exécution en file
-              d’attente, rien ne s’exécute.
-            </p>
+            <Note>
+              Moteur inactif : « Déclencher » met l’exécution en file d’attente, rien ne s’exécute.
+            </Note>
           )}
           <Table>
             <TableHeader>
@@ -120,6 +119,6 @@ export function JobsDefinitions({
           </Table>
         </>
       )}
-    </section>
+    </Section>
   );
 }

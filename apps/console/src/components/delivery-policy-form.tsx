@@ -1,5 +1,6 @@
 import type { CreateDeliveryPolicyInput, ProjectDTO } from "@godseye/contracts";
 import { useState } from "react";
+import { Field, FieldGrid, FormActions } from "./ds/layout";
 import { EmptyState } from "./shared";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -68,15 +69,17 @@ export function DeliveryPolicyForm({
       />
     );
   return (
-    <section className="panel delivery-policy">
-      <h2>Nouvelle politique de livraison</h2>
-      <p className="muted">
-        Autorité limitée au dépôt, à la branche, aux révisions et aux ressources ci-dessous. Aucun
-        secret n’est demandé ici.
-      </p>
-      <div className="delivery-source-fields">
-        <label htmlFor="delivery-project">
-          Projet{" "}
+    <div className="ds-form">
+      <FieldGrid pairs>
+        <Field
+          id="delivery-project"
+          label="Projet"
+          hint={
+            <span className="mono">
+              {project.repository?.fullName} · {project.repository?.branch}
+            </span>
+          }
+        >
           <select
             id="delivery-project"
             value={project.id}
@@ -91,9 +94,8 @@ export function DeliveryPolicyForm({
               </option>
             ))}
           </select>
-        </label>
-        <label htmlFor="delivery-environment">
-          Environnement cible{" "}
+        </Field>
+        <Field id="delivery-environment" label="Environnement cible">
           <select
             id="delivery-environment"
             value={environment.id}
@@ -105,10 +107,10 @@ export function DeliveryPolicyForm({
               </option>
             ))}
           </select>
-        </label>
-      </div>
+        </Field>
+      </FieldGrid>
       <form
-        className="delivery-policy-fields"
+        className="ds-form"
         key={`${project.id}:${project.revision}:${environment.id}:${environment.revision}`}
         aria-label="Créer une politique de livraison"
         onSubmit={(event) => {
@@ -146,38 +148,38 @@ export function DeliveryPolicyForm({
           });
         }}
       >
-        <p className="mono">
-          {project.repository?.fullName} · {project.repository?.branch}
-        </p>
-        <label htmlFor="delivery-recipe">
-          Type d’application{" "}
-          <select
-            id="delivery-recipe"
-            name="recipe"
-            defaultValue={project.kind === "api" ? "node" : "static"}
-          >
-            <option value="static">Site statique</option>
-            <option value="node">Back-end Node.js</option>
-          </select>
-        </label>
-        <label htmlFor="delivery-context">
-          Dossier du projet{" "}
-          <Input id="delivery-context" name="context" defaultValue="." maxLength={160} required />
-        </label>
-        <label className="delivery-wide" htmlFor="delivery-checks">
-          Contrôles requis, séparés par des virgules{" "}
-          <Input
+        <FieldGrid pairs>
+          <Field id="delivery-recipe" label="Type d’application">
+            <select
+              id="delivery-recipe"
+              name="recipe"
+              defaultValue={project.kind === "api" ? "node" : "static"}
+            >
+              <option value="static">Site statique</option>
+              <option value="node">Back-end Node.js</option>
+            </select>
+          </Field>
+          <Field id="delivery-context" label="Dossier du projet">
+            <Input id="delivery-context" name="context" defaultValue="." maxLength={160} required />
+          </Field>
+          <Field
             id="delivery-checks"
-            name="checks"
-            defaultValue="lint,test"
-            required
-            maxLength={512}
-          />
-        </label>
-        <div className="delivery-resource-fields">
+            label="Contrôles requis"
+            hint="Séparés par des virgules."
+            wide
+          >
+            <Input
+              id="delivery-checks"
+              name="checks"
+              defaultValue="lint,test"
+              required
+              maxLength={512}
+            />
+          </Field>
+        </FieldGrid>
+        <FieldGrid dense>
           {numericFields.map((field) => (
-            <label key={field.name} htmlFor={`delivery-${field.name}`}>
-              {field.label}
+            <Field key={field.name} id={`delivery-${field.name}`} label={field.label}>
               <Input
                 id={`delivery-${field.name}`}
                 name={field.name}
@@ -187,41 +189,38 @@ export function DeliveryPolicyForm({
                 max={field.max}
                 required
               />
-            </label>
+            </Field>
           ))}
-        </div>
-        <label htmlFor="delivery-scan">
-          Seuil de gravité bloquant de l’analyse{" "}
-          <select id="delivery-scan" name="scanThreshold" defaultValue="high">
-            <option value="critical">Critique seulement</option>
-            <option value="high">Élevée et au-dessus</option>
-            <option value="medium">Moyenne et au-dessus</option>
-            <option value="low">Toute vulnérabilité</option>
-          </select>
+        </FieldGrid>
+        <FieldGrid pairs>
+          <Field id="delivery-scan" label="Seuil de gravité bloquant de l’analyse">
+            <select id="delivery-scan" name="scanThreshold" defaultValue="high">
+              <option value="critical">Critique seulement</option>
+              <option value="high">Élevée et au-dessus</option>
+              <option value="medium">Moyenne et au-dessus</option>
+              <option value="low">Toute vulnérabilité</option>
+            </select>
+          </Field>
+          <Field id="delivery-expiry" label="Expiration de la politique">
+            <Input
+              id="delivery-expiry"
+              name="expiresAt"
+              type="datetime-local"
+              defaultValue={expiry()}
+              required
+            />
+          </Field>
+        </FieldGrid>
+        <label className="ds-check" htmlFor="delivery-auto">
+          <input id="delivery-auto" name="autoDeploy" type="checkbox" />
+          <span>Autoriser la livraison automatique compatible sous cette politique</span>
         </label>
-        <label htmlFor="delivery-expiry">
-          Expiration de la politique{" "}
-          <Input
-            id="delivery-expiry"
-            name="expiresAt"
-            type="datetime-local"
-            defaultValue={expiry()}
-            required
-          />
-        </label>
-        <label className="delivery-checkbox" htmlFor="delivery-auto">
-          <input id="delivery-auto" name="autoDeploy" type="checkbox" /> Autoriser la livraison
-          automatique compatible sous cette politique
-        </label>
-        <p className="muted">
-          Les previews utilisent une cellule distincte et des données synthétiques. Une migration
-          destructive exige une approbation exacte et récente ; restauration de données et purge
-          définitive restent exclues.
-        </p>
-        <Button disabled={disabled} type="submit">
-          Enregistrer la politique
-        </Button>
+        <FormActions note="Aucun secret demandé. Les previews utilisent une cellule distincte et des données synthétiques ; une migration destructive exige une approbation exacte.">
+          <Button disabled={disabled} type="submit">
+            Enregistrer la politique
+          </Button>
+        </FormActions>
       </form>
-    </section>
+    </div>
   );
 }

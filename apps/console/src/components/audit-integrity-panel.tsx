@@ -1,8 +1,9 @@
 import type { AuditAnchor, AuditExportPage } from "@godseye/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { Download, ShieldCheck } from "lucide-react";
+import { Download } from "lucide-react";
 import { useState } from "react";
-import { Failure, Loading, SectionTitle } from "@/components/shared";
+import { Section } from "@/components/ds/layout";
+import { Failure, Loading } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { api, resource } from "@/lib/api";
 
@@ -62,30 +63,36 @@ export function AuditIntegrityPanel() {
   }
 
   return (
-    <section className="panel" aria-labelledby="audit-integrity-title">
-      <div className="panel-heading">
-        <SectionTitle>
-          <span id="audit-integrity-title">Intégrité du journal</span>
-        </SectionTitle>
-        <ShieldCheck size={18} />
-      </div>
-      <p className="panel-note">
-        Le journal est chaîné par empreintes. Conservez l’ancre ci-dessous hors de ce serveur : un
-        export ne peut pas prouver seul que sa fin n’a pas été tronquée.
-      </p>
+    <Section
+      title="Intégrité du journal"
+      description="Le journal est chaîné par empreintes. Conservez l’ancre hors de ce serveur : un export seul ne prouve pas que sa fin n’a pas été tronquée."
+      actions={
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy || anchor.isPending}
+          onClick={() => void exportJournal()}
+        >
+          <Download size={15} />
+          {busy ? "Export en cours…" : "Exporter le journal"}
+        </Button>
+      }
+    >
       {anchor.isPending ? (
         <Loading />
       ) : anchor.isError ? (
         <Failure error={anchor.error} retry={() => void anchor.refetch()} />
       ) : (
-        <dl className="infra-metrics">
+        <dl className="kv kv-wide">
           <div>
             <dt>Dernière séquence</dt>
-            <dd data-testid="audit-anchor-sequence">{anchor.data.sequence}</dd>
+            <dd className="mono" data-testid="audit-anchor-sequence">
+              {anchor.data.sequence}
+            </dd>
           </div>
           <div>
             <dt>Empreinte d’ancrage</dt>
-            <dd className="mono" data-testid="audit-anchor-hash">
+            <dd className="mono audit-anchor-hash" data-testid="audit-anchor-hash">
               {anchor.data.hash}
             </dd>
           </div>
@@ -97,14 +104,6 @@ export function AuditIntegrityPanel() {
           {message}
         </p>
       )}
-      <Button
-        variant="outline"
-        disabled={busy || anchor.isPending}
-        onClick={() => void exportJournal()}
-      >
-        <Download size={15} />
-        {busy ? "Export en cours…" : "Exporter le journal"}
-      </Button>
-    </section>
+    </Section>
   );
 }

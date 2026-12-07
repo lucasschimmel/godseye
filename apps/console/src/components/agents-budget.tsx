@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { z } from "zod";
 import { resource } from "@/lib/api";
 import { AGENT_REFRESH_MS, type AgentPost, agentMoney } from "./agents-labels";
+import { Field } from "./ds/layout";
 import { Failure, Loading } from "./shared";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -34,16 +35,16 @@ export function AgentsBudget({
   const data = budget.data;
   return (
     <section className="agents-budget" aria-label="Budget du projet sélectionné">
-      <div>
+      <div className="agents-budget-head">
         <h3>Budget du projet</h3>
-        <p>
-          Plafond : {agentMoney(data.limitMicros)} · Réservé : {agentMoney(data.reservedMicros)} ·
-          Comptabilisé : {agentMoney(data.spentMicros)}
+        <p className="ds-row-meta">
+          Plafond {agentMoney(data.limitMicros)} · réservé {agentMoney(data.reservedMicros)} ·
+          comptabilisé {agentMoney(data.spentMicros)}
         </p>
       </div>
       <form
         key={`${projectId}:${data.revision}`}
-        className="agents-budget-form"
+        className="agents-budget-form ds-form-actions"
         onSubmit={async (event) => {
           event.preventDefault();
           const limit = Math.round(
@@ -65,8 +66,11 @@ export function AgentsBudget({
           }
         }}
       >
-        <label htmlFor={`agent-budget-${projectId}`}>
-          Plafond du projet (USD)
+        <Field
+          id={`agent-budget-${projectId}`}
+          label="Plafond du projet (USD)"
+          hint="Partagé avec les autres opérations du projet, jamais augmenté automatiquement."
+        >
           <Input
             id={`agent-budget-${projectId}`}
             name="limit"
@@ -77,7 +81,7 @@ export function AgentsBudget({
             defaultValue={data.limitMicros / 1_000_000}
             disabled={disabled || budget.isError}
           />
-        </label>
+        </Field>
         <Button variant="outline" disabled={disabled || budget.isError}>
           Enregistrer le budget
         </Button>
@@ -87,10 +91,6 @@ export function AgentsBudget({
           {problem}
         </p>
       )}
-      <p className="muted">
-        Plafond partagé avec les autres opérations du projet. Aucun budget n’est augmenté
-        automatiquement.
-      </p>
     </section>
   );
 }

@@ -1,0 +1,91 @@
+/*
+ * Reading rhythm for the feature panels that do not use the layout primitives yet.
+ * Loaded after legacy-overrides.css. Every selector is entirely wrapped in :where(), so it has
+ * zero specificity: any rule a panel already declares (grids, margins) and every layout
+ * primitive (.ds-*) still wins. These rules only fill the gaps: panels without inner padding,
+ * labels rendered inline with their control, blocks stacked without space, glued radio options.
+ */
+
+/* A panel without a heading bar, table or self-padded form gets a card's inner padding. */
+:where(
+  .panel:not(:has(> .panel-heading, > .panel-header, > table, > .table-scroll, > form:only-child))
+) {
+  padding: 20px 22px;
+}
+
+/* Vertical rhythm between direct children of legacy panels and forms. */
+:where(.panel, form:not(.ds-form), fieldset:not(.ds-choices), .panel-section) > :where(* + *) {
+  margin-top: 14px;
+}
+:where(.panel, form:not(.ds-form)) > :where(h2, h3) + :where(p) {
+  margin-top: 6px;
+}
+:where(.panel, form:not(.ds-form)) > :where(p.muted, .muted) {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.6;
+  max-width: 82ch;
+}
+
+/* A label that wraps a text control stacks: label text above, control below. */
+:where(label:has(> input:not([type="checkbox"], [type="radio"]), > select, > textarea)) {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  align-content: end;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+:where(label > input:not([type="checkbox"], [type="radio"]), label > select, label > textarea) {
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
+:where(label > input:not([type="checkbox"], [type="radio"]), label > select) {
+  height: 38px;
+  padding: 0 12px;
+}
+
+/* Inside a field grid, rows align on their controls even when a label wraps to two lines. */
+:where(.infra-fields > label, .field-grid > label) {
+  grid-template-rows: 1fr auto;
+}
+
+/* Checkbox and radio options read as one clickable line each. */
+:where(label:has(> input[type="checkbox"], > input[type="radio"])) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 18px;
+  color: var(--text);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+:where(fieldset > legend) {
+  margin-bottom: 8px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+/* Buttons that end a legacy form keep their natural width instead of stretching. */
+:where(form > button[type="submit"]) {
+  justify-self: start;
+}
+
+/* Lists of records in legacy panels. */
+:where(.panel ul:not([class])) {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+:where(.panel ul:not([class]) > li) {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+:where(.panel ul:not([class]) > li:first-child) {
+  border-top: 0;
+}

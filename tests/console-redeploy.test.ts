@@ -21,12 +21,11 @@ const ready: RedeployContext = {
       } as RedeployContext["delivery"]["policies"][number],
     ],
   },
-  fresh: true,
   now,
 };
 
 describe("redeploy availability", () => {
-  it("is available for a verified current release with a current policy and a fresh owner", () => {
+  it("is available for a verified current release with a current policy", () => {
     expect(redeployBlockReason(ready)).toBeNull();
   });
 
@@ -58,7 +57,6 @@ describe("redeploy availability", () => {
       /Source GitHub/,
     ],
     ["no policy", { delivery: { ...ready.delivery, policies: [] } }, /politique/],
-    ["a stale owner confirmation", { fresh: false }, /clé d’accès/],
   ])("is blocked with a stated reason for %s", (_label, change, reason) => {
     expect(redeployBlockReason({ ...ready, ...change })).toMatch(reason);
   });

@@ -319,11 +319,6 @@ export function AgentsPlansDetail({
               post={post}
             />
           </div>
-          {!fresh && (
-            <p className="muted">
-              Utilisez « Confirmer mon identité » en haut de la page pour approuver.
-            </p>
-          )}
         </>
       )}
       {detail.state === "unknown" && (

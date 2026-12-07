@@ -1,8 +1,9 @@
 import type { BackupOverviewView, ProjectDTO } from "@godseye/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { resource, timestamp } from "@/lib/api";
+import { Section } from "./ds/layout";
 import { ProtectionBadge, reasonLabels, scopeName } from "./protection-labels";
-import { EmptyState, Failure, Loading, SectionTitle } from "./shared";
+import { EmptyState, Failure, Loading } from "./shared";
 
 const providerText: Record<BackupOverviewView["provider"], string> = {
   unconfigured:
@@ -19,11 +20,12 @@ export function BackupStatus({ projects }: { projects: ProjectDTO[] }) {
     return <Failure error={backups.error} retry={() => void backups.refetch()} />;
   const { provider, environments } = backups.data;
   return (
-    <section aria-label="État des sauvegardes par environnement">
-      <SectionTitle count={environments.length}>
-        État des sauvegardes par environnement
-      </SectionTitle>
-      <p className="muted">{providerText[provider]}</p>
+    <Section
+      label="État des sauvegardes par environnement"
+      title="État des sauvegardes par environnement"
+      count={environments.length}
+      description={providerText[provider]}
+    >
       {environments.length === 0 ? (
         <EmptyState
           title="Aucune sauvegarde conservée"
@@ -82,6 +84,6 @@ export function BackupStatus({ projects }: { projects: ProjectDTO[] }) {
           ))}
         </div>
       )}
-    </section>
+    </Section>
   );
 }

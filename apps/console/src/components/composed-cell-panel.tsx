@@ -17,7 +17,8 @@ import { useState } from "react";
 import { ApiError, api, resource, timestamp } from "@/lib/api";
 import { environmentLabel, ordinaryEnvironment } from "@/lib/environment-labels";
 import { confirmIdentity, MANUAL_STEP_UP, withStepUp } from "@/lib/step-up";
-import { Failure, Loading, SectionTitle } from "./shared";
+import { Field, FormActions, Note, Section } from "./ds/layout";
+import { Failure, Loading } from "./shared";
 import { Button } from "./ui/button";
 
 const cellPath = "/infrastructure/cell-provisioning";
@@ -70,17 +71,20 @@ export function ComposedCellPanel({
   const project = projects.find((item) => item.id === preparation?.projectId);
   const environment = project?.environments.find((item) => item.id === preparation?.environmentId);
   return (
-    <section className="panel" id="cellule-composee">
-      <div className="panel-heading">
-        <SectionTitle>Cellule composée</SectionTitle>
-      </div>
-      <div className="infra-form">
+    <div id="cellule-composee">
+      <Section
+        title="Cellule composée"
+        description="Docker, PostgreSQL, backend et job Archive admis ensemble pour un environnement."
+      >
         {!infrastructure.preparations.length ? (
-          <p>Préparez un environnement Docker et un profil PostgreSQL pour le même projet.</p>
+          <Note>Préparez un environnement Docker et un profil PostgreSQL pour le même projet.</Note>
         ) : (
-          <label>
-            Préparation Docker
-            <select value={selected} onChange={(event) => setSelected(event.target.value)}>
+          <Field id="composed-docker" label="Préparation Docker">
+            <select
+              id="composed-docker"
+              value={selected}
+              onChange={(event) => setSelected(event.target.value)}
+            >
               <option value="">Choisir une préparation</option>
               {infrastructure.preparations.map((item) => {
                 const owner = projects.find((candidate) => candidate.id === item.projectId);
@@ -96,7 +100,7 @@ export function ComposedCellPanel({
                 );
               })}
             </select>
-          </label>
+          </Field>
         )}
         {preparation && project && environment && (
           <CellDetails
@@ -107,8 +111,8 @@ export function ComposedCellPanel({
             infrastructure={infrastructure}
           />
         )}
-      </div>
-    </section>
+      </Section>
+    </div>
   );
 }
 
@@ -294,7 +298,7 @@ function CellAdmission({
     disabled || databases.data.execution !== "qualified" || configuration.state === "held";
   return (
     <form
-      className="infra-form"
+      className="ds-form"
       aria-label="Admission d’une cellule composée"
       onSubmit={(event) => {
         event.preventDefault();
@@ -307,10 +311,24 @@ function CellAdmission({
         if (plan.success) admission.mutate(plan.data);
       }}
     >
-      <p className="mono">Docker · {application.hash}</p>
-      <label>
-        Préparation PostgreSQL
-        <select required value={selected} onChange={(event) => setSelected(event.target.value)}>
+      <p className="ds-note mono">Docker · {application.hash}</p>
+      <Field
+        id={`composed-postgres-${application.id}`}
+        label="Préparation PostgreSQL"
+        hint={
+          database ? (
+            <span className="mono">PostgreSQL · {database.hash}</span>
+          ) : !matches.length ? (
+            "Préparez le profil PostgreSQL depuis la page Données."
+          ) : undefined
+        }
+      >
+        <select
+          id={`composed-postgres-${application.id}`}
+          required
+          value={selected}
+          onChange={(event) => setSelected(event.target.value)}
+        >
           <option value="">Choisir une préparation du même environnement</option>
           {matches.map((item) => (
             <option key={item.id} value={item.id}>
@@ -319,40 +337,45 @@ function CellAdmission({
             </option>
           ))}
         </select>
-      </label>
-      {database && <p className="mono">PostgreSQL · {database.hash}</p>}
-      {!matches.length && <p>Préparez le profil PostgreSQL depuis la page Données.</p>}
-      <label>
-        Origines autorisées pour le backend, une par ligne
+      </Field>
+      <Field
+        id={`composed-origins-${application.id}`}
+        label="Origines autorisées pour le backend, une par ligne"
+      >
         <textarea
+          id={`composed-origins-${application.id}`}
           name="origins"
           required
           rows={2}
           defaultValue={configuration.configuration?.allowedOrigins.join("\n")}
           placeholder="https://app.example.org"
         />
-      </label>
-      <label className="backend-check">
+      </Field>
+      <label className="ds-choice ds-choice-inline">
         <input
           type="checkbox"
           name="registration"
           defaultChecked={configuration.configuration?.registrationEnabled ?? false}
         />
-        Autoriser les inscriptions utilisateurs
+        <strong>Autoriser les inscriptions utilisateurs</strong>
       </label>
-      <p className="muted">Le job Archive traite les événements de création de fichier.</p>
-      {unavailable && (
-        <p>L’admission exige des préparations courantes et des fournisseurs qualifiés.</p>
-      )}
       {invalid && (
         <p role="alert">
           Vérifiez les origines. Utilisez des origines HTTPS exactes ou HTTP en boucle locale.
         </p>
       )}
       {admission.isError && <Failure error={admission.error} />}
-      <Button type="submit" disabled={!database || unavailable || admission.isPending}>
-        Provisionner la cellule
-      </Button>
+      <FormActions
+        note={
+          unavailable
+            ? "L’admission exige des préparations courantes et des fournisseurs qualifiés."
+            : "Le job Archive traite les événements de création de fichier."
+        }
+      >
+        <Button type="submit" disabled={!database || unavailable || admission.isPending}>
+          Provisionner la cellule
+        </Button>
+      </FormActions>
     </form>
   );
 }

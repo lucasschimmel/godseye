@@ -2,6 +2,7 @@ import type { EnvironmentView, ProjectView } from "@godseye/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent } from "react";
 import { api } from "@/lib/api";
+import { Field, FieldGrid, FormActions } from "./ds/layout";
 import { Failure } from "./shared";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -41,7 +42,7 @@ export function ProjectMetadataForm({ project }: { project: ProjectView }) {
   return (
     <form
       key={project.revision}
-      className="panel project-form"
+      className="ds-form"
       aria-label="Modifier le projet"
       onSubmit={(event) => {
         const data = formData(event);
@@ -52,44 +53,59 @@ export function ProjectMetadataForm({ project }: { project: ProjectView }) {
         });
       }}
     >
-      <h2>Informations du projet</h2>
-      <label htmlFor="project-metadata-name">
-        Nom du projet
-        <Input
+      <FieldGrid pairs>
+        <Field
           id="project-metadata-name"
-          name="name"
-          required
-          minLength={2}
-          maxLength={80}
-          defaultValue={project.name}
-        />
-      </label>
-      <label htmlFor="project-metadata-description">
-        Description du projet
-        <Textarea
-          id="project-metadata-description"
-          name="description"
-          maxLength={500}
-          defaultValue={project.description}
-        />
-      </label>
+          label="Nom du projet"
+          wide
+          hint={
+            <>
+              Identifiant <span className="mono">{project.slug}</span>, non modifiable ici.
+            </>
+          }
+        >
+          <Input
+            id="project-metadata-name"
+            name="name"
+            required
+            minLength={2}
+            maxLength={80}
+            defaultValue={project.name}
+          />
+        </Field>
+        <Field id="project-metadata-description" label="Description du projet" wide>
+          <Textarea
+            id="project-metadata-description"
+            name="description"
+            maxLength={500}
+            placeholder="À quoi sert ce projet, pour qui."
+            defaultValue={project.description}
+          />
+        </Field>
+      </FieldGrid>
       {mutation.isError && <Failure error={mutation.error} />}
-      {mutation.isSuccess && (
-        <p role="status" className="success-message">
-          Projet enregistré.
-        </p>
-      )}
-      <Button type="submit" disabled={mutation.isPending}>
-        Enregistrer le projet
-      </Button>
+      <FormActions
+        note={
+          mutation.isSuccess ? (
+            <span role="status" className="ok-text">
+              Projet enregistré.
+            </span>
+          ) : undefined
+        }
+      >
+        <Button type="submit" disabled={mutation.isPending}>
+          Enregistrer le projet
+        </Button>
+      </FormActions>
     </form>
   );
 }
 export function PreviewEnvironmentForm({ project }: { project: ProjectView }) {
   const mutation = useManagement(`/projects/${project.id}/environments`, "POST");
+  const previews = project.environments.filter((env) => env.kind === "preview").length;
   return (
     <form
-      className="panel project-form"
+      className="ds-form"
       aria-label="Créer un aperçu persistant"
       onSubmit={(event) => {
         const data = formData(event);
@@ -102,70 +118,66 @@ export function PreviewEnvironmentForm({ project }: { project: ProjectView }) {
         });
       }}
     >
-      <h2>Aperçu persistant</h2>
-      <p className="muted">
-        Huit aperçus au maximum par projet. Chaque aperçu expire dans les trente jours et dispose de
-        limites propres. Son expiration ne confirme pas un arrêt physique.
-      </p>
-      <label htmlFor="preview-name">
-        Nom de l’aperçu
-        <Input
-          name="name"
-          id="preview-name"
-          required
-          minLength={2}
-          maxLength={40}
-          pattern="[a-z][a-z0-9-]+"
-          placeholder="recette-client"
-        />
-      </label>
-      <label htmlFor="preview-expiry">
-        Expiration de l’aperçu
-        <Input
-          id="preview-expiry"
-          name="expiry"
-          type="datetime-local"
-          required
-          defaultValue={expiry()}
-        />
-      </label>
+      <FieldGrid pairs>
+        <Field id="preview-name" label="Nom de l’aperçu" hint="Minuscules, chiffres et tirets.">
+          <Input
+            name="name"
+            id="preview-name"
+            required
+            minLength={2}
+            maxLength={40}
+            pattern="[a-z][a-z0-9-]+"
+            placeholder="recette-client"
+          />
+        </Field>
+        <Field id="preview-expiry" label="Expiration de l’aperçu" hint="Trente jours au plus.">
+          <Input
+            id="preview-expiry"
+            name="expiry"
+            type="datetime-local"
+            required
+            defaultValue={expiry()}
+          />
+        </Field>
+      </FieldGrid>
       <EnvironmentBudgets />
       {mutation.isError && <Failure error={mutation.error} />}
-      {mutation.isSuccess && (
-        <p role="status" className="success-message">
-          Aperçu enregistré, ressources non provisionnées.
-        </p>
-      )}
-      <Button
-        type="submit"
-        disabled={
-          mutation.isPending ||
-          project.environments.filter((env) => env.kind === "preview").length >= 8
+      <FormActions
+        note={
+          mutation.isSuccess ? (
+            <span role="status">Aperçu enregistré, ressources non provisionnées.</span>
+          ) : (
+            `Huit aperçus au maximum (${previews} / 8). L’expiration ne confirme pas un arrêt physique.`
+          )
         }
       >
-        Créer l’aperçu
-      </Button>
+        <Button type="submit" disabled={mutation.isPending || previews >= 8}>
+          Créer l’aperçu
+        </Button>
+      </FormActions>
     </form>
   );
 }
 function EnvironmentBudgets({ environment }: { environment?: EnvironmentView }) {
   return (
-    <div className="infra-fields">
-      {budgets.map((budget) => (
-        <label key={budget.key} htmlFor={`${environment?.id ?? "preview"}-${budget.key}`}>
-          {budget.label}
-          <Input
-            id={`${environment?.id ?? "preview"}-${budget.key}`}
-            name={budget.key}
-            type="number"
-            required
-            min={budget.min}
-            max={budget.max}
-            defaultValue={environment?.[budget.key] ?? budget.value}
-          />
-        </label>
-      ))}
-    </div>
+    <FieldGrid dense>
+      {budgets.map((budget) => {
+        const id = `${environment?.id ?? "preview"}-${budget.key}`;
+        return (
+          <Field key={budget.key} id={id} label={budget.label}>
+            <Input
+              id={id}
+              name={budget.key}
+              type="number"
+              required
+              min={budget.min}
+              max={budget.max}
+              defaultValue={environment?.[budget.key] ?? budget.value}
+            />
+          </Field>
+        );
+      })}
+    </FieldGrid>
   );
 }
 export function EnvironmentMetadataForm({
@@ -181,7 +193,7 @@ export function EnvironmentMetadataForm({
       <summary>Modifier les limites et le nom</summary>
       <form
         key={`${environment.revision}-${project.revision}`}
-        className="infra-form"
+        className="ds-form"
         aria-label={`Modifier ${environment.name}`}
         onSubmit={(event) => {
           const data = formData(event);
@@ -197,46 +209,49 @@ export function EnvironmentMetadataForm({
           });
         }}
       >
-        <label htmlFor={`${environment.id}-name`}>
-          Nom de l’environnement
-          <Input
-            name="name"
-            id={`${environment.id}-name`}
-            required
-            minLength={2}
-            maxLength={40}
-            pattern="[a-z][a-z0-9-]+"
-            defaultValue={environment.name}
-          />
-        </label>
-        {environment.kind === "preview" && (
-          <label htmlFor={`${environment.id}-expiry`}>
-            Expiration de l’environnement
+        <FieldGrid pairs>
+          <Field id={`${environment.id}-name`} label="Nom de l’environnement">
             <Input
-              name="expiry"
-              id={`${environment.id}-expiry`}
-              type="datetime-local"
+              name="name"
+              id={`${environment.id}-name`}
               required
-              defaultValue={
-                environment.expiresAt ? localDateTime(environment.expiresAt) : undefined
-              }
+              minLength={2}
+              maxLength={40}
+              pattern="[a-z][a-z0-9-]+"
+              defaultValue={environment.name}
             />
-          </label>
-        )}
+          </Field>
+          {environment.kind === "preview" && (
+            <Field id={`${environment.id}-expiry`} label="Expiration de l’environnement">
+              <Input
+                name="expiry"
+                id={`${environment.id}-expiry`}
+                type="datetime-local"
+                required
+                defaultValue={
+                  environment.expiresAt ? localDateTime(environment.expiresAt) : undefined
+                }
+              />
+            </Field>
+          )}
+        </FieldGrid>
         <EnvironmentBudgets environment={environment} />
-        <p className="muted">
-          Les limites enregistrées sont demandées. Une allocation existante conserve son profil
-          vérifié.
-        </p>
         {mutation.isError && <Failure error={mutation.error} />}
-        {mutation.isSuccess && (
-          <p role="status" className="success-message">
-            Environnement enregistré.
-          </p>
-        )}
-        <Button type="submit" disabled={mutation.isPending}>
-          Enregistrer l’environnement
-        </Button>
+        <FormActions
+          note={
+            mutation.isSuccess ? (
+              <span role="status" className="ok-text">
+                Environnement enregistré.
+              </span>
+            ) : (
+              "Les limites enregistrées sont demandées. Une allocation existante conserve son profil vérifié."
+            )
+          }
+        >
+          <Button type="submit" variant="outline" disabled={mutation.isPending}>
+            Enregistrer l’environnement
+          </Button>
+        </FormActions>
       </form>
     </details>
   );

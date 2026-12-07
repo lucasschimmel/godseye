@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import { agentBrowserResponses } from "../helpers/agents-browser-fixture.js";
 import { chatBrowserResponses } from "../helpers/agents-chat-browser-fixture.js";
+import { openHermes } from "./hermes-fixture.js";
 import { enrollConsoleOwner } from "./owner-fixture.js";
 
 test.use({ timezoneId: "Europe/Paris" });
@@ -14,7 +15,7 @@ test("T-AC-771 saves an actual owner tool ceiling while unavailable execution ke
   page,
 }) => {
   const project = await createProject(page, "Outils réels");
-  await page.goto("/hermes?vue=profils");
+  await openHermes(page, "profils");
   await page
     .getByRole("combobox", { name: "Projet du profil", exact: true })
     .selectOption({ label: project });
@@ -41,7 +42,7 @@ test("T-AC-771 saves an actual owner tool ceiling while unavailable execution ke
   await expect(
     configured.getByRole("checkbox", { name: "Vérifier du JSON", exact: true }),
   ).not.toBeChecked();
-  await page.goto("/hermes?vue=taches");
+  await openHermes(page, "taches");
   await expect(
     page.getByRole("checkbox", { name: "Outils pour cette tâche", exact: true }),
   ).toBeDisabled();
@@ -55,7 +56,7 @@ test("T-AC-771 labeled lost-response contract preserves the exact nested tool gr
   page,
 }) => {
   const project = await createProject(page, "Outils reprise UI");
-  await page.goto("/hermes?vue=profils");
+  await openHermes(page, "profils");
   await page
     .getByRole("combobox", { name: "Projet du profil", exact: true })
     .selectOption({ label: project });
@@ -71,7 +72,7 @@ test("T-AC-771 labeled lost-response contract preserves the exact nested tool gr
     enableTools: true,
     loseFirstTaskReply: true,
   });
-  await page.goto("/hermes?vue=taches");
+  await openHermes(page, "taches");
   const form = page.getByRole("form", { name: "Nouvelle tâche Hermès", exact: true });
   await form.getByRole("checkbox", { name: "Outils pour cette tâche", exact: true }).check();
   // The tool catalog only renders after the refreshed /api/v1/agents reply; wait for it explicitly.
@@ -113,7 +114,7 @@ test("T-AC-771 labeled mobile UI contract sends explicit task rights and copied 
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const project = await createProject(page, "Outils UI");
-  await page.goto("/hermes?vue=profils");
+  await openHermes(page, "profils");
   await page
     .getByRole("combobox", { name: "Projet du profil", exact: true })
     .selectOption({ label: project });
@@ -126,7 +127,7 @@ test("T-AC-771 labeled mobile UI contract sends explicit task rights and copied 
     page.getByRole("article", { name: new RegExp(`^Opérations · ${project} ·`) }),
   ).toBeVisible();
   const fixture = await agentBrowserResponses(page, project, { enableTools: true });
-  await page.goto("/hermes?vue=taches");
+  await openHermes(page, "taches");
   const form = page.getByRole("form", { name: "Nouvelle tâche Hermès", exact: true });
   await expect(
     form.getByRole("checkbox", { name: "Outils pour cette tâche", exact: true }),
@@ -180,7 +181,7 @@ async function createProject(page: Page, prefix: string) {
 }
 
 async function createProfile(page: Page, name: string) {
-  await page.goto("/hermes?vue=profils");
+  await openHermes(page, "profils");
   await expect(page.getByRole("heading", { name: "Hermes", level: 1 })).toBeVisible();
   await page
     .getByRole("combobox", { name: "Projet du profil", exact: true })
@@ -197,7 +198,7 @@ async function createProfile(page: Page, name: string) {
 test("T-AC-730 shows real unavailable state without presenting a simulated running agent", async ({
   page,
 }) => {
-  await page.goto("/hermes?vue=taches");
+  await openHermes(page, "taches");
   await expect(page.getByRole("heading", { name: "Hermes", level: 1 })).toBeVisible();
   await expect(page.getByText("Aucune tâche lancée", { exact: true })).toBeVisible();
   await expect(
@@ -217,14 +218,14 @@ test("T-AC-730 binds a real profile and preserves pause, reconfiguration and res
   const card = await createProfile(page, project);
   await expect(card.getByText("gpt-6-luna", { exact: true })).toBeVisible();
   await expect(card.getByText("godseye-context · 1.0.0", { exact: true })).toBeVisible();
-  await page.goto("/hermes?vue=taches");
+  await openHermes(page, "taches");
   await expect(
     page.getByText("Connectez le runtime local de ce profil avant de lancer une tâche.", {
       exact: true,
     }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Lancer la tâche", exact: true })).toBeDisabled();
-  await page.goto("/hermes?vue=profils");
+  await openHermes(page, "profils");
   await card.getByRole("button", { name: "Mettre en pause", exact: true }).click();
   await expect(card.getByText("En pause", { exact: true })).toBeVisible();
   await card.getByRole("button", { name: "Reprendre le profil", exact: true }).click();
@@ -243,7 +244,7 @@ test("T-AC-730 binds a real profile and preserves pause, reconfiguration and res
 
 test("T-AC-730 validates profile caps before sending a request", async ({ page }) => {
   const project = await createProject(page, "Agent validation");
-  await page.goto("/hermes?vue=profils");
+  await openHermes(page, "profils");
   await page
     .getByRole("combobox", { name: "Projet du profil", exact: true })
     .selectOption({ label: project });
@@ -286,7 +287,7 @@ test("T-AC-730 UI contract fixture launches, tracks uncertainty and displays a s
   const project = await createProject(page, "Agent suivi UI");
   await createProfile(page, project);
   const fixture = await agentBrowserResponses(page, project);
-  await page.goto("/hermes?vue=taches");
+  await openHermes(page, "taches");
   const form = page.getByRole("form", { name: "Nouvelle tâche Hermès", exact: true });
   await form
     .getByLabel("Demande à Hermès", { exact: true })
@@ -313,7 +314,7 @@ test("T-AC-730 UI contract fixture preserves pending stop and budget messaging u
   const project = await createProject(page, "Agent arrêt UI");
   await createProfile(page, project);
   const fixture = await agentBrowserResponses(page, project);
-  await page.goto("/hermes?vue=taches");
+  await openHermes(page, "taches");
   const form = page.getByRole("form", { name: "Nouvelle tâche Hermès", exact: true });
   await form
     .getByLabel("Demande à Hermès", { exact: true })
@@ -353,7 +354,7 @@ test("T-AC-730 a launch refused for a stale identity asks for the passkey and is
       }),
     });
   });
-  await page.goto("/hermes?vue=taches");
+  await openHermes(page, "taches");
   const form = page.getByRole("form", { name: "Nouvelle tâche Hermès", exact: true });
   await form.getByLabel("Demande à Hermès", { exact: true }).fill("Un brouillon privé.");
   await form.getByRole("button", { name: "Lancer la tâche", exact: true }).click();

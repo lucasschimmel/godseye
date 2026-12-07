@@ -16,6 +16,16 @@ async function createProject(page: Page, prefix: string) {
   return name;
 }
 
+/** The registration form is folded once definitions exist; unfold it before using it. */
+async function registerForm(page: Page) {
+  const toggle = page.getByRole("button", {
+    name: "Enregistrer une nouvelle définition",
+    exact: true,
+  });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  return page.getByRole("form", { name: "Enregistrer une définition de job" });
+}
+
 async function jobsBackendReady(page: Page) {
   return page.evaluate(async () => (await fetch("/api/v1/jobs")).status === 200);
 }
@@ -41,7 +51,7 @@ test("keeps the jobs page within a mobile viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await createProject(page, "Jobs mobile");
   await page.goto("/jobs");
-  await expect(page.getByRole("form", { name: "Enregistrer une définition de job" })).toBeVisible();
+  await expect(await registerForm(page)).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThanOrEqual(1);
@@ -57,7 +67,7 @@ test("rejects an invalid job identifier in the browser without sending a request
   page.on("request", (request) => {
     if (request.method() === "POST" && request.url().includes("/jobs/definitions")) posts++;
   });
-  const form = page.getByRole("form", { name: "Enregistrer une définition de job" });
+  const form = await registerForm(page);
   await form.getByLabel("Nom du job", { exact: true }).fill("Not A Slug");
   await form.getByLabel("Gestionnaire (handler)", { exact: true }).fill("nightly.sync");
   await form.getByRole("button", { name: "Enregistrer la définition", exact: true }).click();
@@ -71,10 +81,10 @@ test("registers, pauses, resumes and triggers a manual job on a fresh owner iden
   const project = await createProject(page, "Jobs flow");
   await page.goto("/jobs");
   test.skip(!(await jobsBackendReady(page)), "jobs backend routes are not available yet");
+  const form = await registerForm(page);
   await page
     .getByRole("combobox", { name: "Projet", exact: true })
     .selectOption({ label: project });
-  const form = page.getByRole("form", { name: "Enregistrer une définition de job" });
   await form.getByLabel("Nom du job", { exact: true }).fill("nightly-report");
   await form.getByLabel("Gestionnaire (handler)", { exact: true }).fill("report.build");
   await form.getByRole("button", { name: "Enregistrer la définition", exact: true }).click();

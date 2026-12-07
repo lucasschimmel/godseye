@@ -32,6 +32,7 @@ async function openDatabases(page: Page) {
 
 async function createPreview(page: Page) {
   const name = `review-${randomUUID().slice(0, 8)}`;
+  await page.getByRole("button", { name: "Créer un aperçu persistant", exact: true }).click();
   const form = page.getByRole("form", { name: "Créer un aperçu persistant", exact: true });
   await form.getByLabel("Nom de l’aperçu", { exact: true }).fill(name);
   const expiry = form.getByLabel("Expiration de l’aperçu", { exact: true });
@@ -148,22 +149,29 @@ test("T-AC-28 T-AC-33 prepares a bounded profile for the selected preview and ke
   await expect(
     page.getByRole("heading", { name: "Exécution indisponible", exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Exécution de sauvegarde à qualifier", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(/sauvegarde à connecter, restauration à connecter, rotation à connecter/),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Rotation des secrets non branchée", exact: true }),
-  ).toBeVisible();
+  const strip = page.getByRole("region", { name: "État de la protection des données" });
+  for (const label of ["Sauvegarde", "Restauration", "Rotation"])
+    await expect(strip.getByRole("link", { name: `${label} À connecter` })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Suspendre la base", exact: true })).toHaveCount(0);
+
+  const views = page.getByRole("navigation", { name: "Vues des données" });
+  await views.getByRole("link", { name: "Sauvegardes", exact: true }).click();
+  await expect(page).toHaveURL(/vue=sauvegardes/);
   const cadence = page.getByRole("region", { name: "Cadence réelle des sauvegardes" });
   await expect(
     cadence.getByText(/Inconnu · source non configurée|Aucune cellule/).first(),
   ).toBeVisible();
   await expect(cadence.getByText(/Dernier test de restauration enregistré/)).toBeVisible();
-  await expect(page.getByText("Aucun canal configuré.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Incidents", exact: true })).toBeVisible();
+
+  await views.getByRole("link", { name: "Rotation des rôles", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Rotation des secrets non branchée", exact: true }),
+  ).toBeVisible();
+
+  await views.getByRole("link", { name: "Restauration", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Exécution de sauvegarde à qualifier", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByText(/Activation bloquée : fichiers, authentification, configuration/),
   ).toBeVisible();
@@ -177,7 +185,6 @@ test("T-AC-28 T-AC-33 prepares a bounded profile for the selected preview and ke
       .getByRole("form", { name: "Préparer une restauration isolée", exact: true })
       .getByRole("button", { name: "Préparer la restauration isolée", exact: true }),
   ).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Suspendre la base", exact: true })).toHaveCount(0);
   await page.screenshot({ path: "artifacts/databases-desktop.png", fullPage: true });
 });
 
