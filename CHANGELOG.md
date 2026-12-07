@@ -29,6 +29,8 @@
 
 - Fix: the per-cell pgBackRest units (`godseye-pg-backup-{full,diff,check}@`) run as `postgres` but their helper was installed `root:root 0750` under the root-only `/usr/local/sbin`, so every run failed with `Permission denied` (exit 203). The helper now lives in `/usr/local/lib/godseye/` as `root:postgres 0750`; `p10-install-pg-cells.sh` installs it there and removes the old copy.
 
+- Fix: the weekly off-host VM upload (restic to Backblaze) kept two VM sets (about 14 GB), which exceeded the free 10 GB tier; Backblaze then refused every upload and restic could not even take its repository lock. One set is kept now, and the previous one is removed before the new upload.
+
 ### Boards (Excalidraw)
 
 - New `apps/boards` workspace: a TanStack Start application embedding the upstream Excalidraw editor, with email/password accounts, several boards per account, owner/editor/viewer sharing and optimistic-concurrency autosave (a stale save is refused, never overwrites). Owner control API unchanged. Local only: it needs a database and volume that the delivery runtime does not yet provide. See [Boards](docs/development/boards.md).
