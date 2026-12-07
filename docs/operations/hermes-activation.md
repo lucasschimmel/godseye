@@ -94,18 +94,19 @@ change (plan section 10). Re-run `p19-activate-hermes.sh` afterwards, then revok
 
 ### 3.2 Model and price review
 
-- A Hermes profile can only select a provider/model that has a reviewed, unexpired usage price
-  (`POST /usage/prices`); configuration and admission refuse others with `AGENT_MODEL_UNPRICED`, and
-  the broker reserves from the price frozen at admission. Record the price of the default
-  `openai/gpt-6-luna` before the first call.
-- Check on the official provider pages that the selected models and the coding models still exist
-  and what they cost today. The prices in [agent-center.md](../development/agent-center.md) were read on
-  2026-11-13 and are reference data only.
-- **The coding broker price catalog expired on 2026-11-21.** `scripts/coding_guest_broker.py` has
-  `PRICE_REVIEW = 2026-11-14` and `PRICE_EXPIRY = 2026-11-21`; outside that window the broker
-  refuses metered coding calls. Renew it **only after checking current official prices**: update
-  the values, set a new review date and expiry, and record the reviewed price revision in the
-  ledger. No agent changes these values on its own.
+- A Hermes profile on API billing can only select a provider/model that has a reviewed, unexpired
+  usage price; configuration and admission refuse others with `AGENT_MODEL_UNPRICED`, and the broker
+  reserves from the price frozen at admission.
+- **Apply the reviewed catalog once after deploy** (ADR-027): console *Usage → Catalogue tarifaire
+  revu → Tarifs revus de cette version → Appliquer les tarifs revus*, or
+  `POST /usage/prices/catalog {"revision": "catalog-2026-12-07"}`. It records 23 models (OpenAI,
+  Anthropic, Gemini, Mistral, OpenRouter) read on the official pages on 2026-12-07, including the
+  default `openai/gpt-6-luna`. Entries expire on 2027-03-07 (Gemini 3.8 Flash on 2027-01-01, when
+  Google doubles its price); re-review and ship a new catalog revision before then.
+- The coding broker catalog (`scripts/coding_guest_broker.py`) was re-reviewed on 2026-12-07 and is
+  valid until 2027-03-07; outside that window the broker refuses metered coding calls.
+- OpenAI agents can also run on a ChatGPT subscription instead of an API key; Anthropic only by API
+  key. See [hermes-subscriptions.md](../development/hermes-subscriptions.md).
 - Set the monthly budgets you want per agent before the first real call (owner decision 1 in the
   plan).
 
