@@ -3,6 +3,8 @@ import type { NotificationChannelKind, NotificationChannelView } from "@godseye/
 export interface NotificationKindInfo {
   /** Short name shown in the kind selector and on each channel. */
   label: string;
+  /** One line under the kind in the selector. */
+  summary: string;
   /** What the kind does, in plain French, with the honest limits of its confirmation. */
   explanation: string;
   urlLabel: string;
@@ -16,6 +18,7 @@ export interface NotificationKindInfo {
 export const KIND_INFO: Record<NotificationChannelKind, NotificationKindInfo> = {
   webhook: {
     label: "Webhook classique",
+    summary: "JSON vers une adresse https que vous contrôlez, signature HMAC facultative.",
     explanation:
       "Envoie un message JSON vers une adresse https publique que vous contrôlez, avec une signature HMAC facultative que le récepteur peut vérifier. C’est le canal d’origine : il reste inchangé. « Confirmé » veut dire que le récepteur a répondu 2xx, pas qu’une personne a lu le message.",
     urlLabel: "Adresse https du webhook",
@@ -25,6 +28,7 @@ export const KIND_INFO: Record<NotificationChannelKind, NotificationKindInfo> = 
   },
   discord: {
     label: "Discord",
+    summary: "Message dans un salon Discord, via un webhook entrant.",
     explanation:
       "Publie un message dans un salon Discord grâce à un webhook entrant : titre, couleur selon la gravité, projet concerné et texte factuel. « Confirmé » veut dire que Discord a répondu 2xx. Si la connexion coupe après l’envoi, le résultat est « inconnu » : le message a peut-être été publié. Le salon n’est pas lu en retour.",
     urlLabel: "Adresse du webhook Discord",

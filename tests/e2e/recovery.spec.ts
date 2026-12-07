@@ -25,7 +25,7 @@ async function registerProject(page: Page, prefix: string) {
 }
 
 async function openRecovery(page: Page) {
-  await page.goto("/databases");
+  await page.goto("/platform/data?vue=restauration");
   await expect(
     page.getByRole("heading", { name: "Sauvegardes et restauration isolée", exact: true }),
   ).toBeVisible();
@@ -130,7 +130,8 @@ test("T-AC-35 T-AC-38 T-AC-42 excludes planned profiles across project changes a
 }) => {
   const first = await registerProject(page, "Recovery source e2e");
   const second = await registerProject(page, "Recovery foreign e2e");
-  const { backup, restore } = await openRecovery(page);
+  // Profiles and recovery forms are separate views of the data page.
+  await page.goto("/platform/data?vue=profils");
   const profile = page.getByRole("form", { name: "Préparer une base indépendante", exact: true });
   for (const name of [first, second, first]) {
     await profile
@@ -139,9 +140,6 @@ test("T-AC-35 T-AC-38 T-AC-42 excludes planned profiles across project changes a
     await profile
       .getByRole("combobox", { name: "Environnement", exact: true })
       .selectOption({ label: "Développement" });
-    await expect(
-      backup.getByRole("combobox", { name: "Base source vérifiée", exact: true }),
-    ).toHaveValue("");
   }
   const prepared = page.waitForResponse(
     (response) =>
@@ -153,11 +151,11 @@ test("T-AC-35 T-AC-38 T-AC-42 excludes planned profiles across project changes a
   const card = page.getByRole("region", { name: `Profil ${first} development`, exact: true });
   await expect(card).toBeVisible();
   await expect(card.getByText("Prévu", { exact: true })).toBeVisible();
+  const { backup, restore } = await openRecovery(page);
   await expect(
     backup.getByRole("combobox", { name: "Base source vérifiée", exact: true }).locator("option"),
   ).toHaveCount(1);
   await page.reload();
-  await expect(card).toBeVisible();
   await expect(backup.getByText(/Aucune base source vérifiée/)).toBeVisible();
   await expect(restore.getByText(/Aucune sauvegarde avec intervalle/)).toBeVisible();
   await expect(
@@ -166,6 +164,8 @@ test("T-AC-35 T-AC-38 T-AC-42 excludes planned profiles across project changes a
   await expect(
     restore.getByRole("button", { name: "Préparer la restauration isolée", exact: true }),
   ).toBeDisabled();
+  await page.goto("/platform/data?vue=profils");
+  await expect(card).toBeVisible();
 });
 
 test("T-AC-39 T-AC-42 keeps mobile recovery forms readable and held activation explicit without private material", async ({
@@ -233,15 +233,19 @@ async function apiRequest(page: Page, path: string, post: boolean) {
 test("T-AC-35 T-AC-40 shows derived backup, rotation and incident states without claiming notification or health", async ({
   page,
 }) => {
-  await openRecovery(page);
+  await page.goto("/platform/data?vue=sauvegardes");
   await expect(
     page.getByRole("heading", { name: "État des sauvegardes par environnement", exact: true }),
   ).toBeVisible();
   await expect(page.getByText(/Aucun fournisseur de sauvegarde n’est connecté/)).toBeVisible();
   await expect(page.getByText("Aucune sauvegarde conservée", { exact: true })).toBeVisible();
+  await page.goto("/platform/data?vue=rotation");
   await expect(
     page.getByRole("heading", { name: "Rotation des secrets non branchée", exact: true }),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Pivoter/ })).toHaveCount(0);
+  // Incidents are followed in the journal, not on the data page.
+  await page.goto("/journal?vue=observabilite");
   await page.getByRole("button", { name: "Réévaluer les incidents", exact: true }).click();
   await expect(page.getByText("Aucun incident enregistré", { exact: true })).toBeVisible();
   // The incidents panel and the notification-channels panel both state this; either one satisfies it.
@@ -254,7 +258,6 @@ test("T-AC-35 T-AC-40 shows derived backup, rotation and incident states without
     status: 200,
     body: { notifier: "unconfigured", incidents: [] },
   });
-  await expect(page.getByRole("button", { name: /Pivoter/ })).toHaveCount(0);
 });
 
 // The product configuration has no promotion provider, so this journey serves a verified held restore

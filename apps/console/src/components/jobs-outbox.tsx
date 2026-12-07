@@ -5,8 +5,9 @@ import {
 } from "@godseye/contracts";
 import { useState } from "react";
 import { timestamp } from "@/lib/api";
+import { Note, Row, Rows, Section } from "./ds/layout";
 import { JobState, outboxStateLabels } from "./jobs-labels";
-import { EmptyState, SectionTitle } from "./shared";
+import { EmptyState } from "./shared";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 
@@ -27,7 +28,7 @@ function ReconcileForm({
 }: {
   intent: OutboxIntentView;
   disabled: boolean;
-  post: (path: string, body: unknown) => void;
+  post: (path: string, body: unknown) => void | Promise<void>;
 }) {
   const [problem, setProblem] = useState<string | null>(null);
   return (
@@ -89,40 +90,52 @@ export function JobsOutbox({
 }: {
   outbox: OutboxIntentView[];
   disabled: boolean;
-  post: (path: string, body: unknown) => void;
+  post: (path: string, body: unknown) => void | Promise<void>;
 }) {
   return (
-    <section className="panel jobs-list" aria-label="Effets sortants">
-      <SectionTitle count={outbox.length}>Effets sortants (outbox)</SectionTitle>
+    <Section
+      label="Effets sortants"
+      title="Effets sortants (outbox)"
+      count={outbox.length}
+      description="Chaque effet externe a une clé unique et un état exact. Rien n’est présenté comme livré sans preuve."
+    >
       {!outbox.length ? (
         <EmptyState
           title="Aucun effet sortant"
-          description="Les effets externes des jobs passent par cette file : chacun a une clé d’effet unique et un état exact. Rien n’y est présenté comme livré sans preuve."
+          description="Les effets externes des jobs passeront par cette file."
         />
       ) : (
-        outbox.map((intent) => (
-          <div className="operation-row" key={intent.id}>
-            <div>
-              <strong className="mono">{intent.destination}</strong>
-              <p>
-                <JobState value={intent.state} labels={outboxStateLabels} />
-              </p>
-              <small className="mono">{intent.effectKey}</small>
-              <small>
-                {intent.attempts} tentative(s) · créé {timestamp(intent.createdAt)}
-                {intent.settledAt ? ` · réglé ${timestamp(intent.settledAt)}` : ""}
-              </small>
-              {intent.lastError && <small>Dernière erreur : {intent.lastError}</small>}
-              {intent.state === "failed" && (
-                <small>Échec confirmé : ce n’est pas un résultat inconnu.</small>
+        <Rows label="Effets sortants">
+          {outbox.map((intent) => (
+            <Row
+              key={intent.id}
+              title={
+                <>
+                  <span className="mono">{intent.destination}</span>
+                  <JobState value={intent.state} labels={outboxStateLabels} />
+                </>
+              }
+              meta={
+                <>
+                  <span className="mono">{intent.effectKey}</span> · {intent.attempts} tentative(s)
+                  · créé {timestamp(intent.createdAt)}
+                  {intent.settledAt ? ` · réglé ${timestamp(intent.settledAt)}` : ""}
+                </>
+              }
+            >
+              {intent.lastError && (
+                <p className="ds-row-meta">Dernière erreur : {intent.lastError}</p>
               )}
-            </div>
-            {(reconcilable as readonly string[]).includes(intent.state) && (
-              <ReconcileForm intent={intent} disabled={disabled} post={post} />
-            )}
-          </div>
-        ))
+              {intent.state === "failed" && (
+                <Note>Échec confirmé : ce n’est pas un résultat inconnu.</Note>
+              )}
+              {(reconcilable as readonly string[]).includes(intent.state) && (
+                <ReconcileForm intent={intent} disabled={disabled} post={post} />
+              )}
+            </Row>
+          ))}
+        </Rows>
       )}
-    </section>
+    </Section>
   );
 }

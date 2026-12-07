@@ -6,6 +6,7 @@ import {
   type RegisterJobDefinitionInput,
 } from "@godseye/contracts";
 import { useState } from "react";
+import { Field, FieldGrid, FormActions } from "./ds/layout";
 import { effectLabels, triggerLabels } from "./jobs-labels";
 import { EmptyState } from "./shared";
 import { Button } from "./ui/button";
@@ -18,6 +19,7 @@ const limitFields = [
   { name: "retentionDays", label: "Rétention (jours)", value: 30, min: 1, max: 365 },
 ] as const;
 const slugPattern = "[a-z][a-z0-9.\\-]{0,63}";
+const slugHint = "Minuscules, chiffres, points et tirets.";
 
 export function JobsRegisterForm({
   projects,
@@ -52,15 +54,9 @@ export function JobsRegisterForm({
       />
     );
   return (
-    <section className="panel jobs-form">
-      <h2>Nouvelle définition de job</h2>
-      <p className="muted">
-        Un job est lié à un projet et un environnement. Les identifiants sont en minuscules
-        (lettres, chiffres, points, tirets). Aucun secret n’est demandé ici.
-      </p>
-      <div className="jobs-fields">
-        <label htmlFor="jobs-project">
-          Projet{" "}
+    <div className="ds-form">
+      <FieldGrid pairs>
+        <Field id="jobs-project" label="Projet">
           <select
             id="jobs-project"
             value={project.id}
@@ -75,9 +71,8 @@ export function JobsRegisterForm({
               </option>
             ))}
           </select>
-        </label>
-        <label htmlFor="jobs-environment">
-          Environnement{" "}
+        </Field>
+        <Field id="jobs-environment" label="Environnement">
           <select
             id="jobs-environment"
             value={environment.id}
@@ -89,10 +84,10 @@ export function JobsRegisterForm({
               </option>
             ))}
           </select>
-        </label>
-      </div>
+        </Field>
+      </FieldGrid>
       <form
-        className="jobs-fields"
+        className="ds-form"
         key={`${project.id}:${environment.id}:${environment.revision}`}
         aria-label="Enregistrer une définition de job"
         onSubmit={(event) => {
@@ -123,63 +118,64 @@ export function JobsRegisterForm({
           submit(parsed.data);
         }}
       >
-        <label htmlFor="jobs-name">
-          Nom du job
-          <Input id="jobs-name" name="name" required maxLength={64} pattern={slugPattern} />
-        </label>
-        <label htmlFor="jobs-handler">
-          Gestionnaire (handler)
-          <Input id="jobs-handler" name="handler" required maxLength={64} pattern={slugPattern} />
-        </label>
-        <label htmlFor="jobs-trigger">
-          Déclencheur
-          <select
-            id="jobs-trigger"
-            value={triggerKind}
-            onChange={(event) =>
-              setTriggerKind(event.target.value as (typeof JOB_TRIGGER_KINDS)[number])
-            }
-          >
-            {JOB_TRIGGER_KINDS.map((kind) => (
-              <option key={kind} value={kind}>
-                {triggerLabels[kind]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label htmlFor="jobs-effect">
-          Politique d’effet
-          <select id="jobs-effect" name="effectPolicy" defaultValue="idempotent">
-            {JOB_EFFECT_POLICIES.map((kind) => (
-              <option key={kind} value={kind}>
-                {effectLabels[kind]}
-              </option>
-            ))}
-          </select>
-        </label>
-        {triggerKind === "cron" && (
-          <label className="jobs-wide" htmlFor="jobs-cron">
-            Expression cron UTC à cinq champs
-            <Input
-              id="jobs-cron"
-              name="cron"
-              required
-              maxLength={64}
-              defaultValue="0 * * * *"
-              pattern="([0-9*/,\-]+\s+){4}[0-9*/,\-]+"
-            />
-          </label>
-        )}
-        {triggerKind === "event" && (
-          <label className="jobs-wide" htmlFor="jobs-event">
-            Type d’événement
-            <Input id="jobs-event" name="eventType" required maxLength={64} pattern={slugPattern} />
-          </label>
-        )}
-        <div className="jobs-limits">
+        <FieldGrid pairs>
+          <Field id="jobs-name" label="Nom du job" hint={slugHint}>
+            <Input id="jobs-name" name="name" required maxLength={64} pattern={slugPattern} />
+          </Field>
+          <Field id="jobs-handler" label="Gestionnaire (handler)" hint={slugHint}>
+            <Input id="jobs-handler" name="handler" required maxLength={64} pattern={slugPattern} />
+          </Field>
+          <Field id="jobs-trigger" label="Déclencheur">
+            <select
+              id="jobs-trigger"
+              value={triggerKind}
+              onChange={(event) =>
+                setTriggerKind(event.target.value as (typeof JOB_TRIGGER_KINDS)[number])
+              }
+            >
+              {JOB_TRIGGER_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {triggerLabels[kind]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field id="jobs-effect" label="Politique d’effet">
+            <select id="jobs-effect" name="effectPolicy" defaultValue="idempotent">
+              {JOB_EFFECT_POLICIES.map((kind) => (
+                <option key={kind} value={kind}>
+                  {effectLabels[kind]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {triggerKind === "cron" && (
+            <Field id="jobs-cron" label="Expression cron UTC à cinq champs" wide>
+              <Input
+                id="jobs-cron"
+                name="cron"
+                required
+                maxLength={64}
+                defaultValue="0 * * * *"
+                pattern="([0-9*/,\-]+\s+){4}[0-9*/,\-]+"
+              />
+            </Field>
+          )}
+          {triggerKind === "event" && (
+            <Field id="jobs-event" label="Type d’événement" wide>
+              <Input
+                id="jobs-event"
+                name="eventType"
+                required
+                maxLength={64}
+                pattern={slugPattern}
+              />
+            </Field>
+          )}
+        </FieldGrid>
+        <FieldGrid dense>
           {limitFields.map((field) => (
-            <label key={field.name} htmlFor={`jobs-${field.name}`}>
-              {field.label}
+            <Field key={field.name} id={`jobs-${field.name}`} label={field.label}>
               <Input
                 id={`jobs-${field.name}`}
                 name={field.name}
@@ -190,18 +186,20 @@ export function JobsRegisterForm({
                 max={field.max}
                 required
               />
-            </label>
+            </Field>
           ))}
-        </div>
+        </FieldGrid>
         {problem && (
-          <p className="jobs-problem jobs-wide" role="alert">
+          <p className="jobs-problem" role="alert">
             {problem}
           </p>
         )}
-        <Button className="jobs-submit" disabled={disabled} type="submit">
-          Enregistrer la définition
-        </Button>
+        <FormActions note="Aucun secret n’est demandé ici. Le job reste lié à ce projet et cet environnement.">
+          <Button disabled={disabled} type="submit">
+            Enregistrer la définition
+          </Button>
+        </FormActions>
       </form>
-    </section>
+    </div>
   );
 }

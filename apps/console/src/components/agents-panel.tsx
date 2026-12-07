@@ -17,6 +17,7 @@ import { AgentsProfileForm } from "./agents-profile-form";
 import { AgentsProfiles } from "./agents-profiles";
 import { AgentsTaskForm } from "./agents-task-form";
 import { AgentsTaskHistory } from "./agents-task-history";
+import { Disclosure, Note } from "./ds/layout";
 import { HermesMark, StatusPill } from "./ds/viz";
 import { HermesArchive } from "./hermes-archive";
 import { HermesControls } from "./hermes-controls";
@@ -278,18 +279,22 @@ export function AgentsPanel({
         </div>
       )}
       {view === "taches" && (
-        <div className="hermes-pad">
-          <p className="faint small hermes-scope-note">
-            Une tâche = une réservation bornée dans le périmètre de son profil. Les outils Hermes ne
-            donnent pas accès aux commandes système ni aux builds ; le code passe par la vue Code.
-          </p>
-          <AgentsTaskForm
-            overview={data}
-            projects={projects.data}
-            disabled={disabled}
-            post={post}
-            selectTask={setSelectedTask}
-          />
+        <div className="hermes-pad hermes-stack">
+          <Note>
+            Une tâche est une réservation bornée dans le périmètre de son profil. Les outils Hermes
+            ne donnent pas accès aux commandes système ni aux builds.
+          </Note>
+          {data.profiles.length > 0 && (
+            <Disclosure label="Nouvelle tâche" defaultOpen={data.tasks.length === 0}>
+              <AgentsTaskForm
+                overview={data}
+                projects={projects.data}
+                disabled={disabled}
+                post={post}
+                selectTask={setSelectedTask}
+              />
+            </Disclosure>
+          )}
           <div id="agents-task-history">
             <AgentsTaskHistory
               overview={data}
@@ -308,7 +313,7 @@ export function AgentsPanel({
         </div>
       )}
       {view === "profils" && (
-        <div className="hermes-pad">
+        <div className="hermes-pad hermes-stack">
           <AgentsProfiles
             overview={data}
             projects={projects.data}
@@ -316,12 +321,14 @@ export function AgentsPanel({
             post={post}
             selectTask={setSelectedTask}
           />
-          <AgentsProfileForm
-            overview={data}
-            projects={projects.data}
-            disabled={disabled}
-            post={post}
-          />
+          <Disclosure label="Nouveau profil Hermès" defaultOpen={data.profiles.length === 0}>
+            <AgentsProfileForm
+              overview={data}
+              projects={projects.data}
+              disabled={disabled}
+              post={post}
+            />
+          </Disclosure>
         </div>
       )}
     </div>

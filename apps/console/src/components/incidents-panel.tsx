@@ -1,8 +1,10 @@
 import type { IncidentOverviewView, IncidentView, ProjectDTO } from "@godseye/contracts";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ArrowUpRight } from "lucide-react";
 import { resource, timestamp } from "@/lib/api";
 import { channelStatus } from "@/lib/notification-channels";
-import { NotificationChannelsPanel } from "./notification-channels-panel";
+import { Note, Section } from "./ds/layout";
 import { ProtectionBadge, reasonLabels } from "./protection-labels";
 import { EmptyState, Failure, Loading, SectionTitle } from "./shared";
 import { useTelemetryMutation } from "./telemetry-shared";
@@ -52,21 +54,28 @@ export function IncidentsPanel({ projects }: { projects: ProjectDTO[] }) {
   return (
     <section aria-label="Incidents">
       <SectionTitle count={active.length}>Incidents</SectionTitle>
-      <section className="panel" aria-label="Canaux de notification">
-        <h3>Canaux de notification</h3>
+      <Section
+        label="Canaux de notification"
+        title="Canaux de notification"
+        actions={
+          <Link className="link" to="/settings" search={{ section: "notifications" }}>
+            Gérer les canaux
+            <ArrowUpRight size={14} aria-hidden="true" />
+          </Link>
+        }
+      >
         <p>
           <strong>{channel.title}.</strong> {channel.detail}
         </p>
-        <p className="muted">
+        <Note>
           {channel.lastAttemptAt
             ? `Dernière tentative d’envoi enregistrée : ${timestamp(channel.lastAttemptAt)}.`
             : "Aucune tentative d’envoi enregistrée."}{" "}
           Confirmées : {channel.counts.notified} · en échec : {channel.counts.failed} · résultat
           inconnu : {channel.counts.unknown} · en attente : {channel.counts.pending}.
-        </p>
-        {channel.ownerAction && <p>{channel.ownerAction}</p>}
-      </section>
-      <NotificationChannelsPanel />
+        </Note>
+        {channel.ownerAction && <p className="dim">{channel.ownerAction}</p>}
+      </Section>
       <p className="muted">
         Les observations absentes ou périmées ne prouvent pas la disparition d’un incident.
       </p>

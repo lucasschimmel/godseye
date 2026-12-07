@@ -42,10 +42,33 @@ export const roleLabels: Record<string, string> = {
   workflow: "Workflow",
   workflowMigration: "Migration workflow",
 };
+const protectionTones: Record<string, string> = {
+  healthy: "ok",
+  qualified: "ok",
+  succeeded: "ok",
+  resolved: "ok",
+  unconfigured: "decl",
+  none: "decl",
+  "never-rotated": "decl",
+  unknown: "unk",
+  lagging: "warn",
+  "headroom-low": "warn",
+  "in-progress": "warn",
+  acknowledged: "warn",
+  unavailable: "danger",
+  degraded: "danger",
+  failed: "danger",
+  open: "danger",
+};
+/** Truth-grammar tone of a protection state: ok only for a proven healthy state. */
+export function protectionTone(value: string): string {
+  return protectionTones[value] ?? "muted";
+}
 export function ProtectionBadge({ value }: { value: string }) {
+  const tone = protectionTone(value);
   return (
-    <Badge variant="outline" className={`state state-${value}`}>
-      <span className="status-dot" />
+    <Badge variant="outline" className={`state state-${value} pill-status ${tone}`}>
+      <span className={`dot ${tone}`} aria-hidden="true" />
       {protectionLabels[value] ?? value}
     </Badge>
   );

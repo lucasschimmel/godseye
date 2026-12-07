@@ -1,8 +1,9 @@
 import type { JobDefinitionView, JobRunView } from "@godseye/contracts";
 import { useState } from "react";
 import { timestamp } from "@/lib/api";
+import { Note, Row, Rows, Section } from "./ds/layout";
 import { JobState, runStateLabels, triggerLabels } from "./jobs-labels";
-import { EmptyState, SectionTitle } from "./shared";
+import { EmptyState } from "./shared";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 
@@ -15,7 +16,7 @@ function CancelForm({
 }: {
   run: JobRunView;
   disabled: boolean;
-  post: (path: string, body: unknown) => void;
+  post: (path: string, body: unknown) => void | Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   if (!open)
@@ -59,7 +60,7 @@ function ReconcileForm({
 }: {
   run: JobRunView;
   disabled: boolean;
-  post: (path: string, body: unknown) => void;
+  post: (path: string, body: unknown) => void | Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   if (!open)
@@ -119,48 +120,62 @@ export function JobsRuns({
   runs: JobRunView[];
   definitions: JobDefinitionView[];
   disabled: boolean;
-  post: (path: string, body: unknown) => void;
+  post: (path: string, body: unknown) => void | Promise<void>;
 }) {
   const name = (id: string) => definitions.find((row) => row.id === id)?.name ?? "job supprimé";
   return (
-    <section className="panel jobs-list" aria-label="Exécutions de jobs">
-      <SectionTitle count={runs.length}>Exécutions</SectionTitle>
+    <Section label="Exécutions de jobs" title="Exécutions" count={runs.length}>
       {!runs.length ? (
         <EmptyState
           title="Aucune exécution"
           description="Aucun job n’a été déclenché. Les exécutions apparaîtront ici avec leur état exact, y compris les résultats incertains."
         />
       ) : (
-        runs.map((run) => (
-          <div className="operation-row" key={run.id}>
-            <div>
-              <strong className="mono">{name(run.definitionId)}</strong>
-              <p>
-                <JobState value={run.state} labels={runStateLabels} />
-              </p>
-              <small>
-                {triggerLabels[run.trigger]} · tentative {run.attempt} · prévu{" "}
-                {timestamp(run.scheduledFor)}
-                {run.finishedAt ? ` · terminé ${timestamp(run.finishedAt)}` : ""}
-              </small>
-              {run.reason && <small>Motif : {run.reason}</small>}
-              {(run.state === "unknown" || run.state === "reconciling") && (
-                <small className="jobs-warning">
-                  Résultat incertain : l’exécution n’est jamais relancée automatiquement.
-                </small>
-              )}
-            </div>
-            <div className="button-group">
-              {cancellable.includes(run.state) && (
-                <CancelForm run={run} disabled={disabled} post={post} />
-              )}
-              {(run.state === "unknown" || run.state === "reconciling") &&
-                definitions.find((row) => row.id === run.definitionId)?.effectPolicy ===
-                  "protected" && <ReconcileForm run={run} disabled={disabled} post={post} />}
-            </div>
-          </div>
-        ))
+        <Rows label="Exécutions">
+          {runs.map((run) => {
+            const uncertain = run.state === "unknown" || run.state === "reconciling";
+            const protectedEffect =
+              definitions.find((row) => row.id === run.definitionId)?.effectPolicy === "protected";
+            return (
+              <Row
+                key={run.id}
+                title={
+                  <>
+                    <span className="mono">{name(run.definitionId)}</span>
+                    <JobState value={run.state} labels={runStateLabels} />
+                  </>
+                }
+                meta={
+                  <>
+                    {triggerLabels[run.trigger]} · tentative {run.attempt} · prévu{" "}
+                    {timestamp(run.scheduledFor)}
+                    {run.finishedAt ? ` · terminé ${timestamp(run.finishedAt)}` : ""}
+                    {run.reason ? ` · motif : ${run.reason}` : ""}
+                  </>
+                }
+                aside={
+                  cancellable.includes(run.state) || (uncertain && protectedEffect) ? (
+                    <>
+                      {cancellable.includes(run.state) && (
+                        <CancelForm run={run} disabled={disabled} post={post} />
+                      )}
+                      {uncertain && protectedEffect && (
+                        <ReconcileForm run={run} disabled={disabled} post={post} />
+                      )}
+                    </>
+                  ) : undefined
+                }
+              >
+                {uncertain && (
+                  <Note>
+                    Résultat incertain : l’exécution n’est jamais relancée automatiquement.
+                  </Note>
+                )}
+              </Row>
+            );
+          })}
+        </Rows>
       )}
-    </section>
+    </Section>
   );
 }

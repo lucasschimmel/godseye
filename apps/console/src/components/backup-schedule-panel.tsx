@@ -1,9 +1,9 @@
 import type { RecoveryOverviewView, ServerObservationView } from "@godseye/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { DatabaseBackup } from "lucide-react";
-import { Failure, Loading, SectionTitle } from "@/components/shared";
+import { Failure, Loading } from "@/components/shared";
 import { resource, timestamp } from "@/lib/api";
 import { serverUnknownLabel } from "@/lib/server-labels";
+import { Section } from "./ds/layout";
 import { TableScroll } from "./table-scroll";
 
 const age = (hours: number | null) => (hours === null ? "Inconnu" : `il y a ${hours} h`);
@@ -37,25 +37,21 @@ export function BackupSchedulePanel() {
     .sort()
     .at(-1);
   return (
-    <section className="panel" aria-labelledby="backup-schedule-title">
-      <div className="panel-heading">
-        <SectionTitle>
-          <span id="backup-schedule-title">Cadence réelle des sauvegardes</span>
-        </SectionTitle>
-        <DatabaseBackup size={18} />
-      </div>
-      <p className="panel-note">
-        Âges lus dans les fichiers d’état écrits par les sauvegardes pgBackRest de chaque cellule.
-        Une valeur absente est affichée « Inconnu », jamais comme récente.
-      </p>
+    <Section
+      label="Cadence réelle des sauvegardes"
+      title="Cadence réelle des sauvegardes"
+      description="Âges lus dans les fichiers d’état écrits par pgBackRest dans chaque cellule. Une valeur absente est affichée « Inconnu », jamais comme récente."
+    >
       {server.isPending ? (
         <Loading />
       ) : server.isError ? (
         <Failure error={server.error} retry={() => void server.refetch()} />
       ) : server.data.pgBackup.state === "unknown" ? (
-        <p className="muted">Inconnu · {serverUnknownLabel[server.data.pgBackup.reason]}.</p>
+        <p className="ds-empty-line">
+          Inconnu · {serverUnknownLabel[server.data.pgBackup.reason]}.
+        </p>
       ) : server.data.pgBackup.cells.length === 0 ? (
-        <p className="muted">Aucune cellule n’a encore écrit de statut de sauvegarde.</p>
+        <p className="ds-empty-line">Aucune cellule n’a encore écrit de statut de sauvegarde.</p>
       ) : (
         <TableScroll label="Tableau défilant : sauvegardes par cellule">
           <table className="headroom-table">
@@ -86,19 +82,24 @@ export function BackupSchedulePanel() {
           </table>
         </TableScroll>
       )}
-      {server.data && (
-        <p>
-          <strong>Copie B2 de l’hôte :</strong> {hostCopy(server.data.host)}
-        </p>
-      )}
-      <p>
-        <strong>Dernier test de restauration enregistré :</strong>{" "}
-        {recovery.isPending
-          ? "chargement…"
-          : lastRestoreTest
-            ? timestamp(lastRestoreTest)
-            : "aucun. La plateforme n’a vérifié aucune restauration ; les exercices de l’hôte ne sont pas enregistrés ici."}
-      </p>
-    </section>
+      <dl className="kv kv-wide">
+        {server.data && (
+          <div>
+            <dt>Copie B2 de l’hôte</dt>
+            <dd>{hostCopy(server.data.host)}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Dernier test de restauration enregistré</dt>
+          <dd>
+            {recovery.isPending
+              ? "chargement…"
+              : lastRestoreTest
+                ? timestamp(lastRestoreTest)
+                : "Aucun. La plateforme n’a vérifié aucune restauration ; les exercices de l’hôte ne sont pas enregistrés ici."}
+          </dd>
+        </div>
+      </dl>
+    </Section>
   );
 }

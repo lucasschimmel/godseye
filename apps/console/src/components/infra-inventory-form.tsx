@@ -4,6 +4,7 @@ import type {
   InfrastructureOverviewView,
 } from "@godseye/contracts";
 import { useId, useState } from "react";
+import { Field, FieldGrid, FormActions } from "@/components/ds/layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { serverInventory, serverInventoryBasis } from "@/lib/infra-server-inventory";
@@ -40,6 +41,13 @@ const plannedInventory: DeclareInventoryInput = {
   },
   publicIpv4Count: 1,
 };
+const guestLabels = {
+  professional: "VM professionnelle",
+  games: "VM jeux",
+  task: "VM tâche jetable",
+} as const;
+
+/** Four capacity inputs under one legend; each input keeps a full accessible name. */
 function CapacityFields({
   label,
   value,
@@ -51,12 +59,11 @@ function CapacityFields({
 }) {
   const prefix = useId();
   return (
-    <fieldset className="infra-capacity">
+    <fieldset className="ds-fieldset">
       <legend>{label}</legend>
-      <div className="infra-fields">
+      <FieldGrid dense>
         {capacities.map((field) => (
-          <label key={field} htmlFor={`${prefix}-${field}`}>
-            {labels[field]}
+          <Field key={field} id={`${prefix}-${field}`} label={labels[field]}>
             <Input
               id={`${prefix}-${field}`}
               aria-label={`${label} · ${labels[field]}`}
@@ -66,12 +73,13 @@ function CapacityFields({
               value={value[field]}
               onChange={(event) => onChange({ ...value, [field]: Number(event.target.value) })}
             />
-          </label>
+          </Field>
         ))}
-      </div>
+      </FieldGrid>
     </fieldset>
   );
 }
+
 export function InfrastructureInventoryForm({
   overview,
   disabled,
@@ -88,62 +96,54 @@ export function InfrastructureInventoryForm({
   const [draft, setDraft] = useState<DeclareInventoryInput>(() =>
     structuredClone(overview.desired ?? (serverDefaults ? serverInventory : plannedInventory)),
   );
+  const setHost = (host: Partial<DeclareInventoryInput["host"]>) =>
+    setDraft({ ...draft, host: { ...draft.host, ...host } });
+  const setPool = (pool: Partial<DeclareInventoryInput["pool"]>) =>
+    setDraft({ ...draft, pool: { ...draft.pool, ...pool } });
   return (
     <form
-      className="infra-form"
+      className="ds-form"
       onSubmit={(event) => {
         event.preventDefault();
         void save({ ...draft, expectedRevision: overview.revision });
       }}
     >
-      <p className="muted">
-        {prefilled
-          ? "Valeurs relevées sur ce serveur, à confirmer."
-          : "Valeurs de planification à confirmer."}{" "}
-        Cette déclaration ne mesure aucun serveur et n’accorde aucune qualification.
-      </p>
       {prefilled && (
         <div className="infra-basis" data-testid="inventory-basis">
-          <ul>
+          <ul className="ds-checklist">
             {serverInventoryBasis.measured.map((line) => (
-              <li key={line}>{line}</li>
+              <li key={line}>
+                <span className="dot ok" aria-hidden="true" />
+                {line}
+              </li>
             ))}
           </ul>
-          <p>{serverInventoryBasis.commitment}</p>
-          <p>{serverInventoryBasis.proposals}</p>
+          <p className="ds-note">{serverInventoryBasis.commitment}</p>
+          <p className="ds-note">{serverInventoryBasis.proposals}</p>
         </div>
       )}
-      <label htmlFor="infra-host-name">
-        Nom de l’hôte
+      <Field id="infra-host-name" label="Nom de l’hôte">
         <Input
           id="infra-host-name"
           required
           value={draft.host.name}
-          onChange={(event) =>
-            setDraft({ ...draft, host: { ...draft.host, name: event.target.value } })
-          }
+          onChange={(event) => setHost({ name: event.target.value })}
         />
-      </label>
+      </Field>
       <CapacityFields
         label="Hôte physique"
         value={draft.host.capacity}
-        onChange={(next) => setDraft({ ...draft, host: { ...draft.host, capacity: next } })}
+        onChange={(next) => setHost({ capacity: next })}
       />
       <CapacityFields
         label="Marge hôte"
         value={draft.host.headroom}
-        onChange={(next) => setDraft({ ...draft, host: { ...draft.host, headroom: next } })}
+        onChange={(next) => setHost({ headroom: next })}
       />
       {draft.guests.map((guest, index) => (
         <CapacityFields
           key={guest.role}
-          label={
-            guest.role === "professional"
-              ? "VM professionnelle"
-              : guest.role === "games"
-                ? "VM jeux"
-                : "VM tâche jetable"
-          }
+          label={guestLabels[guest.role]}
           value={guest.capacity}
           onChange={(next) =>
             setDraft({
@@ -155,7 +155,7 @@ export function InfrastructureInventoryForm({
           }
         />
       ))}
-      <label className="infra-checkbox">
+      <label className="ds-choice ds-choice-inline">
         <input
           type="checkbox"
           checked={draft.guests.some((guest) => guest.role === "task")}
@@ -168,71 +168,72 @@ export function InfrastructureInventoryForm({
             })
           }
         />
-        Prévoir une VM tâche jetable
+        <strong>Prévoir une VM tâche jetable</strong>
       </label>
       <CapacityFields
         label="Pool professionnel"
         value={draft.pool.capacity}
-        onChange={(next) => setDraft({ ...draft, pool: { ...draft.pool, capacity: next } })}
+        onChange={(next) => setPool({ capacity: next })}
       />
       <CapacityFields
         label="Marge du pool"
         value={draft.pool.headroom}
-        onChange={(next) => setDraft({ ...draft, pool: { ...draft.pool, headroom: next } })}
+        onChange={(next) => setPool({ headroom: next })}
       />
-      <div className="infra-fields">
-        <label htmlFor="infra-ipv4-pool">
-          Pool IPv4 privé
+      <FieldGrid>
+        <Field id="infra-ipv4-pool" label="Pool IPv4 privé">
           <Input
             id="infra-ipv4-pool"
             value={draft.pool.ipv4Pool}
             required
-            onChange={(event) =>
-              setDraft({ ...draft, pool: { ...draft.pool, ipv4Pool: event.target.value } })
-            }
+            onChange={(event) => setPool({ ipv4Pool: event.target.value })}
           />
-        </label>
-        <label htmlFor="infra-ipv6-pool">
-          Pool IPv6 ULA
+        </Field>
+        <Field id="infra-ipv6-pool" label="Pool IPv6 ULA">
           <Input
             id="infra-ipv6-pool"
             value={draft.pool.ipv6Pool}
             required
-            onChange={(event) =>
-              setDraft({ ...draft, pool: { ...draft.pool, ipv6Pool: event.target.value } })
-            }
+            onChange={(event) => setPool({ ipv6Pool: event.target.value })}
           />
-        </label>
-      </div>
-      <label>
-        IPv4 publiques prévues
-        <select
-          value={draft.publicIpv4Count}
-          onChange={(event) =>
-            setDraft({ ...draft, publicIpv4Count: Number(event.target.value) as 1 | 2 })
-          }
-        >
-          <option value="1">1 · référence</option>
-          <option value="2">2 · exception justifiée</option>
-        </select>
-      </label>
-      {draft.publicIpv4Count === 2 && (
-        <label htmlFor="infra-second-ipv4">
-          Justification de la seconde IPv4
-          <Input
-            id="infra-second-ipv4"
-            required
-            minLength={10}
-            value={draft.secondIpv4Justification ?? ""}
+        </Field>
+        <Field id="infra-ipv4-count" label="IPv4 publiques prévues">
+          <select
+            id="infra-ipv4-count"
+            value={draft.publicIpv4Count}
             onChange={(event) =>
-              setDraft({ ...draft, secondIpv4Justification: event.target.value })
+              setDraft({ ...draft, publicIpv4Count: Number(event.target.value) as 1 | 2 })
             }
-          />
-        </label>
-      )}
-      <Button disabled={disabled} type="submit">
-        Enregistrer l’inventaire souhaité
-      </Button>
+          >
+            <option value="1">1 · référence</option>
+            <option value="2">2 · exception justifiée</option>
+          </select>
+        </Field>
+        {draft.publicIpv4Count === 2 && (
+          <Field id="infra-second-ipv4" label="Justification de la seconde IPv4">
+            <Input
+              id="infra-second-ipv4"
+              required
+              minLength={10}
+              value={draft.secondIpv4Justification ?? ""}
+              onChange={(event) =>
+                setDraft({ ...draft, secondIpv4Justification: event.target.value })
+              }
+            />
+          </Field>
+        )}
+      </FieldGrid>
+      <FormActions
+        note={
+          prefilled
+            ? "Valeurs relevées sur ce serveur, à confirmer. La déclaration n’accorde aucune qualification."
+            : "Valeurs de planification. La déclaration ne mesure aucun serveur et n’accorde aucune qualification."
+        }
+      >
+        <Button disabled={disabled} type="submit">
+          Enregistrer l’inventaire souhaité
+        </Button>
+      </FormActions>
     </form>
   );
 }

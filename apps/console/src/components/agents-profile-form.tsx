@@ -21,10 +21,15 @@ import {
   parseAgentProvider,
 } from "./agents-labels";
 import { AgentsToolsFields, toolPolicyFromForm } from "./agents-tools-fields";
+import { Field, FieldGrid, FormActions } from "./ds/layout";
 import { EmptyState } from "./shared";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 
+/**
+ * Creates a profile (no `profile`) or reconfigures one. Rendered inside a disclosure on the
+ * Profils view or inside the profile card, so it carries no card chrome of its own.
+ */
 export function AgentsProfileForm({
   overview,
   projects,
@@ -66,54 +71,50 @@ export function AgentsProfileForm({
   const prefix = profile?.id ?? "new-agent";
   return (
     <section
-      className="panel agents-form"
+      className="ds-form agents-profile-form"
       aria-label={profile ? "Configuration du profil" : "Nouveau profil Hermès"}
     >
-      <h2>{profile ? "Reconfigurer le profil" : "Nouveau profil Hermès"}</h2>
-      <p className="muted">
-        Un rôle, un projet et un environnement. Seul le skill de contexte versionné est chargé ; les
-        outils de fichiers demandent une autorisation explicite du propriétaire.
-      </p>
-      <div className="agents-fields">
-        <label htmlFor={`${prefix}-project`}>
-          Projet du profil
-          <select
-            id={`${prefix}-project`}
-            value={project.id}
-            disabled={disabled || !!profile}
-            onChange={(event) => {
-              setProjectId(event.target.value);
-              setEnvironmentId("");
-              setSaved(false);
-            }}
-          >
-            {candidates.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label htmlFor={`${prefix}-environment`}>
-          Environnement du profil
-          <select
-            id={`${prefix}-environment`}
-            value={environment.id}
-            disabled={disabled || !!profile}
-            onChange={(event) => {
-              setEnvironmentId(event.target.value);
-              setSaved(false);
-            }}
-          >
-            {environments.map((row) => (
-              <option key={row.id} value={row.id}>
-                {environmentLabel(row)} · {row.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      {!profile && (
+        <FieldGrid pairs>
+          <Field id={`${prefix}-project`} label="Projet du profil">
+            <select
+              id={`${prefix}-project`}
+              value={project.id}
+              disabled={disabled}
+              onChange={(event) => {
+                setProjectId(event.target.value);
+                setEnvironmentId("");
+                setSaved(false);
+              }}
+            >
+              {candidates.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field id={`${prefix}-environment`} label="Environnement du profil">
+            <select
+              id={`${prefix}-environment`}
+              value={environment.id}
+              disabled={disabled}
+              onChange={(event) => {
+                setEnvironmentId(event.target.value);
+                setSaved(false);
+              }}
+            >
+              {environments.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {environmentLabel(row)} · {row.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </FieldGrid>
+      )}
       <form
+        className="ds-form"
         key={`${prefix}:${project.revision}:${environment.id}:${environment.revision}:${profile?.revision ?? 0}`}
         aria-label={profile ? "Enregistrer la configuration Hermès" : "Créer un profil Hermès"}
         onSubmit={async (event) => {
@@ -180,104 +181,107 @@ export function AgentsProfileForm({
           }
         }}
       >
-        <fieldset className="agents-fields" disabled={disabled} onChange={() => setSaved(false)}>
-          {!profile && (
-            <label htmlFor={`${prefix}-role`}>
-              Rôle du profil
-              <select id={`${prefix}-role`} name="role" defaultValue={overview.roles[0]}>
-                {overview.roles.map((role) => (
-                  <option key={role} value={role}>
-                    {agentRoleLabels[role]}
+        <fieldset
+          className="ds-form agents-plain-fieldset"
+          disabled={disabled}
+          onChange={() => setSaved(false)}
+        >
+          <FieldGrid pairs>
+            {!profile && (
+              <Field id={`${prefix}-role`} label="Rôle du profil">
+                <select id={`${prefix}-role`} name="role" defaultValue={overview.roles[0]}>
+                  {overview.roles.map((role) => (
+                    <option key={role} value={role}>
+                      {agentRoleLabels[role]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            <Field id={`${prefix}-provider`} label="Fournisseur du modèle" hint={providerNote}>
+              <select
+                id={`${prefix}-provider`}
+                name="provider"
+                value={provider}
+                onChange={(event) => {
+                  const next = parseAgentProvider(event.target.value);
+                  if (next) setProvider(next);
+                }}
+              >
+                {(providers.includes(provider) ? providers : [provider, ...providers]).map(
+                  (value) => (
+                    <option key={value} value={value}>
+                      {agentProviderLabels[value]}
+                    </option>
+                  ),
+                )}
+              </select>
+            </Field>
+            <Field
+              id={`${prefix}-model`}
+              label="Modèle"
+              hint={
+                models.length === 0
+                  ? "Aucun modèle de ce fournisseur n’a de prix revu et non expiré. Enregistrez d’abord un prix revu pour ce modèle."
+                  : "Seul le skill de contexte versionné est chargé."
+              }
+            >
+              <select
+                key={provider}
+                id={`${prefix}-model`}
+                name="model"
+                defaultValue={
+                  profile && agentProfileProvider(profile) === provider ? profile.model : models[0]
+                }
+              >
+                {models.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
                   </option>
                 ))}
               </select>
-            </label>
-          )}
-          <label htmlFor={`${prefix}-provider`}>
-            Fournisseur du modèle
-            <select
-              id={`${prefix}-provider`}
-              name="provider"
-              value={provider}
-              onChange={(event) => {
-                const next = parseAgentProvider(event.target.value);
-                if (next) setProvider(next);
-              }}
-            >
-              {(providers.includes(provider) ? providers : [provider, ...providers]).map(
-                (value) => (
-                  <option key={value} value={value}>
-                    {agentProviderLabels[value]}
-                  </option>
-                ),
-              )}
-            </select>
-            {providerNote && <small className="muted">{providerNote}</small>}
-          </label>
-          <label htmlFor={`${prefix}-model`}>
-            Modèle
-            <select
-              key={provider}
-              id={`${prefix}-model`}
-              name="model"
-              defaultValue={
-                profile && agentProfileProvider(profile) === provider ? profile.model : models[0]
-              }
-            >
-              {models.map((model) => (
-                <option key={model} value={model}>
-                  {model}
-                </option>
-              ))}
-            </select>
-          </label>
-          {models.length === 0 && (
-            <p className="muted agents-wide">
-              Aucun modèle de ce fournisseur n’a de prix revu et non expiré. Enregistrez d’abord un
-              prix revu pour ce modèle.
-            </p>
-          )}
-          <label htmlFor={`${prefix}-tokens`}>
-            Plafond de sortie (tokens)
-            <Input
-              id={`${prefix}-tokens`}
-              name="maxOutputTokens"
-              type="number"
-              min={32}
-              max={2048}
-              required
-              defaultValue={defaults.maxOutputTokens}
-            />
-          </label>
-          <label htmlFor={`${prefix}-timeout`}>
-            Durée maximale (secondes)
-            <Input
-              id={`${prefix}-timeout`}
-              name="timeoutSeconds"
-              type="number"
-              min={5}
-              max={300}
-              required
-              defaultValue={defaults.timeoutSeconds}
-            />
-          </label>
-          <label htmlFor={`${prefix}-cost`}>
-            Réservation maximale par tâche (USD)
-            <Input
+            </Field>
+          </FieldGrid>
+          <FieldGrid dense>
+            <Field id={`${prefix}-tokens`} label="Plafond de sortie (tokens)">
+              <Input
+                id={`${prefix}-tokens`}
+                name="maxOutputTokens"
+                type="number"
+                min={32}
+                max={2048}
+                required
+                defaultValue={defaults.maxOutputTokens}
+              />
+            </Field>
+            <Field id={`${prefix}-timeout`} label="Durée maximale (secondes)">
+              <Input
+                id={`${prefix}-timeout`}
+                name="timeoutSeconds"
+                type="number"
+                min={5}
+                max={300}
+                required
+                defaultValue={defaults.timeoutSeconds}
+              />
+            </Field>
+            <Field
               id={`${prefix}-cost`}
-              name="maxCost"
-              type="number"
-              min={0.001}
-              max={0.1}
-              step={0.001}
-              required
-              defaultValue={defaults.maxCostMicros / 1_000_000}
-            />
-          </label>
-          <p className="muted agents-wide">
-            Sans outils sélectionnés pour une tâche : une seule requête modèle. La réservation
-            protège le budget ; elle ne représente pas une facture du fournisseur.
-          </p>
+              label="Réservation maximale par tâche (USD)"
+              hint="Protège le budget ; ce n’est pas une facture du fournisseur."
+            >
+              <Input
+                id={`${prefix}-cost`}
+                name="maxCost"
+                type="number"
+                min={0.001}
+                max={0.1}
+                step={0.001}
+                required
+                defaultValue={defaults.maxCostMicros / 1_000_000}
+              />
+            </Field>
+          </FieldGrid>
           <AgentsToolsFields
             key={`${profile?.id ?? "new"}:${profile?.revision ?? 0}`}
             mode="profile"
@@ -285,9 +289,11 @@ export function AgentsProfileForm({
             policy={profile?.toolPolicy}
             disabled={disabled}
           />
-          <Button className="agents-submit" type="submit" disabled={models.length === 0}>
-            {profile ? "Enregistrer la configuration" : "Créer le profil"}
-          </Button>
+          <FormActions note="Sans outils, une tâche fait une seule requête modèle.">
+            <Button type="submit" disabled={models.length === 0}>
+              {profile ? "Enregistrer la configuration" : "Créer le profil"}
+            </Button>
+          </FormActions>
         </fieldset>
       </form>
       {problem && (

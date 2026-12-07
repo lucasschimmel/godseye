@@ -1,6 +1,10 @@
 import type { NotificationAttemptView } from "@godseye/contracts";
 import { describe, expect, it } from "vitest";
-import { attemptText, failureLabels } from "../apps/console/src/lib/notification-attempts";
+import {
+  attemptBrief,
+  attemptText,
+  failureLabels,
+} from "../apps/console/src/lib/notification-attempts";
 
 const attempt = (partial: Partial<NotificationAttemptView>): NotificationAttemptView => ({
   state: "never",
@@ -44,5 +48,21 @@ describe("notification attempt wording", () => {
 
   it("labels every failure reason in French", () => {
     expect(Object.values(failureLabels).every((label) => label.length > 3)).toBe(true);
+  });
+});
+
+describe("notification attempt pill", () => {
+  it("uses the ok tone only for a recorded 2xx answer", () => {
+    const states = ["never", "confirmed", "failed", "unknown"] as const;
+    const tones = states.map(
+      (state) =>
+        attemptBrief(attempt({ state, at: state === "never" ? null : AT, httpStatus: 200 })).tone,
+    );
+    expect(tones).toEqual(["decl", "ok", "danger", "unk"]);
+  });
+
+  it("shows the received HTTP status of a confirmed send", () => {
+    const { text } = attemptBrief(attempt({ state: "confirmed", at: AT, httpStatus: 204 }));
+    expect(text).toMatch(/^HTTP 204 · /);
   });
 });

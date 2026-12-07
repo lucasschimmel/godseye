@@ -10,9 +10,9 @@ export const headroomCallToAction = {
 
 export const headroomCallToActionDetail = {
   declare:
-    "La marge compare l’engagé à la capacité déclarée : sans inventaire souhaité, aucun pourcentage n’a de sens et rien n’est estimé. Les mesures réelles du serveur restent affichées dans le panneau Serveur ci-dessus ; les valeurs proposées plus bas viennent des relevés du serveur et ne sont enregistrées qu’après votre confirmation.",
+    "La marge compare l’engagé à la capacité déclarée : sans inventaire souhaité, aucun pourcentage n’a de sens et rien n’est estimé. Les valeurs proposées plus bas viennent des relevés du serveur et ne sont enregistrées qu’après votre confirmation.",
   measure:
-    "La topologie est déclarée, mais aucune mesure fiable et récente de la VM professionnelle n’est enregistrée pour calculer la marge. Utilisez « Actualiser les mesures » (identité confirmée requise).",
+    "La topologie est déclarée, mais aucune mesure fiable et récente de la VM professionnelle n’est enregistrée pour calculer la marge. Utilisez « Actualiser les mesures » dans la vue État du serveur.",
 } as const;
 
 /**
@@ -29,4 +29,4 @@ export function headroomEvidence(
 }
 
 export const collectedMeasuresServerNote =
-  "Aucun relevé de capacité n’a encore été enregistré pour le calcul de marge. Les mesures en direct de la VM professionnelle figurent dans le panneau Serveur ci-dessus ; « Actualiser les mesures » enregistre un relevé utilisable par la marge et l’admission.";
+  "Aucun relevé de capacité n’a encore été enregistré pour le calcul de marge. Les mesures en direct de la VM professionnelle figurent dans le panneau Serveur ; « Actualiser les mesures » enregistre un relevé utilisable par la marge et l’admission.";

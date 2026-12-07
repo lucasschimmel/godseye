@@ -6,12 +6,13 @@ export interface RedeployContext {
   /** The environment's current delivery run, as the journal proves it. */
   run: Pick<DeliveryRunView, "state" | "artifactId"> | null;
   delivery: Pick<DeliveryOverviewView, "execution" | "source" | "policies">;
-  /** Whether the owner confirmed their passkey recently. */
-  fresh: boolean;
   now: number;
 }
 
-/** Why a redeploy cannot be requested right now, or null when it can. Mirrors the server gates. */
+/**
+ * Why a redeploy cannot be requested right now, or null when it can. Mirrors the server gates;
+ * the recent passkey is asked for when the owner confirms (STEP_UP_REQUIRED opens the sheet).
+ */
 export function redeployBlockReason(context: RedeployContext): string | null {
   const { environment, run, delivery } = context;
   if (environment.kind !== "development" && environment.kind !== "production")
@@ -33,6 +34,5 @@ export function redeployBlockReason(context: RedeployContext): string | null {
       Date.parse(item.expiresAt) > context.now,
   );
   if (!hasPolicy) return "Aucune politique de livraison en cours pour cet environnement.";
-  if (!context.fresh) return "Confirmez votre identité avec votre clé d’accès avant de redéployer.";
   return null;
 }

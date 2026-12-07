@@ -177,6 +177,26 @@ describe("atomic budget and task authority", () => {
     });
   });
 
+  it("refuses owner cancel and reconcile commands without a recent passkey and leaves the run untouched", async () => {
+    const plan = await fixturePlan(fixture);
+    const run = await fixture.engine.enqueue(owner, plan.id, randomUUID());
+
+    await expect(fixture.engine.cancelAsOwner(owner, run.id, randomUUID())).rejects.toMatchObject({
+      code: "STEP_UP_REQUIRED",
+    });
+    await expect(
+      fixture.engine.reconcileAsOwner(owner, run.id, randomUUID()),
+    ).rejects.toMatchObject({ code: "STEP_UP_REQUIRED" });
+    expect(await fixture.engine.getRun(owner, run.id)).toMatchObject({ status: run.status });
+
+    const cancelled = await fixture.engine.cancelAsOwner(
+      fixture.freshOwner(),
+      run.id,
+      randomUUID(),
+    );
+    expect(cancelled.status).toBe("cancelled");
+  });
+
   it("T24 cancellation revokes a running task's grant without claiming an uncertain effect was undone", async () => {
     const plan = await fixturePlan(fixture);
     const run = await fixture.engine.enqueue(owner, plan.id, randomUUID());

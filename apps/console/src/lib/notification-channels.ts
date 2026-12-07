@@ -39,7 +39,7 @@ export function channelStatus(overview: IncidentOverviewView): ChannelStatus {
       lastAttemptAt,
       counts,
       ownerAction:
-        "Ouvrez cette page régulièrement. Pour être prévenu, ajoutez un canal webhook ci-dessous (clé d’accès récente requise) puis lancez un test d’arrivée : seul un test confirmé prouve que le récepteur répond.",
+        "Ouvrez cette page régulièrement. Pour être prévenu, ajoutez un canal dans Réglages › Notifications (clé d’accès récente requise) puis lancez un test d’arrivée : seul un test confirmé prouve que le récepteur répond.",
     };
   return {
     state: "configured",

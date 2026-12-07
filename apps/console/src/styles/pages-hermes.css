@@ -108,3 +108,13 @@
   background: var(--rail);
   border-left: 1px solid var(--line);
 }
+
+/* Phone width: one field per line in the conversation form; the notice link never wraps. */
+.hermes-notice .link {
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .chat-create {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

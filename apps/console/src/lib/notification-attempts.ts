@@ -23,6 +23,24 @@ const when = (at: string | null) =>
     : "";
 
 /**
+ * Short status of one send for a status pill: the tone follows the truth grammar (ok only for a
+ * recorded 2xx, dashed amber for an unknown result) and the text never says more than the state.
+ */
+export function attemptBrief(attempt: NotificationAttemptView): { tone: string; text: string } {
+  const at = when(attempt.at);
+  switch (attempt.state) {
+    case "never":
+      return { tone: "decl", text: "Jamais envoyé" };
+    case "confirmed":
+      return { tone: "ok", text: `HTTP ${attempt.httpStatus ?? "2xx"} · ${at}` };
+    case "failed":
+      return { tone: "danger", text: `Échec · ${at}` };
+    case "unknown":
+      return { tone: "unk", text: `Inconnu · ${at}` };
+  }
+}
+
+/**
  * Plain-language outcome of one send. "Confirmé" is used only for a 2xx answer the adapter
  * actually received; it proves reception by the endpoint, not that a person read the message.
  */

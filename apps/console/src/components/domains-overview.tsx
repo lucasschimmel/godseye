@@ -1,9 +1,9 @@
 import type { DomainOverviewView, ProjectDomainView } from "@godseye/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Globe } from "lucide-react";
 import { DomainTlsCell } from "@/components/domain-tls-cell";
-import { Failure, Loading, SectionTitle } from "@/components/shared";
+import { Section } from "@/components/ds/layout";
+import { Failure, Loading } from "@/components/shared";
 import { resource, timestamp } from "@/lib/api";
 import { environmentLabel } from "@/lib/environment-labels";
 import { TableScroll } from "./table-scroll";
@@ -21,28 +21,21 @@ export function DomainsOverview() {
   const nowMs = Date.now();
   const query = useQuery(resource<DomainOverviewView>("domain-overview", "/domains"));
   return (
-    <section className="panel" aria-labelledby="domains-overview-title">
-      <div className="panel-heading">
-        <SectionTitle count={query.data?.domains.length}>
-          <span id="domains-overview-title">Domaines personnalisés</span>
-        </SectionTitle>
-        <Globe size={18} />
-      </div>
-      <p className="panel-note">
-        Tous les domaines liés aux projets. L’expiration du certificat est lue par un contrôle TLS
-        en lecture seule ; quand il est impossible, la date reste inconnue et la raison est
-        indiquée.
-      </p>
+    <Section
+      title="Domaines personnalisés"
+      count={query.data?.domains.length}
+      description="Tous les domaines liés aux projets. L’expiration du certificat est lue par un contrôle TLS en lecture seule ; quand il est impossible, la date reste inconnue et la raison est indiquée."
+    >
       {query.isPending ? (
         <Loading />
       ) : query.isError ? (
         <Failure error={query.error} retry={() => void query.refetch()} />
       ) : query.data.domains.length === 0 ? (
-        <p className="quiet-empty">
+        <p className="ds-empty-line">
           Aucun domaine personnalisé. Ajoutez-en depuis la page d’un projet.
         </p>
       ) : (
-        <div className="panel-body">
+        <div>
           <TableScroll label="Tableau défilant : domaines personnalisés">
             <table className="headroom-table">
               <caption className="sr-only">Domaines personnalisés de tous les projets</caption>
@@ -88,6 +81,6 @@ export function DomainsOverview() {
           </TableScroll>
         </div>
       )}
-    </section>
+    </Section>
   );
 }
