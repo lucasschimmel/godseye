@@ -23,7 +23,8 @@ import { loadConfiguration } from "./config.js";
 import { configuredPlatformBuildSource } from "./delivery/platform-builds-source.js";
 import { configuredDelivery, configuredGithubTransports } from "./delivery/startup.js";
 import { configuredDockerCells } from "./docker-cell-client.js";
-import { configuredHermesProvider, type ManagedHermesProvider } from "./hermes-provider.js";
+import type { ManagedHermesProvider } from "./hermes-provider.js";
+import { configuredHermesProvider } from "./hermes-provider-config.js";
 import {
   configuredHermesToolExecutor,
   type ManagedHermesToolExecutor,

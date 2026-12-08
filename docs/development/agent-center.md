@@ -33,12 +33,13 @@ identity. Select a project, environment and role, then create a profile. The
 available roles are operations, security and research/marketing. Recovering,
 expired, suspended and quarantined scopes cannot admit ordinary tasks.
 
-The initial allowlist contains `gpt-6-luna`, selected for the owner's request for
-an inexpensive OpenAI model. On 2026-11-13, the documented Standard text prices are
-$0.10 per million input tokens and $0.50 per million output tokens. These prices
-are reference data, not an account entitlement or billing guarantee. See
-[model documentation](https://developers.openai.com/api/docs/models/gpt-6-luna)
-and [current pricing](https://developers.openai.com/api/docs/pricing).
+The default model is `openai/gpt-6-luna`, selected for the owner's request for
+an inexpensive model. Selectable models are those with a reviewed, unexpired price;
+the release ships a reviewed catalog of 23 models read on 2026-12-07 (gpt-6-luna:
+$0.10 input / $0.50 output per million tokens, $0.20 / $0.75 past 272k input
+tokens). See `packages/contracts/src/usage-price-catalog.ts` and
+[ADR-027](../adr/ADR-027-reviewed-prices-and-subscriptions.md). Prices are list
+prices, not an account entitlement or billing guarantee.
 
 Only `godseye-context@1.0.0` is admitted, with its exact catalog digest. Role,
 project and environment are immutable binding identities; changing model/limits

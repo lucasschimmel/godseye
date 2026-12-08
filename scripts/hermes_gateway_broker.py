@@ -15,8 +15,10 @@ from hermes_gateway_tools_reply import frames as validated_tool_frames
 from hermes_tools_policy import schemas as tool_schemas, exact_call
 from hermes_files import digest, document
 import hermes_anthropic_translate as anthropic
+import hermes_responses_stream as responses_stream
+import hermes_responses_translate as responses
 from hermes_provider_adapters import (
-    PROVIDERS, ReasoningStripped, attempt_reservation, check_fields, compatible_body, headers as provider_headers, input_allowance,
+    PROVIDERS, ReasoningStripped, attempt_reservation, billing_of, check_fields, compatible_body, headers as provider_headers, input_allowance,
     model_matcher, provider_of, target as provider_target, validate_model,
 )
 
@@ -111,6 +113,8 @@ def outgoing_body(raw: bytes, request: dict, state: dict | None = None) -> bytes
     if not caps or any(type(cap) is not int or not 1 <= cap <= limits["maxOutputTokens"] for cap in caps):
         raise ValueError("Missing or widened output limit")
     check_fields(value)  # Strict allowlist for every provider; never a denylist.
+    if billing_of(request) == "subscription":
+        return responses.request_body(value)
     if PROVIDERS[provider]["shape"] == "anthropic":
         return anthropic.request_body(value, limits["maxOutputTokens"])
     return compatible_body(provider, value, limits["maxOutputTokens"])
@@ -130,7 +134,8 @@ class Broker:
         self.deadline = min(datetime.fromisoformat(request["deadline"].replace("Z", "+00:00")).timestamp(),
                             time.time() + request["profile"]["limits"]["timeoutSeconds"])
         self.provider = provider_of(request)
-        self.target = provider_target(self.provider, fixture_base)
+        self.billing = billing_of(request)
+        self.target = provider_target(self.provider, fixture_base, self.billing)
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -196,6 +201,7 @@ class Broker:
             if len(raw) != size:
                 return self.refuse(handler, 400)
             body = outgoing_body(raw, self.request, self.state)
+            hermes_stream = json.loads(raw).get("stream") is True
             if self.request.get('toolGrant') and not self.tools_bridge.prepared:
                 self.tools_bridge.invoke('prepare-tools')
             stage = "authorization"
@@ -247,7 +253,15 @@ class Broker:
                     provider_request_id = upstream_response.headers.get(PROVIDERS[self.provider]["requestIdHeader"])
                     response = upstream_response
                     event_stream = "text/event-stream" in upstream_response.headers.get("Content-Type", "")
-                    if native and event_stream:
+                    if self.billing == "subscription":
+                        if not event_stream:
+                            raise ValueError("Invalid model response")
+                        translation = responses_stream.StreamTranslation(
+                            upstream_response, self.request['profile']['model'], self.stop, self.deadline)
+                        raw_reply, event_stream = translation.raw, hermes_stream
+                        response = translation if hermes_stream else anthropic.BufferedReply(
+                            responses_stream.buffered_completion(translation, self.stop, self.deadline))
+                    elif native and event_stream:
                         response = anthropic.StreamTranslation(upstream_response, self.request['profile']['model'],
                                                                self.stop, self.deadline)
                         raw_reply = response.raw
@@ -341,7 +355,7 @@ class Broker:
             replace_json(self.directory / "broker-status.json", {
                 "stage": stage, "errorType": type(error).__name__,
                 "requests": self.state["requests"], "http": getattr(error, "code", None),
-                "reason": reasons.get(str(error), "provider-or-transport"),
+                "reason": responses.failure_reason(error, self.billing, reasons.get(str(error), "provider-or-transport")),
             })
             if published:
                 handler.close_connection = True

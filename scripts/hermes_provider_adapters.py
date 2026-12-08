@@ -22,6 +22,7 @@ DEFAULT_PROVIDER = "openai"
 ANTHROPIC_VERSION = "2023-06-01"
 MICROS_PER_MILLION_TOKENS = 1_000_000
 MAX_RATE_MICROS_PER_MILLION = 10_000_000_000
+MAX_CONTEXT_TOKENS = 10_000_000
 # Backward compatibility only: the former fixed gpt-6-luna constants ($0.10 / $0.50 per million).
 LEGACY_PRICE = {"model": "gpt-6-luna", "inputMicrosPerMillion": 100_000, "outputMicrosPerMillion": 500_000}
 OPENAI_ONLY_FIELDS = ("service_tier", "reasoning_effort", "store")
@@ -34,6 +35,8 @@ FORWARDED_FIELDS = frozenset({"model", "messages", "tools", "tool_choice", "stre
 NORMALIZED_FIELDS = frozenset({"max_tokens", "max_completion_tokens", "max_output_tokens", "n", *OPENAI_ONLY_FIELDS})
 COMPATIBLE_REASONING_KEYS = ("reasoning", "reasoning_details")
 MAX_STREAM_BYTES = 2 * 1024 * 1024
+# The broker's own request body bound; plan usage has no price-derived input allowance.
+MAX_SUBSCRIPTION_INPUT_BYTES = 262144
 MAX_FRAME_BYTES = 65536
 
 
@@ -49,6 +52,31 @@ def provider_of(request: dict) -> str:
     return provider
 
 
+BILLING_MODES = ("api", "subscription")
+# Only OpenAI offers a sanctioned plan-usage programme; every other provider stays API-key only.
+SUBSCRIPTION_PROVIDERS = ("openai",)
+SUBSCRIPTION_PATH = "/v1/responses"
+
+
+def billing_of(request: dict) -> str:
+    """API key (default) or owner subscription plan; a subscription is refused off OpenAI."""
+    billing = request["profile"].get("billing", "api")
+    if billing not in BILLING_MODES:
+        raise ValueError("Unqualified billing mode")
+    if billing == "subscription" and provider_of(request) not in SUBSCRIPTION_PROVIDERS:
+        raise ValueError("Unqualified billing mode")
+    return billing
+
+
+def validate_pricing(request: dict) -> None:
+    """API billing needs a complete frozen price; subscription billing must carry none."""
+    if billing_of(request) == "subscription":
+        if request.get("price") is not None:
+            raise ValueError("Unqualified billing mode")
+        return
+    rates(request)
+
+
 def validate_model(request: dict) -> None:
     model = request["profile"].get("model")
     if not isinstance(model, str) or not MODEL_LABEL.fullmatch(model):
@@ -62,14 +90,27 @@ def rates(request: dict) -> tuple[int, int]:
         if provider_of(request) == "openai" and request["profile"].get("model") == LEGACY_PRICE["model"]:
             return LEGACY_PRICE["inputMicrosPerMillion"], LEGACY_PRICE["outputMicrosPerMillion"]
         raise ValueError("Unpriced model attempt")
-    if not isinstance(price, dict) or set(price) != {"priceId", "inputMicrosPerMillion", "outputMicrosPerMillion"}:
+    required = {"priceId", "inputMicrosPerMillion", "outputMicrosPerMillion"}
+    if not isinstance(price, dict) or not required <= set(price) <= required | {"longContextAboveTokens"}:
         raise ValueError("Unpriced model attempt")
     if not isinstance(price["priceId"], str) or str(uuid.UUID(price["priceId"])) != price["priceId"]:
         raise ValueError("Unpriced model attempt")
     values = (price["inputMicrosPerMillion"], price["outputMicrosPerMillion"])
     if any(type(rate) is not int or not 0 < rate <= MAX_RATE_MICROS_PER_MILLION for rate in values):
         raise ValueError("Unpriced model attempt")
+    long_context_threshold(request)
     return values
+
+
+def long_context_threshold(request: dict) -> int | None:
+    """Prompt tokens past which the provider bills the higher long-context tier (ADR-027)."""
+    price = request.get("price")
+    value = price.get("longContextAboveTokens") if isinstance(price, dict) else None
+    if value is None:
+        return None
+    if type(value) is not int or not 1 <= value <= MAX_CONTEXT_TOKENS:
+        raise ValueError("Unpriced model attempt")
+    return value
 
 
 def output_reservation(request: dict) -> int:
@@ -80,31 +121,45 @@ def output_reservation(request: dict) -> int:
 
 
 def input_allowance(request: dict, overhead_tokens: int) -> int:
-    """UTF-8 bytes (an upper bound on tokens) still affordable once the output is reserved."""
+    """UTF-8 bytes (an upper bound on tokens) still affordable once the output is reserved.
+
+    With a long-context tier the prompt must also stay at or below its threshold, so the standard
+    rates used for the reservation always bound the real charge. Subscription usage is not
+    metered per token: only the broker's fixed request byte bound applies.
+    """
+    if billing_of(request) == "subscription":
+        return MAX_SUBSCRIPTION_INPUT_BYTES
     input_rate, _ = rates(request)
     remaining = request["profile"]["limits"]["maxCostMicros"] - output_reservation(request)
-    return remaining * MICROS_PER_MILLION_TOKENS // input_rate - overhead_tokens
+    allowance = remaining * MICROS_PER_MILLION_TOKENS // input_rate - overhead_tokens
+    threshold = long_context_threshold(request)
+    return allowance if threshold is None else min(allowance, threshold - overhead_tokens)
 
 
 def attempt_reservation(request: dict, body_bytes: int, overhead_tokens: int) -> int:
-    """Conservative (ceil) micros reserved for one physical attempt."""
+    """Conservative (ceil) micros reserved for one physical attempt; plan usage reserves none."""
+    if billing_of(request) == "subscription":
+        return 0
     input_rate, output_rate = rates(request)
     tokens = request["profile"]["limits"]["maxOutputTokens"]
     total = (body_bytes + overhead_tokens) * input_rate + tokens * output_rate
     return -(-total // MICROS_PER_MILLION_TOKENS)
 
 
-def target(provider: str, fixture_base: str | None) -> str:
-    """The fixed HTTPS destination, or the explicit 127.0.0.1 fixture origin plus the provider path."""
+def target(provider: str, fixture_base: str | None, billing: str = "api") -> str:
+    """The fixed HTTPS destination, or the explicit 127.0.0.1 fixture origin plus the provider path.
+
+    Subscription billing keeps the same host and uses the Responses path."""
     entry = PROVIDERS[provider]
+    path = SUBSCRIPTION_PATH if billing == "subscription" else entry["path"]
     if fixture_base is None:
-        return "https://" + entry["host"] + entry["path"]
+        return "https://" + entry["host"] + path
     value = urlsplit(fixture_base)
     if (value.scheme != "http" or value.hostname != "127.0.0.1" or not value.port
             or value.path.rstrip("/") != "/v1" or value.username or value.password
             or value.query or value.fragment):
         raise ValueError("Invalid explicit local model fixture")
-    return f"http://127.0.0.1:{value.port}" + entry["path"]
+    return f"http://127.0.0.1:{value.port}" + path
 
 
 ECHOED_MODEL = re.compile(r"[A-Za-z0-9._:/-]{1,128}")

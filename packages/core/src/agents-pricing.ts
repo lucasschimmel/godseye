@@ -46,6 +46,9 @@ function modelPrice(price: UsagePriceView | undefined): AgentModelPriceView | un
     priceId: price.id,
     inputMicrosPerMillion: price.price.ratesMicrosPerMillion.input,
     outputMicrosPerMillion: price.price.ratesMicrosPerMillion.output,
+    ...(price.price.longContext
+      ? { longContextAboveTokens: price.price.longContext.aboveInputTokens }
+      : {}),
   });
   return parsed.success ? parsed.data : undefined;
 }
@@ -66,7 +69,8 @@ export function assertAffordable(
     limits.maxCostMicros -
     microsFor(limits.maxOutputTokens, price.outputMicrosPerMillion) -
     microsFor(AGENT_INPUT_OVERHEAD_TOKENS, price.inputMicrosPerMillion);
-  if (remaining <= 0)
+  const threshold = price.longContextAboveTokens;
+  if (remaining <= 0 || (threshold !== undefined && threshold <= AGENT_INPUT_OVERHEAD_TOKENS))
     throw new DomainError(
       "AGENT_MODEL_UNAFFORDABLE",
       "The reservation ceiling cannot afford one attempt at this model's price",

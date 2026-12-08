@@ -15,6 +15,35 @@ export const AGENT_PROVIDER_HOSTS = {
   mistral: "api.mistral.ai",
   openrouter: "openrouter.ai",
 } as const satisfies Record<AgentProviderName, string>;
+/** How a profile pays for model calls: an API key (metered) or the owner's subscription plan. */
+export const AGENT_BILLING_MODES = ["api", "subscription"] as const;
+export type AgentBillingMode = (typeof AGENT_BILLING_MODES)[number];
+/**
+ * Billing modes each provider allows. Only OpenAI offers a sanctioned plan-usage programme
+ * ("Sign in with ChatGPT"); Anthropic forbids intermediating Claude subscription credentials.
+ */
+export const AGENT_PROVIDER_BILLING = {
+  openai: ["api", "subscription"],
+  anthropic: ["api"],
+  gemini: ["api"],
+  mistral: ["api"],
+  openrouter: ["api"],
+} as const satisfies Record<AgentProviderName, readonly AgentBillingMode[]>;
+/**
+ * Reviewed allowlist of models usable through a subscription. Plan usage is not priced per token,
+ * so this list replaces the reviewed price catalog for subscription billing.
+ */
+export const AGENT_SUBSCRIPTION_MODELS = {
+  openai: ["gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-astra"],
+  anthropic: [],
+  gemini: [],
+  mistral: [],
+  openrouter: [],
+} as const satisfies Record<AgentProviderName, readonly string[]>;
+export const agentBillingAllowed = (provider: AgentProviderName, billing: AgentBillingMode) =>
+  (AGENT_PROVIDER_BILLING[provider] as readonly AgentBillingMode[]).includes(billing);
+export const agentSubscriptionModelAllowed = (provider: AgentProviderName, model: string) =>
+  (AGENT_SUBSCRIPTION_MODELS[provider] as readonly string[]).includes(model);
 /** Bounded identifier shared with usage labels (model names, revisions, provider ids). */
 export const BoundedLabel = z
   .string()
@@ -32,6 +61,11 @@ export const AgentModelPrice = z
     priceId: z.string().uuid(),
     inputMicrosPerMillion: Rate,
     outputMicrosPerMillion: Rate,
+    /**
+     * Long-context threshold of the reviewed price (ADR-027): the broker refuses prompts that could
+     * exceed it, so the standard rates above always bound the real charge.
+     */
+    longContextAboveTokens: z.number().int().min(1).max(10_000_000).optional(),
   })
   .strict();
 export type AgentModelPriceView = z.infer<typeof AgentModelPrice>;
@@ -42,6 +76,11 @@ export const AgentModelOption = AgentModelPrice.extend({
   expiresAt: z.string().datetime(),
 }).strict();
 export type AgentModelOptionView = z.infer<typeof AgentModelOption>;
+/** One selectable subscription (provider, model) pair from {@link AGENT_SUBSCRIPTION_MODELS}. */
+export const AgentSubscriptionModelOption = z
+  .object({ provider: z.enum(AGENT_PROVIDERS), model: ModelLabel })
+  .strict();
+export type AgentSubscriptionModelOptionView = z.infer<typeof AgentSubscriptionModelOption>;
 /** Reviewed first-party skills; the exact version digest is pinned by infra/hermes/catalog.json. */
 export const AGENT_SKILL_IDS = [
   "godseye-context",
@@ -95,6 +134,8 @@ export const AgentProfileConfiguration = z
   .object({
     /** Omitted: "openai" at creation, the current provider on reconfiguration. */
     provider: z.enum(AGENT_PROVIDERS).optional(),
+    /** Omitted: "api" at creation, the current billing mode on reconfiguration. */
+    billing: z.enum(AGENT_BILLING_MODES).optional(),
     model: ModelLabel,
     limits: AgentLimits,
     toolPolicy: AgentToolPolicy.nullable().optional(),
@@ -145,6 +186,8 @@ export const AgentProfile = z
     environmentId: Id,
     role: z.enum(AGENT_ROLES),
     provider: z.enum(AGENT_PROVIDERS).default("openai"),
+    /** Absent means "api": profiles and task snapshots written before billing modes stay valid. */
+    billing: z.enum(AGENT_BILLING_MODES).optional(),
     model: ModelLabel,
     limits: AgentLimits,
     toolPolicy: AgentToolPolicy.optional(),
@@ -186,6 +229,8 @@ export const AgentTask = z
     environmentId: Id,
     profileRevision: Revision,
     toolGrant: AgentTaskToolSelection.optional(),
+    /** Absent means "api"; a subscription task froze no price and reserved no money. */
+    billing: z.enum(AGENT_BILLING_MODES).optional(),
     runId: Id.nullable(),
     state: z.enum(AGENT_STATES),
     providerRunId: z.string().max(128).nullable(),
@@ -228,6 +273,7 @@ export const AgentOverview = z
     roles: z.array(z.enum(AGENT_ROLES)),
     models: z.array(ModelLabel).max(500),
     catalog: z.array(AgentModelOption).max(500),
+    subscriptionModels: z.array(AgentSubscriptionModelOption).max(64),
     defaults: AgentLimits,
     tools: z.array(AgentToolName).max(5),
   })

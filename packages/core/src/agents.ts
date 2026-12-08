@@ -7,6 +7,7 @@ import {
 } from "@godseye/contracts";
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { desc, eq, sql } from "drizzle-orm";
+import { agentReservationMicros, agentRunBilling, subscriptionCatalog } from "./agents-billing.js";
 import { chatCreate, chatDetail, chatList, chatSend } from "./agents-chat.js";
 import { chatArtifact, chatOutputs, chatResolve } from "./agents-chat-outputs.js";
 import { readChatEvents } from "./agents-chat-state.js";
@@ -180,6 +181,7 @@ export class AgentEngine {
       roles: ["operations", "security", "research-marketing"],
       models: [...new Set(catalog.map((option) => option.model))],
       catalog,
+      subscriptionModels: subscriptionCatalog(),
       defaults: {
         maxOutputTokens: AGENT_DEFAULTS.maxOutputTokens,
         timeoutSeconds: AGENT_DEFAULTS.timeoutSeconds,
@@ -211,7 +213,9 @@ export class AgentEngine {
       plan.command.profileId !== profile.id ||
       plan.command.skillVersionId !== profile.skillRef ||
       plan.command.grantRef !== profile.grantRef ||
-      plan.maxCostMicros !== profile.limits.maxCostMicros ||
+      plan.maxCostMicros !== agentReservationMicros(task.profileSnapshot) ||
+      fingerprint(agentRunBilling(task.profileSnapshot)) !==
+        fingerprint(plan.command.billing ? { billing: plan.command.billing } : {}) ||
       plan.targetId !== profile.environmentId ||
       fingerprint(plan.tools) !==
         fingerprint(["agent.model", ...(task.toolGrant?.policy.tools ?? [])]) ||

@@ -33,7 +33,12 @@ export interface AgentObservation {
   outputTokens?: number;
   /** Terminal observations must prove the physical executor is no longer active. */
   stopped: boolean;
+  /** Typed failure the owner must act on; recorded as the task reason of a final failure. */
+  reason?: AgentObservationReason;
 }
+/** The owner must sign in to the subscription again (dead or revoked credential). */
+export const AGENT_SUBSCRIPTION_SIGNIN_REQUIRED = "AGENT_SUBSCRIPTION_SIGNIN_REQUIRED";
+export type AgentObservationReason = typeof AGENT_SUBSCRIPTION_SIGNIN_REQUIRED;
 export interface AgentProviderEvent {
   type: "text.delta";
   sequence: number;

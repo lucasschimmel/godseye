@@ -841,6 +841,13 @@
                               }
                             ]
                           },
+                          "billing": {
+                            "type": "string",
+                            "enum": [
+                              "api",
+                              "subscription"
+                            ]
+                          },
                           "evidence": {
                             "type": "string",
                             "const": "trusted-broker"
@@ -1003,6 +1010,94 @@
                                   "5m",
                                   "1h"
                                 ]
+                              },
+                              "longContext": {
+                                "type": "object",
+                                "properties": {
+                                  "aboveInputTokens": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 10000000
+                                  },
+                                  "ratesMicrosPerMillion": {
+                                    "type": "object",
+                                    "properties": {
+                                      "input": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "output": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "cacheRead": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "cacheWrite": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "reasoning": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "input",
+                                      "output",
+                                      "cacheRead",
+                                      "cacheWrite",
+                                      "reasoning"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "aboveInputTokens",
+                                  "ratesMicrosPerMillion"
+                                ],
+                                "additionalProperties": false
                               },
                               "provider": {
                                 "type": "string",
@@ -1430,6 +1525,94 @@
                             "1h"
                           ]
                         },
+                        "longContext": {
+                          "type": "object",
+                          "properties": {
+                            "aboveInputTokens": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 10000000
+                            },
+                            "ratesMicrosPerMillion": {
+                              "type": "object",
+                              "properties": {
+                                "input": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "output": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "cacheRead": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "cacheWrite": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "reasoning": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "input",
+                                "output",
+                                "cacheRead",
+                                "cacheWrite",
+                                "reasoning"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "aboveInputTokens",
+                            "ratesMicrosPerMillion"
+                          ],
+                          "additionalProperties": false
+                        },
                         "provider": {
                           "type": "string",
                           "enum": [
@@ -1619,6 +1802,94 @@
                       "1h"
                     ]
                   },
+                  "longContext": {
+                    "type": "object",
+                    "properties": {
+                      "aboveInputTokens": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000000
+                      },
+                      "ratesMicrosPerMillion": {
+                        "type": "object",
+                        "properties": {
+                          "input": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "output": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "cacheRead": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "cacheWrite": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reasoning": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "input",
+                          "output",
+                          "cacheRead",
+                          "cacheWrite",
+                          "reasoning"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "aboveInputTokens",
+                      "ratesMicrosPerMillion"
+                    ],
+                    "additionalProperties": false
+                  },
                   "provider": {
                     "type": "string",
                     "enum": [
@@ -1741,6 +2012,374 @@
                   "reviewedAt",
                   "expiresAt",
                   "ratesMicrosPerMillion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usage/prices/catalog": {
+      "post": {
+        "operationId": "applyUsagePriceCatalog",
+        "description": "Private owner control operation. Requires the server-verified owner session; this is not an application project SDK endpoint.",
+        "parameters": [
+          {
+            "name": "x-godseye-api-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1.25.0"
+            },
+            "description": "When supplied, must match the supported control API version."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{16,128}$"
+            }
+          }
+        ],
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful owner control response",
+            "headers": {
+              "x-godseye-api-version": {
+                "schema": {
+                  "type": "string",
+                  "const": "1.25.0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9._:/-]+$"
+                    },
+                    "prices": {
+                      "maxItems": 500,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "price": {
+                            "type": "object",
+                            "properties": {
+                              "cacheWriteTtl": {
+                                "type": "string",
+                                "enum": [
+                                  "5m",
+                                  "1h"
+                                ]
+                              },
+                              "longContext": {
+                                "type": "object",
+                                "properties": {
+                                  "aboveInputTokens": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 10000000
+                                  },
+                                  "ratesMicrosPerMillion": {
+                                    "type": "object",
+                                    "properties": {
+                                      "input": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "output": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "cacheRead": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "cacheWrite": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "reasoning": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "input",
+                                      "output",
+                                      "cacheRead",
+                                      "cacheWrite",
+                                      "reasoning"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "aboveInputTokens",
+                                  "ratesMicrosPerMillion"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "provider": {
+                                "type": "string",
+                                "enum": [
+                                  "openai",
+                                  "anthropic",
+                                  "gemini",
+                                  "mistral",
+                                  "openrouter"
+                                ]
+                              },
+                              "model": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
+                              },
+                              "currency": {
+                                "type": "string",
+                                "const": "USD"
+                              },
+                              "revision": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "pattern": "^[A-Za-z0-9._:/-]+$"
+                              },
+                              "source": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 512
+                              },
+                              "reviewedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "expiresAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "ratesMicrosPerMillion": {
+                                "type": "object",
+                                "properties": {
+                                  "input": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "output": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "cacheRead": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "cacheWrite": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "reasoning": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "input",
+                                  "output",
+                                  "cacheRead",
+                                  "cacheWrite",
+                                  "reasoning"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "provider",
+                              "model",
+                              "currency",
+                              "revision",
+                              "source",
+                              "reviewedAt",
+                              "expiresAt",
+                              "ratesMicrosPerMillion"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "price",
+                          "createdAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "prices"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ControlError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9._:/-]+$"
+                  }
+                },
+                "required": [
+                  "revision"
                 ],
                 "additionalProperties": false
               }
@@ -15155,6 +15794,13 @@
                               "openrouter"
                             ]
                           },
+                          "billing": {
+                            "type": "string",
+                            "enum": [
+                              "api",
+                              "subscription"
+                            ]
+                          },
                           "model": {
                             "type": "string",
                             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
@@ -15589,6 +16235,13 @@
                             ],
                             "additionalProperties": false
                           },
+                          "billing": {
+                            "type": "string",
+                            "enum": [
+                              "api",
+                              "subscription"
+                            ]
+                          },
                           "runId": {
                             "anyOf": [
                               {
@@ -15773,6 +16426,11 @@
                             "exclusiveMinimum": 0,
                             "maximum": 10000000000
                           },
+                          "longContextAboveTokens": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 10000000
+                          },
                           "provider": {
                             "type": "string",
                             "enum": [
@@ -15800,6 +16458,34 @@
                           "provider",
                           "model",
                           "expiresAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "subscriptionModels": {
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "openai",
+                              "anthropic",
+                              "gemini",
+                              "mistral",
+                              "openrouter"
+                            ]
+                          },
+                          "model": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "model"
                         ],
                         "additionalProperties": false
                       }
@@ -15865,6 +16551,7 @@
                     "roles",
                     "models",
                     "catalog",
+                    "subscriptionModels",
                     "defaults",
                     "tools"
                   ],
@@ -15987,6 +16674,13 @@
                         "gemini",
                         "mistral",
                         "openrouter"
+                      ]
+                    },
+                    "billing": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "subscription"
                       ]
                     },
                     "model": {
@@ -16297,6 +16991,13 @@
                       "gemini",
                       "mistral",
                       "openrouter"
+                    ]
+                  },
+                  "billing": {
+                    "type": "string",
+                    "enum": [
+                      "api",
+                      "subscription"
                     ]
                   },
                   "model": {
@@ -16600,6 +17301,13 @@
                         "openrouter"
                       ]
                     },
+                    "billing": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "subscription"
+                      ]
+                    },
                     "model": {
                       "type": "string",
                       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
@@ -16910,6 +17618,13 @@
                       "openrouter"
                     ]
                   },
+                  "billing": {
+                    "type": "string",
+                    "enum": [
+                      "api",
+                      "subscription"
+                    ]
+                  },
                   "model": {
                     "type": "string",
                     "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
@@ -17194,6 +17909,13 @@
                         "gemini",
                         "mistral",
                         "openrouter"
+                      ]
+                    },
+                    "billing": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "subscription"
                       ]
                     },
                     "model": {
@@ -17600,6 +18322,13 @@
                         "gemini",
                         "mistral",
                         "openrouter"
+                      ]
+                    },
+                    "billing": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "subscription"
                       ]
                     },
                     "model": {
@@ -18134,6 +18863,13 @@
                         "workspace"
                       ],
                       "additionalProperties": false
+                    },
+                    "billing": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "subscription"
+                      ]
                     },
                     "runId": {
                       "anyOf": [
@@ -18717,6 +19453,13 @@
                           ],
                           "additionalProperties": false
                         },
+                        "billing": {
+                          "type": "string",
+                          "enum": [
+                            "api",
+                            "subscription"
+                          ]
+                        },
                         "runId": {
                           "anyOf": [
                             {
@@ -19183,6 +19926,13 @@
                       ],
                       "additionalProperties": false
                     },
+                    "billing": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "subscription"
+                      ]
+                    },
                     "runId": {
                       "anyOf": [
                         {
@@ -19603,6 +20353,13 @@
                         "workspace"
                       ],
                       "additionalProperties": false
+                    },
+                    "billing": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "subscription"
+                      ]
                     },
                     "runId": {
                       "anyOf": [
@@ -20695,6 +21452,13 @@
                                 ],
                                 "additionalProperties": false
                               },
+                              "billing": {
+                                "type": "string",
+                                "enum": [
+                                  "api",
+                                  "subscription"
+                                ]
+                              },
                               "runId": {
                                 "anyOf": [
                                   {
@@ -21519,6 +22283,13 @@
                                 ],
                                 "additionalProperties": false
                               },
+                              "billing": {
+                                "type": "string",
+                                "enum": [
+                                  "api",
+                                  "subscription"
+                                ]
+                              },
                               "runId": {
                                 "anyOf": [
                                   {
@@ -22318,6 +23089,13 @@
                                   "workspace"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "billing": {
+                                "type": "string",
+                                "enum": [
+                                  "api",
+                                  "subscription"
+                                ]
                               },
                               "runId": {
                                 "anyOf": [
@@ -59023,6 +59801,10 @@
                               "type": "string",
                               "format": "uuid",
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "billing": {
+                              "type": "string",
+                              "const": "subscription"
                             }
                           },
                           "required": [
@@ -59661,6 +60443,10 @@
                             "type": "string",
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "billing": {
+                            "type": "string",
+                            "const": "subscription"
                           }
                         },
                         "required": [
@@ -60286,6 +61072,10 @@
                               "type": "string",
                               "format": "uuid",
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "billing": {
+                              "type": "string",
+                              "const": "subscription"
                             }
                           },
                           "required": [
@@ -60975,6 +61765,10 @@
                               "type": "string",
                               "format": "uuid",
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "billing": {
+                              "type": "string",
+                              "const": "subscription"
                             }
                           },
                           "required": [
@@ -64532,6 +65326,10 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "billing": {
+                    "type": "string",
+                    "const": "subscription"
                   }
                 },
                 "required": [
@@ -65925,6 +66723,10 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "billing": {
+                    "type": "string",
+                    "const": "subscription"
                   }
                 },
                 "required": [
@@ -66508,6 +67310,10 @@
                 "type": "string",
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "billing": {
+                "type": "string",
+                "const": "subscription"
               }
             },
             "required": [

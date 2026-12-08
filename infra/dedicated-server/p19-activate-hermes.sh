@@ -246,12 +246,14 @@ step_binding() {
       ;;
     *) pending "bindings/hermes presence unknown (HTTP ${code})" ;;
   esac
-  # Other providers are optional: absent means only that provider stays unavailable.
-  for provider in "${HERMES_PROVIDERS[@]}"; do
+  # Other providers and the OpenAI subscription are optional: absent means only that one stays unavailable.
+  for provider in "${HERMES_PROVIDERS[@]}" openai-subscription; do
     code="$(binding_status "bindings/hermes-${provider}")"
+    hint="--provider ${provider}"
+    [ "$provider" != openai-subscription ] || hint="--billing subscription --credential-file <path>"
     case "$code" in
       200) log "ok: bindings/hermes-${provider} exists in OpenBao (presence only; value not read)" ;;
-      404) log "optional: bindings/hermes-${provider} is not bound (p19-hermes-binding-write.sh --provider ${provider})" ;;
+      404) log "optional: bindings/hermes-${provider} is not bound (p19-hermes-binding-write.sh ${hint})" ;;
       403) pending "the renderer policy cannot read bindings/hermes-${provider}: rerun with --refresh-policy (admin token)" ;;
       *) pending "bindings/hermes-${provider} presence unknown (HTTP ${code})" ;;
     esac

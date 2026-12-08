@@ -11,6 +11,7 @@ import type {
   AgentTaskToolsDetail,
   AgentTaskView,
   AnswerOrchestrationInput,
+  ApplyUsagePriceCatalogInput,
   BackendConfigurationDTO,
   BackupOverviewView,
   CodingOverviewView,
@@ -76,6 +77,7 @@ import type {
   UsageBudgetView,
   UsageInvoiceView,
   UsageOverviewView,
+  UsagePriceCatalogResultView,
   UsagePriceView,
   UsageQueryInput,
   UsageResourcesView,
@@ -191,6 +193,8 @@ export function createControlClient(options: ControlClientOptions = {}) {
     usageResources: () => request<UsageResourcesView>("GET", "/usage/resources"),
     usageOverview: (query: UsageQueryInput = {}) =>
       request<UsageOverviewView>("GET", `/usage${queryString(query)}`),
+    applyUsagePriceCatalog: (input: ApplyUsagePriceCatalogInput, key: string) =>
+      request<UsagePriceCatalogResultView>("POST", "/usage/prices/catalog", input, key),
     putUsagePrice: (input: PutUsagePriceInput, key: string) =>
       request<UsagePriceView>("POST", "/usage/prices", input, key),
     putUsageBudget: (input: PutUsageBudgetInput, key: string) =>

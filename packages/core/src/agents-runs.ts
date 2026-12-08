@@ -3,11 +3,12 @@ import { AGENT_DEFAULTS, AGENT_TOOL_DESTINATION, LaunchAgentTask } from "@godsey
 import { type DatabaseAccess, schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
 import {
-  agentDestination,
-  agentProvider,
-  assertAffordable,
-  requireModelPrice,
-} from "./agents-pricing.js";
+  admissionPrice,
+  agentBilling,
+  agentReservationMicros,
+  agentRunBilling,
+} from "./agents-billing.js";
+import { agentDestination } from "./agents-pricing.js";
 import {
   AGENT_TERMINAL,
   AGENT_TOOL,
@@ -74,13 +75,8 @@ export async function launchAgentTask(
           throw new DomainError("CAPABILITY_UNAVAILABLE", "Hermes provider is unconfigured", 503);
         await assertNotBusy(tx, profile.id);
         // Re-checked at admission and frozen: the broker reserves from this price, not a constant.
-        const price = await requireModelPrice(
-          tx,
-          agentProvider(snapshot),
-          snapshot.model,
-          state.now(),
-        );
-        assertAffordable(snapshot.limits, price);
+        // Subscription billing freezes no price and reserves no money (plan usage).
+        const price = await admissionPrice(tx, snapshot, state.now());
         const retained = await tx
           .select({ id: schema.agentTasks.id })
           .from(schema.agentTasks)
@@ -96,6 +92,7 @@ export async function launchAgentTask(
           profileSnapshot: snapshot,
           toolGrant: input.toolGrant ?? null,
           price,
+          billing: agentBilling(snapshot),
           runId: null,
           state: "queued",
           providerRunId: null,
@@ -149,8 +146,9 @@ export async function launchAgentTask(
           skillVersionId: profile.skillRef,
           inputRef: task.id,
           grantRef: profile.grantRef,
+          ...agentRunBilling(task.profileSnapshot),
         },
-        maxCostMicros: task.profileSnapshot.limits.maxCostMicros,
+        maxCostMicros: agentReservationMicros(task.profileSnapshot),
         tools: [AGENT_TOOL, ...(task.toolGrant?.policy.tools ?? [])],
         destinations: [
           agentDestination(task.profileSnapshot),

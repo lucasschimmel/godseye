@@ -1,6 +1,7 @@
 import type { ControlEndpoint } from "./http-endpoints.js";
 import { EmptyRequest } from "./http-schemas.js";
 import {
+  ApplyUsagePriceCatalog,
   ImportUsageInvoice,
   PutUsageBudget,
   PutUsagePrice,
@@ -8,6 +9,7 @@ import {
   UsageInvoice,
   UsageOverview,
   UsagePrice,
+  UsagePriceCatalogResult,
 } from "./usage.js";
 import { UsageQuery } from "./usage-query.js";
 import { UsageResources } from "./usage-resources.js";
@@ -35,6 +37,16 @@ export const USAGE_HTTP_ENDPOINTS = [
     operationId: "putUsagePrice",
     request: PutUsagePrice,
     response: UsagePrice,
+    success: 201,
+    access: "owner",
+    idempotent: true,
+  },
+  {
+    method: "POST",
+    path: "/usage/prices/catalog",
+    operationId: "applyUsagePriceCatalog",
+    request: ApplyUsagePriceCatalog,
+    response: UsagePriceCatalogResult,
     success: 201,
     access: "owner",
     idempotent: true,

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Reviewed prices and subscription billing (ADR-027)
+
+- Reviewed price catalog shipped with the release: 23 models across OpenAI, Anthropic, Gemini, Mistral and OpenRouter, list prices read on the official pages on 2026-12-07 (expiry 2027-03-07; Gemini 3.8 Flash 2027-01-01). The owner applies it once with `POST /usage/prices/catalog` or the console _Appliquer les tarifs revus_; entries are immutable revisions and re-applying is a no-op.
+- Prices may carry a long-context tier (`longContext`): past the threshold the whole request is estimated at the higher rates, and the Hermes broker caps prompts at the threshold so reservations always bound the charge. A zero token count no longer needs a rate, so a missing cache price stops nulling estimates. Reasoning tokens are priced at the output rate.
+- The coding broker price window is renewed after re-review (2026-12-07 to 2027-03-07).
+- Billing modes per provider: OpenAI agents may run on a ChatGPT subscription through OpenAI's "Sign in with ChatGPT" plan-usage route; Anthropic stays API-key only. See [Hermes subscriptions](docs/development/hermes-subscriptions.md).
+
 ### Multi-provider Hermes models (ADR-026)
 
 - Agent profiles choose a provider (OpenAI, Anthropic, Google Gemini, Mistral, OpenRouter) and a model; only pairs with a reviewed, unexpired usage price are selectable (`AGENT_MODEL_UNPRICED`), and profiles whose limits cannot afford one attempt are refused (`AGENT_MODEL_UNAFFORDABLE`).

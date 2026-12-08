@@ -353,6 +353,23 @@ class ProviderBroker(unittest.TestCase):
         with self.assertRaises(ValueError):
             input_allowance(self.request(None, 'other-model', None), INPUT_OVERHEAD_TOKENS)
 
+    def test_long_context_threshold_caps_the_prompt_allowance(self) -> None:
+        # ADR-027: a cheap model could afford a prompt past its long-context threshold; the broker
+        # keeps the prompt below it so the standard rates bound the real charge.
+        cheap = {**PRICE, 'inputMicrosPerMillion': 50_000, 'outputMicrosPerMillion': 480_000}
+        uncapped = input_allowance(self.request('openrouter', 'x/model', cheap, maxCostMicros=100000),
+                                   INPUT_OVERHEAD_TOKENS)
+        self.assertGreater(uncapped, 100_000)
+        capped = self.request('openrouter', 'x/model', {**cheap, 'longContextAboveTokens': 100_000},
+                              maxCostMicros=100000)
+        self.assertEqual(input_allowance(capped, INPUT_OVERHEAD_TOKENS), 100_000 - INPUT_OVERHEAD_TOKENS)
+        for threshold in (0, -1, '100000', 10_000_001, True):
+            with self.subTest(threshold=threshold), self.assertRaises(ValueError):
+                input_allowance(self.request('openai', 'gpt-6-luna', {**PRICE, 'longContextAboveTokens': threshold}),
+                                INPUT_OVERHEAD_TOKENS)
+        with self.assertRaises(ValueError):
+            input_allowance(self.request('openai', 'gpt-6-luna', {**PRICE, 'extra': 1}), INPUT_OVERHEAD_TOKENS)
+
 
 class AnthropicTranslation(unittest.TestCase):
     def tool_request(self) -> tuple[dict, dict]:

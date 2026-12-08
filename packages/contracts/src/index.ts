@@ -26,6 +26,7 @@ export * from "./recovery.js";
 export * from "./security.js";
 export * from "./server-observation.js";
 export * from "./usage.js";
+export * from "./usage-price-catalog.js";
 export * from "./usage-query.js";
 export * from "./usage-resources.js";
 export * from "./watches.js";

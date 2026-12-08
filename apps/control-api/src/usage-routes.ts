@@ -1,4 +1,5 @@
 import {
+  ApplyUsagePriceCatalog,
   EmptyRequest,
   HttpId,
   ImportUsageInvoice,
@@ -29,6 +30,16 @@ export function registerUsageRoutes(
       await engine().putPrice(
         c.get("actor"),
         PutUsagePrice.parse(await c.req.json()),
+        c.req.header("idempotency-key") ?? "",
+      ),
+      201,
+    ),
+  );
+  app.post(`${base}/prices/catalog`, async (c) =>
+    c.json(
+      await engine().applyPriceCatalog(
+        c.get("actor"),
+        ApplyUsagePriceCatalog.parse(await c.req.json()),
         c.req.header("idempotency-key") ?? "",
       ),
       201,

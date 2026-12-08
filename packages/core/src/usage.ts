@@ -1,10 +1,15 @@
 import { randomUUID } from "node:crypto";
 import {
+  ApplyUsagePriceCatalog,
   type ExecutionContext,
   ImportUsageInvoice,
   PutUsageBudget,
   PutUsagePrice,
+  type PutUsagePriceInput,
+  USAGE_PRICE_CATALOG,
+  USAGE_PRICE_CATALOG_REVISION,
   type UsageOverviewView,
+  type UsagePriceView,
   type UsageQueryInput,
 } from "@godseye/contracts";
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
@@ -101,26 +106,60 @@ export class UsageEngine {
     const input = PutUsagePrice.parse(raw);
     return this.mutate(actor, key, "price", input, async (tx) => {
       this.fresh(actor);
-      if (
-        Date.parse(input.reviewedAt) > this.now().getTime() ||
-        Date.parse(input.expiresAt) <= this.now().getTime()
-      )
+      if (!this.current(input))
         throw new DomainError("INVALID_INPUT", "Price review must be current", 400);
-      const identity = `${input.provider}:${input.model}:${input.revision}`,
-        [existing] = await tx
-          .select()
-          .from(schema.usagePrices)
-          .where(eq(schema.usagePrices.identity, identity));
-      if (existing) {
-        if (fingerprint(existing.metadata.price) !== fingerprint(input))
-          throw new DomainError("USAGE_CONFLICT", "Immutable price revision differs", 409);
-        return existing.metadata;
-      }
-      const metadata = { id: randomUUID(), price: input, createdAt: this.now().toISOString() };
-      this.fresh(actor);
-      await tx.insert(schema.usagePrices).values({ id: metadata.id, identity, metadata });
-      return metadata;
+      return this.insertPrice(tx, actor, input);
     });
+  }
+  /**
+   * Records every still-current entry of the reviewed catalog shipped with this release in one
+   * transaction. Entries are immutable revisions, so re-applying the same catalog is a no-op.
+   */
+  applyPriceCatalog(actor: Actor, raw: unknown, key: string) {
+    const input = ApplyUsagePriceCatalog.parse(raw);
+    return this.mutate(actor, key, "price-catalog", input, async (tx) => {
+      this.fresh(actor);
+      if (input.revision !== USAGE_PRICE_CATALOG_REVISION)
+        throw new DomainError(
+          "PRICE_CATALOG_REVISION",
+          "This release ships a different price catalog revision",
+          409,
+        );
+      const entries = USAGE_PRICE_CATALOG.filter((entry) => this.current(entry));
+      if (entries.length === 0)
+        throw new DomainError(
+          "PRICE_CATALOG_EXPIRED",
+          "The shipped price catalog has expired; review the prices again",
+          409,
+        );
+      const prices: UsagePriceView[] = [];
+      for (const entry of entries) prices.push(await this.insertPrice(tx, actor, entry));
+      return { revision: input.revision, prices };
+    });
+  }
+  private current(price: PutUsagePriceInput) {
+    const now = this.now().getTime();
+    return Date.parse(price.reviewedAt) <= now && Date.parse(price.expiresAt) > now;
+  }
+  private async insertPrice(
+    tx: DatabaseAccess,
+    actor: Actor,
+    input: PutUsagePriceInput,
+  ): Promise<UsagePriceView> {
+    const identity = `${input.provider}:${input.model}:${input.revision}`,
+      [existing] = await tx
+        .select()
+        .from(schema.usagePrices)
+        .where(eq(schema.usagePrices.identity, identity));
+    if (existing) {
+      if (fingerprint(existing.metadata.price) !== fingerprint(input))
+        throw new DomainError("USAGE_CONFLICT", "Immutable price revision differs", 409);
+      return existing.metadata;
+    }
+    const metadata = { id: randomUUID(), price: input, createdAt: this.now().toISOString() };
+    this.fresh(actor);
+    await tx.insert(schema.usagePrices).values({ id: metadata.id, identity, metadata });
+    return metadata;
   }
   putBudget(actor: Actor, raw: unknown, key: string) {
     const input = PutUsageBudget.parse(raw);
