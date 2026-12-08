@@ -163,20 +163,26 @@ bao_unsealed() { curl -fsS --cacert "$BAO_CACERT" "${BAO_ADDR}/v1/sys/seal-statu
 token_header() { printf 'header = "X-Vault-Token: %s"\n' "$1"; }
 
 # Logs in with the renderer's own AppRole files (values go file -> jq -> curl stdin, never argv).
+# The policies are read from the login response: the renderer token has no default policy,
+# so it cannot call auth/token/lookup-self (HTTP 403).
 renderer_login() {
   RENDER_TOKEN=""
+  RENDER_POLICIES=""
   [ -s "$ROLE_ID_FILE" ] && [ -s "$SECRET_ID_FILE" ] || return 1
-  RENDER_TOKEN="$(jq -n --rawfile r "$ROLE_ID_FILE" --rawfile s "$SECRET_ID_FILE" \
+  local auth
+  auth="$(jq -n --rawfile r "$ROLE_ID_FILE" --rawfile s "$SECRET_ID_FILE" \
       '{role_id: ($r | rtrimstr("\n")), secret_id: ($s | rtrimstr("\n"))}' \
     | curl -fsS --cacert "$BAO_CACERT" -X POST --data @- "${BAO_ADDR}/v1/auth/approle/login" \
-    | jq -r '.auth.client_token // empty')" || return 1
+    | jq -c '.auth // empty')" || return 1
+  [ -n "$auth" ] || return 1
+  RENDER_TOKEN="$(jq -r '.client_token // empty' <<<"$auth")"
+  RENDER_POLICIES="$(jq -c '{token: ((.token_policies // []) | sort), identity: (.identity_policies // [])}' <<<"$auth")"
   [ -n "$RENDER_TOKEN" ]
 }
 
 renderer_is_dedicated() {
   renderer_login || return 1
-  curl -fsS --cacert "$BAO_CACERT" -K <(token_header "$RENDER_TOKEN") "${BAO_ADDR}/v1/auth/token/lookup-self" \
-    | jq -e --arg p "$RENDER_POLICY" '(.data.policies | sort) == [$p] and ((.data.identity_policies // []) | length) == 0' >/dev/null
+  jq -e --arg p "$RENDER_POLICY" '.token == [$p] and (.identity | length) == 0' <<<"$RENDER_POLICIES" >/dev/null
 }
 
 admin_send() { curl -fsS --cacert "$BAO_CACERT" -K <(token_header "$BAO_ADMIN_TOKEN") -X "$1" --data @- "${BAO_ADDR}/v1/$2"; }

@@ -59,6 +59,12 @@ describe("p19 Hermes activation script", () => {
     expect(activation).toContain("RENDER_POLICY=godseye-hermes-bindings-render");
     expect(activation).toContain("token_no_default_policy: true");
     expect(activation).not.toContain("openbao-approle.env");
+    // Without the default policy the renderer token cannot read lookup-self (HTTP 403),
+    // so its policies must be checked from the AppRole login response.
+    expect(activation).toContain("token_policies");
+    expect(activation).not.toContain(
+      'token_header "$RENDER_TOKEN") "${BAO_ADDR}/v1/auth/token/lookup-self"',
+    );
     const policy = read("templates/godseye-hermes-bindings-render.hcl");
     const paths = [...policy.matchAll(/^path "([^"]+)"/gm)].map((match) => match[1]);
     const hermes = [
