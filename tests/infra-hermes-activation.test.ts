@@ -140,6 +140,46 @@ describe("p19 Hermes activation script", () => {
   });
 });
 
+describe("Hermes admin session", () => {
+  const session = read("p19-hermes-admin-session.sh");
+  const recovery = read("p13-openbao-recover-admin.sh");
+
+  it("verifies the admin token before changing anything and revokes it on every exit", () => {
+    const verify = session.indexOf('[ "$(lookup_code)" = 200 ] ||');
+    const trap = session.indexOf("trap revoke_token EXIT");
+    const firstChange = session.indexOf('bash "$DIR/p19-activate-hermes.sh"');
+    expect(verify).toBeGreaterThan(0);
+    expect(trap).toBeGreaterThan(verify);
+    expect(firstChange).toBeGreaterThan(trap);
+    expect(session).toContain("auth/token/revoke-self");
+    expect(session).toContain("ADMIN_TOKEN_REVOKED_AND_VERIFIED");
+  });
+
+  it("installs the dedicated renderer policy and never the older broad AppRole", () => {
+    expect(session).toContain('p19-activate-hermes.sh" --refresh-policy');
+    expect(session).not.toContain('p12-openbao-owner-setup.sh"');
+    expect(session).not.toContain('p13-openbao-owner-session.sh"');
+  });
+
+  it("writes provider keys only through the binding writer's own silent prompt", () => {
+    expect(session).toContain('bash "$DIR/p19-hermes-binding-write.sh" --provider "$PROVIDER"');
+    expect(session).not.toMatch(/read -r[^\n]*(API_KEY|apiKey)/);
+    expect(bindingWriter).toContain('if [ -z "${BAO_ADMIN_TOKEN:-}" ]; then');
+    expect(bindingWriter).toContain('read -rs -p "${PROVIDER_LABEL} API key');
+  });
+
+  it("is reachable from the admin recovery, which closes the legacy endpoint afterwards", () => {
+    expect(recovery).toContain("--then-hermes) NEXT=hermes");
+    expect(recovery).toContain('bash "$DIR/p19-hermes-admin-session.sh" "${HERMES_ARGS[@]}"');
+    const handOver = recovery.indexOf("== 5/6 hand the token over");
+    const close = recovery.indexOf("== 6/6 restart OpenBao");
+    expect(close).toBeGreaterThan(handOver);
+    expect(recovery.slice(close)).toContain("restart_and_unseal");
+    expect(recovery.slice(close)).toContain("unset SHARE1 SHARE2");
+    expect(recovery.slice(close)).toContain('if [ "$LEGACY_CODE" = 200 ]; then');
+  });
+});
+
 describe("inventory collectors", () => {
   it("ships the units the installer enables, hardened and on a persistent daily timer", () => {
     const installer = read("p19-install-inventory-collectors.sh");

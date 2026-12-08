@@ -18,9 +18,10 @@
 # owner-only regular file, must name this server's host id (p19-hermes-host-id.sh) and must carry the
 # chatgpt.tokens.use.direct scope. No key prompt is shown; delete the copied file afterwards (shred -u).
 #
-# Two silent prompts: a short-lived OpenBao admin token, then the provider API key. Neither value is
-# accepted as an argument, placed in the environment of another process, echoed, logged or written to disk:
-# both reach curl/jq on stdin or through a process-substitution config. After writing, restart the
+# Two silent prompts: a short-lived OpenBao admin token (skipped when p19-hermes-admin-session.sh hands
+# its token over in BAO_ADMIN_TOKEN), then the provider API key. Neither value is accepted as an
+# argument, echoed, logged or written to disk, and the key never enters any environment: both reach
+# curl/jq on stdin or through a process-substitution config. After writing, restart the
 # renderer and the control API (p19-activate-hermes.sh does it) and revoke the admin token.
 set -euo pipefail
 umask 077
@@ -76,7 +77,10 @@ curl -fsS --cacert "$BAO_CACERT" "${BAO_ADDR}/v1/sys/seal-status" | jq -e '.seal
   || fail "OpenBao is sealed or unreachable; unseal it first"
 bao_auth() { printf 'header = "X-Vault-Token: %s"\n' "$BAO_ADMIN_TOKEN"; }
 
-read -rs -p "Short-lived OpenBao admin token: " BAO_ADMIN_TOKEN; echo >&2
+# p19-hermes-admin-session.sh hands its session token over in BAO_ADMIN_TOKEN; otherwise ask for one.
+if [ -z "${BAO_ADMIN_TOKEN:-}" ]; then
+  read -rs -p "Short-lived OpenBao admin token: " BAO_ADMIN_TOKEN; echo >&2
+fi
 [ -n "$BAO_ADMIN_TOKEN" ] || fail "empty value refused"
 STATUS="$(curl -s -o /dev/null -w '%{http_code}' --cacert "$BAO_CACERT" -K <(bao_auth) "${BAO_ADDR}/v1/godseye/metadata/${BINDING}")"
 case "$STATUS" in

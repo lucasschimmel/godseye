@@ -9,6 +9,8 @@ the server yet. Each run must be recorded as a new entry in
 |---|---|---|
 | `p19-activate-hermes.sh [--check] [--enable-tools\|--disable-tools]` | root on `godseye-pro` | Idempotent activation (steps below). `--check` changes nothing. |
 | `p19-hermes-binding-write.sh --project … --environment … --role … [--provider …]` | **owner**, `ssh -t` | Writes `bindings/hermes` (OpenAI) or `bindings/hermes-<provider>` into OpenBao from two masked prompts. |
+| `p19-hermes-admin-session.sh [--enable-tools]` | **owner**, `ssh -t` | One admin token for the activation with `--refresh-policy` and any provider bindings, revoked at the end (section 2.1). |
+| `p13-openbao-recover-admin.sh --then-hermes [--enable-tools]` | **owner**, `ssh -t` | Same session when no admin token exists: generates one from two unseal shares (section 2.1). |
 | `p19-install-inventory-collectors.sh dpkg\|platform [--check]` | root on each machine | Installs the read-only inventory collectors and their daily timers. |
 | `bin/godseye-inventory-submit FILE…` | **owner**, workstation | Posts collected inventory documents to `POST /security/inventory`. |
 
@@ -26,9 +28,10 @@ the server yet. Each run must be recorded as a new entry in
    `hermes:tools:install` download pinned artifacts (GitHub releases, the Alpine CDN, PyPI) and
    verify their digests. If the pro VM egress allowlist blocks them, the step fails with a named
    installer; open those hosts for the session only and close them afterwards.
-5. A short-lived OpenBao admin token is at hand **only if** the renderer AppRole must be narrowed
-   (step 5 below). Generate it with two unseal shares (`bao operator generate-root`) and revoke it
-   afterwards with `p13-openbao-controller-identity.sh revoke-admin`.
+5. **An OpenBao admin token** is needed when the renderer AppRole must be narrowed (step 5 below)
+   and to write provider bindings (section 3.1). OpenBao 2.7 refuses `bao operator generate-root`
+   without a token (HTTP 403, ledger entry 028), so with every admin token revoked use the admin
+   session of section 2.1, which generates one from two unseal shares and revokes it at the end.
 
 ## 2. What `p19-activate-hermes.sh` does
 
@@ -73,6 +76,33 @@ first, read the `PENDING` lines, then run it again without `--check`.
    readiness gates and the control API, polls `GET /api/v1/health` for 90 s and checks that the
    drop-in is loaded. An unready readiness gate degrades Hermes only; owner administration stays up.
 
+### 2.1 Admin session: activation and bindings with one token
+
+When no admin token exists (the usual case: every one is revoked after use), run:
+
+```sh
+ssh -t godseye-pro "sudo bash /opt/godseye/infra/dedicated-server/p13-openbao-recover-admin.sh --then-hermes [--enable-tools]"
+```
+
+It asks for two unseal shares at silent prompts, then:
+
+1. keeps a root-only copy of the OpenBao data, enables the legacy `generate-root` endpoint on the
+   loopback listener only, restarts and unseals OpenBao, generates a one-time-password protected root
+   token and restores `openbao.hcl`;
+2. hands that token to `p19-hermes-admin-session.sh`, which runs `p19-activate-hermes.sh
+   --refresh-policy` (with `--enable-tools` / `--disable-tools` passed through), then asks which
+   provider bindings to write (provider, project id, environment id, role; empty provider to
+   finish) and calls `p19-hermes-binding-write.sh` for each, whose key prompt stays silent. When a
+   binding was written it re-runs `p19-activate-hermes.sh` so the renderer and the control API pick
+   it up. The token is revoked and checked at the end, even after a failure;
+3. restarts OpenBao once more and unseals it with the same shares, so the running process no longer
+   serves the legacy endpoint (checked), then forgets the shares.
+
+The platform is unavailable during each OpenBao restart, normally under a minute each. With an admin
+token already at hand, run `p19-hermes-admin-session.sh [--enable-tools]` directly instead: it asks
+for the token at a silent prompt. Do not use `p13-openbao-owner-session.sh` for Hermes: it recreates
+the older broad renderer AppRole.
+
 ## 3. Owner-only steps
 
 ### 3.1 Provider keys into OpenBao (masked input)
@@ -86,7 +116,8 @@ ssh -t godseye-pro sudo bash /opt/godseye/infra/dedicated-server/p19-hermes-bind
 `--provider` defaults to `openai` (path `bindings/hermes`); the others write
 `bindings/hermes-<provider>` ([ADR-026](../adr/ADR-026-multi-provider-hermes.md)). Each document is
 optional and independent. OpenRouter routes prompts to third parties: bind it only deliberately.
-Two silent prompts: the admin token, then the key. The key never appears in argv, the environment
+The admin session of section 2.1 runs this for you. Alone, it has two silent prompts: the admin
+token, then the key. The key never appears in argv, the environment
 of another process, history, logs or disk; the document is created with check-and-set `0`, so an
 existing `bindings/hermes` is never overwritten (edit it with your own OpenBao session). Today a
 binding is per project, environment and role; the concierge's platform-scope binding is a later
