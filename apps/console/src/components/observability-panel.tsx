@@ -8,19 +8,23 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { resource, timestamp } from "@/lib/api";
 import { AGENT_REFRESH_MS } from "./agents-labels";
+import { Note, Row, Rows, Section } from "./ds/layout";
+import { StatusPill, type Tone } from "./ds/viz";
 import { IncidentsPanel } from "./incidents-panel";
 import { Failure, Loading } from "./shared";
 import { TelemetryFilters } from "./telemetry-filters";
 import { queryString } from "./telemetry-shared";
 import { Button } from "./ui/button";
 
-const freshness: Record<string, string> = {
-  fresh: "Récente",
-  stale: "Périmée",
-  missing: "Manquante",
-  unavailable: "Indisponible",
-  unknown: "Inconnue",
+const freshness: Record<string, { label: string; tone: Tone }> = {
+  fresh: { label: "Récente", tone: "ok" },
+  stale: { label: "Périmée", tone: "warn" },
+  missing: { label: "Manquante", tone: "danger" },
+  unavailable: { label: "Indisponible", tone: "unk" },
+  unknown: { label: "Inconnue", tone: "unk" },
 };
+const UNKNOWN_FRESHNESS = { label: "Inconnue", tone: "unk" } as const;
+
 export function ProjectTimeline({
   projectId,
   environmentId,
@@ -85,13 +89,20 @@ function TelemetryFeed({
     resource<TelemetryPageView>(`telemetry:${kind}:${query}`, `/observability/${kind}?${query}`),
   );
   return (
-    <section className="panel telemetry-section">
-      <h2>{kind === "logs" ? "Événements structurés" : "Mesures locales du contrôleur"}</h2>
-      <p>
-        {kind === "logs"
-          ? "Événements fixes expurgés ; aucun stdout brut ni contenu de requête."
-          : "Échantillons réels du processus : CPU en microsecondes cumulées, mémoire en octets. Aucun pourcentage CPU ou métrique distante déduit."}
-      </p>
+    <Section
+      title={kind === "logs" ? "Événements structurés" : "Mesures locales du contrôleur"}
+      count={result.data?.records.length}
+      description={
+        kind === "logs"
+          ? "Événements fixes expurgés : ni stdout brut ni contenu de requête."
+          : "Échantillons réels du processus : CPU en microsecondes cumulées, mémoire en octets."
+      }
+      actions={
+        <Button variant="ghost" size="sm" onClick={() => void result.refetch()}>
+          Actualiser les échantillons
+        </Button>
+      }
+    >
       {result.isError ? (
         <Failure error={result.error} retry={() => void result.refetch()} />
       ) : !result.data ? (
@@ -99,53 +110,102 @@ function TelemetryFeed({
       ) : (
         <>
           {result.data.gap && (
-            <p role="alert">
+            <p role="alert" className="ds-note">
               Lacune de rétention ou de curseur : cette page ne prouve pas un historique continu.
             </p>
           )}
-          <p>Rétention : {result.data.retentionDays} jours · continuité des sources inconnue.</p>
-          {!result.data.records.length && <p>Aucun échantillon conservé pour ce périmètre.</p>}
-          {result.data.records.map((r) => (
-            <details className="telemetry-record" key={r.id}>
-              <summary>
-                {timestamp(r.observedAt)} · {r.event} · {r.code} · {r.state}
-              </summary>
-              <p>
-                Source {r.sourceId} · curseur {r.cursor} · reçu {timestamp(r.receivedAt)}
-              </p>
-              <p>
-                Niveau {r.level} · projet {r.scope.projectId ?? "Global"} · environnement{" "}
-                {r.scope.environmentId ?? "—"}
-              </p>
-              <p>
-                Corrélation :{" "}
-                {r.correlation ? `${r.correlation.kind} / ${r.correlation.id}` : "Aucune"}
-              </p>
-              {r.metrics.map((m) => (
-                <p className="mono" key={m.name}>
-                  {m.name} : {m.value}
-                </p>
+          <Note>
+            Rétention : {result.data.retentionDays} jours · continuité des sources inconnue.
+          </Note>
+          {!result.data.records.length ? (
+            <p className="ds-empty-line">Aucun échantillon conservé pour ce périmètre.</p>
+          ) : (
+            <div className="telemetry-records">
+              {result.data.records.map((r) => (
+                <details className="telemetry-record" key={r.id}>
+                  <summary>
+                    <time className="mono faint" dateTime={r.observedAt}>
+                      {timestamp(r.observedAt)}
+                    </time>
+                    <span>{r.event}</span>
+                    <span className="tag mono">{r.code}</span>
+                    <span className="faint">{r.state}</span>
+                  </summary>
+                  <p>
+                    Source {r.sourceId} · curseur {r.cursor} · reçu {timestamp(r.receivedAt)}
+                  </p>
+                  <p>
+                    Niveau {r.level} · projet {r.scope.projectId ?? "Global"} · environnement{" "}
+                    {r.scope.environmentId ?? "—"}
+                  </p>
+                  <p>
+                    Corrélation :{" "}
+                    {r.correlation ? `${r.correlation.kind} / ${r.correlation.id}` : "Aucune"}
+                  </p>
+                  {r.metrics.map((m) => (
+                    <p className="mono" key={m.name}>
+                      {m.name} : {m.value}
+                    </p>
+                  ))}
+                </details>
               ))}
-            </details>
-          ))}
-          <div className="button-row">
-            <Button variant="outline" disabled={!cursor} onClick={() => setCursor("")}>
+            </div>
+          )}
+          <div className="inline-actions">
+            <Button variant="outline" size="sm" disabled={!cursor} onClick={() => setCursor("")}>
               Première page
             </Button>
             <Button
               variant="outline"
+              size="sm"
               disabled={!result.data.records.length || String(result.data.nextCursor) === cursor}
               onClick={() => setCursor(String(result.data.nextCursor))}
             >
               Échantillons suivants
             </Button>
-            <Button variant="outline" onClick={() => void result.refetch()}>
-              Actualiser les échantillons
-            </Button>
           </div>
         </>
       )}
-    </section>
+    </Section>
+  );
+}
+
+function SourceHealth({ health }: { health: ObservabilityHealthView }) {
+  if (!health.sources.length)
+    return (
+      <p className="ds-empty-line">
+        Aucune source enregistrée. L’absence d’observation ne prouve pas un état sain.
+      </p>
+    );
+  return (
+    <>
+      <Rows label="Sources d’observation">
+        {health.sources.map((h) => {
+          const state = freshness[h.freshness] ?? UNKNOWN_FRESHNESS;
+          return (
+            <Row
+              key={h.source.id}
+              title={h.source.name}
+              aside={<StatusPill tone={state.tone}>{state.label}</StatusPill>}
+              meta={
+                <>
+                  Souhaité {h.desiredState} · observé {h.observedState ?? "inconnu"} · vu{" "}
+                  {h.observedAt ? timestamp(h.observedAt) : "jamais"} · reçu{" "}
+                  {h.receivedAt ? timestamp(h.receivedAt) : "jamais"} · seuil{" "}
+                  {h.source.staleAfterSeconds} s
+                  <br />
+                  <span className="mono">
+                    {h.source.kind} · projet {h.source.scope.projectId ?? "global"} · environnement{" "}
+                    {h.source.scope.environmentId ?? "—"}
+                  </span>
+                </>
+              }
+            />
+          );
+        })}
+      </Rows>
+      {health.truncated && <Note>Liste des sources tronquée.</Note>}
+    </>
   );
 }
 
@@ -157,10 +217,10 @@ export function ObservabilityPanel() {
     refetchInterval: AGENT_REFRESH_MS,
   });
   const projects = useQuery(resource<ProjectDTO[]>("projects", "/projects"));
+  const observer = health.data?.externalObserver === "configured" ? "configuré" : "non configuré";
   return (
     <div className="telemetry-stack">
-      <section className="panel telemetry-section">
-        <h2>Périmètre des observations</h2>
+      <Section title="Périmètre des observations">
         {projects.data ? (
           <TelemetryFilters projects={projects.data} values={filters} change={setFilters} />
         ) : projects.isError ? (
@@ -168,52 +228,33 @@ export function ObservabilityPanel() {
         ) : (
           <Loading />
         )}
-      </section>
-      <section className="panel telemetry-section">
-        <h2>Sources et fraîcheur</h2>
+      </Section>
+      <Section
+        title="Sources et fraîcheur"
+        count={health.data?.sources.length}
+        description={
+          health.data
+            ? `Métriques d’hôte distant indisponibles. Observateur externe ${observer} : un hôte arrêté ne peut pas constater sa propre perte.`
+            : undefined
+        }
+        actions={
+          <Button variant="ghost" size="sm" onClick={() => void health.refetch()}>
+            Actualiser les sources
+          </Button>
+        }
+      >
         {health.isError ? (
           <Failure error={health.error} retry={() => void health.refetch()} />
         ) : !health.data ? (
           <Loading />
         ) : (
-          <>
-            <p>
-              Métriques d’hôte distant indisponibles. Observateur externe :{" "}
-              {health.data.externalObserver === "configured" ? "configuré" : "non configuré"}. Un
-              hôte arrêté ne peut pas constater sa propre perte.
-            </p>
-            {health.data.truncated && <p>Liste des sources tronquée.</p>}
-            {!health.data.sources.length && (
-              <p>Aucune source enregistrée. L’absence d’observation ne prouve pas un état sain.</p>
-            )}
-            {health.data.sources.map((h) => (
-              <div className="telemetry-record" key={h.source.id}>
-                <strong>
-                  {h.source.name} · {freshness[h.freshness]}
-                </strong>
-                <p>
-                  État souhaité : {h.desiredState} · état observé : {h.observedState ?? "Inconnu"}
-                </p>
-                <p>
-                  Observé : {h.observedAt ? timestamp(h.observedAt) : "Jamais"} · reçu :{" "}
-                  {h.receivedAt ? timestamp(h.receivedAt) : "Jamais"} · seuil{" "}
-                  {h.source.staleAfterSeconds} s
-                </p>
-                <p>
-                  Source {h.source.id} · {h.source.kind} · projet{" "}
-                  {h.source.scope.projectId ?? "Global"} · environnement{" "}
-                  {h.source.scope.environmentId ?? "—"}
-                </p>
-              </div>
-            ))}
-            <Button variant="outline" onClick={() => void health.refetch()}>
-              Actualiser les sources
-            </Button>
-          </>
+          <SourceHealth health={health.data} />
         )}
-      </section>
-      <TelemetryFeed key={`logs:${query}`} kind="logs" filters={filters} />
-      <TelemetryFeed key={`metrics:${query}`} kind="metrics" filters={filters} />
+      </Section>
+      <div className="two">
+        <TelemetryFeed key={`logs:${query}`} kind="logs" filters={filters} />
+        <TelemetryFeed key={`metrics:${query}`} kind="metrics" filters={filters} />
+      </div>
       <ProjectTimeline projectId={filters.projectId} environmentId={filters.environmentId} />
       <div id="incidents">{projects.data && <IncidentsPanel projects={projects.data} />}</div>
     </div>

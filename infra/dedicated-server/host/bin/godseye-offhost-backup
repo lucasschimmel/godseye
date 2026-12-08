@@ -77,7 +77,9 @@ if [ "$MODE" = "config" ]; then
   write_status "ok" "config archive $(basename "$LATEST")"
 else
   FILES=()
-  for vmid in 100 200 300; do
+  # VM 300 (godseye-work) stays out of the off-host copy to fit the free storage tier; it keeps its local
+  # vzdump and is rebuilt from the installers after a total host loss.
+  for vmid in ${GODSEYE_OFFHOST_VMIDS:-100 200}; do
     f="$(ls -1t "$VZDUMP_DIR"/vzdump-qemu-"$vmid"-*.vma.zst 2>/dev/null | head -n 1 || true)"
     [ -n "$f" ] && FILES+=("$f")
   done
@@ -85,8 +87,16 @@ else
     write_status "failed" "no vzdump archives found"
     exit 1
   }
+  # The Backblaze account stays on the free 10 GB tier, and one VM set is about 8 GB: two sets never
+  # fit, and once the cap is hit restic cannot even take its repository lock to clean up. So only one
+  # set is kept, and the previous one is removed BEFORE the new one is uploaded. Local vzdump copies
+  # remain on the host during the upload.
+  mapfile -t OLD_IDS < <(restic snapshots --tag vzdump --json |
+    python3 -c 'import json,sys; [print(s["id"]) for s in json.load(sys.stdin)]')
+  if [ "${#OLD_IDS[@]}" -gt 0 ]; then
+    restic forget --prune --quiet "${OLD_IDS[@]}"
+  fi
   restic backup --tag vzdump --host godseye-wg --limit-upload "$UPLOAD_LIMIT_KIB" --quiet "${FILES[@]}"
-  restic forget --tag vzdump --group-by host,tags --keep-last 2 --prune --quiet
   restic check --read-data-subset=2% --quiet
   write_status "ok" "vzdump archives ${#FILES[@]} files, sample integrity check passed"
 fi

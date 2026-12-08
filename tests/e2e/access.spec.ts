@@ -27,6 +27,9 @@ async function projectAndAccess(page: Page) {
   await expect(
     page.getByRole("heading", { name: "OpenBao non configuré", exact: true }),
   ).toBeVisible();
+  // The creation form is folded once identities exist; open it when it is closed.
+  const toggle = page.getByRole("button", { name: "Créer une identité de service", exact: true });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
   const form = page.getByRole("form", { name: "Créer une identité de service", exact: true });
   await form.getByLabel("Projet", { exact: true }).selectOption({ label: name });
   await form.getByLabel("Environnement", { exact: true }).selectOption({ label: "Développement" });
@@ -52,14 +55,15 @@ test("T-AC-14 manages scoped service metadata and revokes access without reveali
   await slotForm.getByLabel("Nom de l’emplacement", { exact: true }).fill(slotName);
   await slotForm.getByRole("button", { name: "Créer l’emplacement", exact: true }).click();
   await expect(card.getByText(slotName, { exact: true })).toBeVisible();
-  await expect(card.getByText(/Vide · version active — · candidat —/)).toBeVisible();
+  await expect(card.getByText(/Version active — · candidat —/)).toBeVisible();
   await page.reload();
   await expect(card.getByText(slotName, { exact: true })).toBeVisible();
   await page.screenshot({ path: "artifacts/access-desktop.png", fullPage: true });
 
   await card.getByRole("button", { name: "Révoquer l’identité", exact: true }).click();
 
-  await expect(card.getByText(/Application · Révoqué · révision 2/)).toBeVisible();
+  await expect(card.getByText("Application · révision 2", { exact: true })).toBeVisible();
+  await expect(card.locator(".pill-status").filter({ hasText: "Révoqué" })).toBeVisible();
   await expect(
     card.getByRole("button", { name: "Révoquer l’identité", exact: true }),
   ).toBeDisabled();
@@ -93,7 +97,8 @@ test("T-AC-15 requires and retains a dedicated worker binding for a migration id
   await form.getByRole("button", { name: "Créer l’identité", exact: true }).click();
 
   const card = page.getByRole("article", { name: `Identité ${identityName}`, exact: true });
-  await expect(card.getByText(/Migration · Actif/)).toBeVisible();
+  await expect(card.getByText(/Migration · révision \d+/)).toBeVisible();
+  await expect(card.locator(".pill-status").filter({ hasText: "Actif" })).toBeVisible();
   await expect(
     card.getByText(`Preuve privée à remettre · Worker ${workerId}`, { exact: true }),
   ).toBeVisible();

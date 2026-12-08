@@ -33,6 +33,9 @@ async function boundProject(page: Page, prefix: string) {
   await expect(
     page.getByRole("heading", { name: "Déploiements des sites et back-ends", exact: true }),
   ).toBeVisible();
+  // The policy form is folded once any policy exists.
+  const toggle = page.getByRole("button", { name: "Nouvelle politique de livraison", exact: true });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
   await page.getByRole("combobox", { name: "Projet", exact: true }).selectOption({ label: name });
   return {
     name,
@@ -42,7 +45,8 @@ async function boundProject(page: Page, prefix: string) {
 }
 const policyCard = (page: Page, name: string) =>
   page
-    .locator(".operation-row")
+    .getByRole("list", { name: "Politiques de livraison" })
+    .getByRole("listitem")
     .filter({ hasText: name })
     .filter({ has: page.getByRole("button", { name: "Révoquer", exact: true }) });
 async function createPolicy(page: Page, form: ReturnType<Page["getByRole"]>) {
@@ -186,16 +190,14 @@ test("T-AC-45 T-AC-51 keeps finite mobile policy forms and rejects browser execu
     page.getByText(/données persistantes et l’historique restent conservés/),
   ).toBeVisible();
   await expectWholeAction(
-    page.getByRole("button", { name: "Confirmer mon identité", exact: true }),
-  );
-  await expectWholeAction(
     page.getByRole("button", { name: "Préparer l’arrêt des previews expirées", exact: true }),
   );
   await page.screenshot({ path: "artifacts/delivery-mobile.png", fullPage: true });
 });
 
-// Read-only stale-security presentation fixture; the confirmation itself uses real browser WebAuthn.
-test("T-AC-45 T-AC-51 disables policy commands until fresh passkey confirmation refreshes owner authority", async ({
+// Stale-security presentation fixture: the passkey is asked for when an action is refused
+// (STEP_UP_REQUIRED, enforced server-side), never through a page-wide confirmation button.
+test("T-AC-45 T-AC-51 keeps policy commands available and confirms identity per action, not per page", async ({
   page,
 }) => {
   await boundProject(page, "Delivery confirmation");
@@ -205,20 +207,14 @@ test("T-AC-45 T-AC-51 disables policy commands until fresh passkey confirmation 
     await route.fulfill({ response, json: { ...body, fresh: false } });
   });
   await page.reload();
-  const button = page.getByRole("button", { name: "Enregistrer la politique", exact: true });
-  await expect(button).toBeDisabled();
+  const toggle = page.getByRole("button", { name: "Nouvelle politique de livraison", exact: true });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
   await expect(
-    page.getByText(
-      "Confirmez votre identité pour modifier une politique ou préparer une livraison.",
-      { exact: true },
-    ),
-  ).toBeVisible();
-  await page.unroute("**/api/v1/owner/security");
-  await page.getByRole("button", { name: "Confirmer mon identité", exact: true }).click();
+    page.getByRole("button", { name: "Enregistrer la politique", exact: true }),
+  ).toBeEnabled();
   await expect(
-    page.getByText("Identité propriétaire confirmée récemment.", { exact: true }),
-  ).toBeVisible();
-  await expect(button).toBeEnabled();
+    page.getByRole("button", { name: "Confirmer mon identité", exact: true }),
+  ).toHaveCount(0);
 });
 
 // Synthetic metadata rendering only; actual provider/TTL/absence proof belongs to core and local lab tests.

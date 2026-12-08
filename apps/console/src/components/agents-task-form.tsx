@@ -14,6 +14,7 @@ import {
   agentRoleLabels,
 } from "./agents-labels";
 import { AgentsToolsFields, toolGrantFromForm } from "./agents-tools-fields";
+import { Field, FormActions } from "./ds/layout";
 import { Button } from "./ui/button";
 
 export function AgentsTaskForm({
@@ -60,14 +61,8 @@ export function AgentsTaskForm({
             ? "Connectez le runtime local de ce profil avant de lancer une tâche."
             : "";
   return (
-    <section className="panel agents-form" aria-label="Lancement Hermès">
-      <h2>Nouvelle tâche</h2>
-      <p className="muted">
-        Demandez une analyse ou un brouillon. Les outils ne reçoivent que les fichiers texte copiés
-        pour cette tâche.
-      </p>
-      <label htmlFor="agent-task-profile">
-        Profil de la tâche
+    <section className="ds-form agents-task-launch" aria-label="Lancement Hermès">
+      <Field id="agent-task-profile" label="Profil de la tâche">
         <select
           id="agent-task-profile"
           value={profile.id}
@@ -83,7 +78,7 @@ export function AgentsTaskForm({
             </option>
           ))}
         </select>
-      </label>
+      </Field>
       <p className="agents-scope">
         <span>{profile.model}</span>
         <span>{profile.limits.maxOutputTokens} tokens maximum</span>
@@ -95,6 +90,7 @@ export function AgentsTaskForm({
         </p>
       )}
       <form
+        className="ds-form"
         key={`${profile.id}:${profile.revision}`}
         aria-label="Nouvelle tâche Hermès"
         onSubmit={async (event) => {
@@ -139,8 +135,11 @@ export function AgentsTaskForm({
           }
         }}
       >
-        <label htmlFor="agent-task-input">
-          Demande à Hermès
+        <Field
+          id="agent-task-input"
+          label="Demande à Hermès"
+          hint="N’incluez ni clé API ni donnée sensible inutile. L’historique est privé et lié à cet environnement."
+        >
           <textarea
             id="agent-task-input"
             name="input"
@@ -152,11 +151,7 @@ export function AgentsTaskForm({
             disabled={disabled || (!!block && !retrying)}
             placeholder="Exemple : propose une liste de vérifications pour la prochaine mise en ligne."
           />
-        </label>
-        <p className="muted">
-          N’incluez pas de clé API ni de données sensibles inutiles. L’historique est privé et lié à
-          cet environnement.
-        </p>
+        </Field>
         <AgentsToolsFields
           key={`${profile.id}:${profile.revision}:${selectionReset}`}
           profile={profile}
@@ -164,9 +159,11 @@ export function AgentsTaskForm({
           disabled={disabled || !!block || retrying}
           available={overview.tools.length > 0}
         />
-        <Button className="agents-submit" disabled={disabled || (!!block && !retrying)}>
-          {retrying ? "Vérifier le lancement" : "Lancer la tâche"}
-        </Button>
+        <FormActions note="Analyses et brouillons uniquement ; le code passe par la vue Code.">
+          <Button disabled={disabled || (!!block && !retrying)}>
+            {retrying ? "Vérifier le lancement" : "Lancer la tâche"}
+          </Button>
+        </FormActions>
       </form>
       {problem && (
         <p className="agents-problem" role="alert">

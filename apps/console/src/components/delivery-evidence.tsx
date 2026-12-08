@@ -6,7 +6,8 @@ import type {
 } from "@godseye/contracts";
 import { useState } from "react";
 import { timestamp } from "@/lib/api";
-import { EmptyState, SectionTitle } from "./shared";
+import { Row, Rows, Section } from "./ds/layout";
+import { EmptyState } from "./shared";
 import { Button } from "./ui/button";
 
 export const migrationLabels: Record<string, string> = {
@@ -56,7 +57,7 @@ export function AdmitControl({
 }: {
   preparation: DeliveryPreparationView;
   disabled: boolean;
-  post: (path: string, body: unknown) => void;
+  post: (path: string, body: unknown) => void | Promise<void>;
 }) {
   const [approved, setApproved] = useState(false);
   const destructive =
@@ -93,43 +94,50 @@ export function AdmitControl({
 }
 export function DeliveryResources({ overview }: { overview: DeliveryOverviewView }) {
   return (
-    <section className="panel delivery-history" aria-label="Migrations et ressources">
-      <SectionTitle count={overview.migrationLocks.length}>Verrous de migration</SectionTitle>
-      {!overview.migrationLocks.length && (
-        <EmptyState
-          title="Aucun verrou de migration"
-          description="Une livraison qui déclare une migration prend un verrou unique par environnement ; il reste visible tant que son issue est incertaine."
-        />
-      )}
-      {overview.migrationLocks.map((lock) => (
-        <div className="operation-row" key={lock.environmentId}>
-          <div>
-            <strong>{lockLabels[lock.state]}</strong>
-            <p>
-              {migrationLabels[lock.migration.class]} · barrière {lock.fence}
-            </p>
-            <small>Mis à jour : {timestamp(lock.updatedAt)}</small>
-          </div>
-        </div>
-      ))}
-      <SectionTitle count={overview.usage.length}>Ressources utilisées</SectionTitle>
-      {!overview.usage.length && (
-        <EmptyState
-          title="Aucune mesure de ressources"
-          description="Le fournisseur local déclare le CPU, la mémoire, le disque et la durée de chaque exécution. Aucun coût n’est facturé en local."
-        />
-      )}
-      {overview.usage.map((usage) => (
-        <div className="operation-row" key={usage.runId}>
-          <div>
-            <strong>
-              {usage.intent === "build" ? "Construction" : "Exécution de la livraison"}
-            </strong>
-            <p>{usageLine(usage)}</p>
-            <small>Enregistré : {timestamp(usage.recordedAt)}</small>
-          </div>
-        </div>
-      ))}
-    </section>
+    <Section label="Migrations et ressources" title="Migrations et ressources">
+      <div className="ds-subgroup">
+        <h3>
+          Verrous de migration{" "}
+          <span className="count-pill quiet">{overview.migrationLocks.length}</span>
+        </h3>
+        {!overview.migrationLocks.length ? (
+          <EmptyState
+            title="Aucun verrou de migration"
+            description="Une migration déclarée prend un verrou unique par environnement, visible tant que son issue est incertaine."
+          />
+        ) : (
+          <Rows label="Verrous de migration">
+            {overview.migrationLocks.map((lock) => (
+              <Row
+                key={lock.environmentId}
+                title={lockLabels[lock.state]}
+                meta={`${migrationLabels[lock.migration.class]} · barrière ${lock.fence} · mis à jour ${timestamp(lock.updatedAt)}`}
+              />
+            ))}
+          </Rows>
+        )}
+      </div>
+      <div className="ds-subgroup">
+        <h3>
+          Ressources utilisées <span className="count-pill quiet">{overview.usage.length}</span>
+        </h3>
+        {!overview.usage.length ? (
+          <EmptyState
+            title="Aucune mesure de ressources"
+            description="Le fournisseur local déclare CPU, mémoire, disque et durée de chaque exécution. Aucun coût n’est facturé en local."
+          />
+        ) : (
+          <Rows label="Ressources utilisées">
+            {overview.usage.map((usage) => (
+              <Row
+                key={usage.runId}
+                title={usage.intent === "build" ? "Construction" : "Exécution de la livraison"}
+                meta={`${usageLine(usage)} · enregistré ${timestamp(usage.recordedAt)}`}
+              />
+            ))}
+          </Rows>
+        )}
+      </div>
+    </Section>
   );
 }

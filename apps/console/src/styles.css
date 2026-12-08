@@ -3,6 +3,7 @@
 @import "./styles/base.css";
 @import "./styles/ds-primitives.css";
 @import "./styles/ds-viz.css";
+@import "./styles/ds-layout.css";
 @import "./styles/shell.css";
 @import "./styles/legacy-bridge.css";
 @import "./styles/overview.css";
@@ -32,4 +33,5 @@
 @import "./styles/pages-hermes.css";
 @import "./styles/pages-platform.css";
 @import "./styles/legacy-overrides.css";
+@import "./styles/legacy-forms.css";
 @import "./styles/accessibility.css";

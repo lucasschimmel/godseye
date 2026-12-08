@@ -16,13 +16,17 @@ async function createProject(page: Page) {
   return name;
 }
 async function scopeUsage(page: Page, project: string) {
-  const scope = page
-    .getByRole("heading", { name: "Périmètre et période", exact: true })
-    .locator("..");
+  const scope = page.getByRole("region", { name: "Périmètre et période", exact: true });
   await scope
     .getByRole("combobox", { name: "Projet", exact: true })
     .selectOption({ label: project });
   await scope.getByRole("button", { name: "Appliquer les filtres", exact: true }).click();
+}
+/** The budget form is folded once budgets exist; unfold it before filling it. */
+async function budgetForm(page: Page) {
+  const toggle = page.getByRole("button", { name: "Limites de consommation", exact: true });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  return page.getByRole("group", { name: "Limites de consommation", exact: true });
 }
 for (const [layout, width, height] of [
   ["desktop", 1440, 1000],
@@ -42,9 +46,7 @@ for (const [layout, width, height] of [
         .locator("..")
         .getByText("Inconnu", { exact: true }),
     ).toBeVisible();
-    const form = page
-      .getByRole("heading", { name: "Limites de consommation", exact: true })
-      .locator("..");
+    const form = await budgetForm(page);
     await form
       .getByRole("combobox", { name: "Projet", exact: true })
       .selectOption({ label: project });
@@ -88,9 +90,7 @@ for (const refresh of [false, true])
       const project = await createProject(page);
       await page.goto("/usage");
       await scopeUsage(page, project);
-      const form = page
-        .getByRole("heading", { name: "Limites de consommation", exact: true })
-        .locator("..");
+      const form = await budgetForm(page);
       await form
         .getByRole("combobox", { name: "Projet", exact: true })
         .selectOption({ label: project });
@@ -203,23 +203,21 @@ test("T-AC-817 real owner inspects actual scoped telemetry and acknowledges its 
     { projectName, sourceName, header: CONTROL_API_HEADER, version: CONTROL_API_VERSION },
   );
   await page.goto("/observability");
-  const filters = page
-    .getByRole("heading", { name: "Périmètre des observations", exact: true })
-    .locator("..");
+  const filters = page.getByRole("region", { name: "Périmètre des observations", exact: true });
   await filters
     .getByRole("combobox", { name: "Projet", exact: true })
     .selectOption({ label: projectName });
   await filters.getByRole("button", { name: "Appliquer les filtres", exact: true }).click();
-  await expect(page.getByText(`${sourceName} · Indisponible`, { exact: true })).toBeVisible();
-  const logs = page
-    .getByRole("heading", { name: "Événements structurés", exact: true })
-    .locator("..");
+  const source = page
+    .getByRole("list", { name: "Sources d’observation", exact: true })
+    .getByRole("listitem")
+    .filter({ hasText: sourceName });
+  await expect(source.getByText("Indisponible", { exact: true })).toBeVisible();
+  const logs = page.getByRole("region", { name: "Événements structurés", exact: true });
   await logs.locator("summary").filter({ hasText: "PROVIDER_OFFLINE" }).click();
   await expect(logs.getByText(`Source ${seeded.sourceId}`, { exact: false })).toBeVisible();
   await expect(logs.getByText("Corrélation : Aucune", { exact: true })).toBeVisible();
-  const metrics = page
-    .getByRole("heading", { name: "Mesures locales du contrôleur", exact: true })
-    .locator("..");
+  const metrics = page.getByRole("region", { name: "Mesures locales du contrôleur", exact: true });
   await metrics.locator("summary").first().click();
   await expect(metrics.getByText("request.duration_ms : 123", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Réévaluer les incidents", exact: true }).click();

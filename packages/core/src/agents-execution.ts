@@ -4,10 +4,11 @@ import { AttemptOutcome } from "@godseye/contracts";
 import { schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { agentReservationMicros } from "./agents-billing.js";
 import { chatProgress, chatProviderRequest } from "./agents-chat-progress.js";
+import { agentDestination } from "./agents-pricing.js";
 import type { AgentObservation } from "./agents-provider.js";
 import {
-  AGENT_DESTINATION,
   AGENT_TOOL,
   type AgentState,
   currentProfile,
@@ -33,6 +34,7 @@ const Observation = z
     outputTokens: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
     stopped: z.boolean(),
     attempts: z.array(AttemptOutcome).max(64).optional(),
+    reason: z.literal("AGENT_SUBSCRIPTION_SIGNIN_REQUIRED").optional(),
   })
   .strict();
 export async function executionTask(
@@ -121,6 +123,8 @@ async function observe(
       }
       if (revoked) reason = "AUTHORITY_REVOKED";
     }
+    if (final && !revoked && observation.state === "failed" && observation.reason)
+      reason = observation.reason;
     await validateLease(state.request, tx, context, readOnly);
     // Physical completion releases capacity, but never restores revoked logical authority.
     const next = final
@@ -164,10 +168,11 @@ async function observe(
     }
     return next;
   });
-  if (!final) return { status: "unknown", costMicros: task.profileSnapshot.limits.maxCostMicros };
+  if (!final)
+    return { status: "unknown", costMicros: agentReservationMicros(task.profileSnapshot) };
   return {
     status: status === "succeeded" ? "succeeded" : "failed",
-    costMicros: task.profileSnapshot.limits.maxCostMicros,
+    costMicros: agentReservationMicros(task.profileSnapshot),
     evidenceRef: `hermes:${task.id}:${fingerprint({ providerRunId: observation.providerRunId, state: status, stopped: true })}`,
   };
 }
@@ -220,7 +225,7 @@ export async function executeAgent(
   if (!provider?.qualified || !provider.supports(initial.profileSnapshot))
     return { status: "failed", evidenceRef: "hermes:unconfigured", costMicros: 0 };
   if (state.calls.has(initial.id))
-    return { status: "unknown", costMicros: initial.profileSnapshot.limits.maxCostMicros };
+    return { status: "unknown", costMicros: agentReservationMicros(initial.profileSnapshot) };
   const controller = new AbortController();
   state.aborts.set(initial.id, controller);
   const duration = state.timeoutMs(initial.profileSnapshot.limits.timeoutSeconds);
@@ -233,7 +238,7 @@ export async function executeAgent(
       await state.foundation.assertDispatch(tx, context, {
         actorId: context.workerId,
         tool: AGENT_TOOL,
-        destination: AGENT_DESTINATION,
+        destination: agentDestination(initial.profileSnapshot),
         costMicros: 0,
       });
       const task = await taskFor(tx, initial.id);
@@ -279,8 +284,8 @@ export async function executeAgent(
     await state.foundation.authorizeGrant(context, {
       actorId: context.workerId,
       tool: AGENT_TOOL,
-      destination: AGENT_DESTINATION,
-      costMicros: initial.profileSnapshot.limits.maxCostMicros,
+      destination: agentDestination(initial.profileSnapshot),
+      costMicros: agentReservationMicros(initial.profileSnapshot),
     });
     const request = await chatProviderRequest(state, task);
     await assertActive();
@@ -301,7 +306,7 @@ export async function executeAgent(
     for (;;) {
       await assertActive();
       if (observation.stopped && !(await stopTaskTools(state, task)))
-        return { status: "unknown", costMicros: initial.profileSnapshot.limits.maxCostMicros };
+        return { status: "unknown", costMicros: agentReservationMicros(initial.profileSnapshot) };
       await assertActive();
       const result = await observe(state, context, observation);
       if (observation.state !== "running" || observation.stopped) return result;
@@ -324,14 +329,14 @@ export async function executeAgent(
   const expired = new Promise<EffectOutcomeInput>((resolve) => {
     timeout = setTimeout(() => {
       controller.abort();
-      resolve({ status: "unknown", costMicros: initial.profileSnapshot.limits.maxCostMicros });
+      resolve({ status: "unknown", costMicros: agentReservationMicros(initial.profileSnapshot) });
     }, duration);
   });
   try {
     return await Promise.race([work, expired]);
   } catch {
     controller.abort();
-    return { status: "unknown", costMicros: initial.profileSnapshot.limits.maxCostMicros };
+    return { status: "unknown", costMicros: agentReservationMicros(initial.profileSnapshot) };
   } finally {
     if (timeout) clearTimeout(timeout);
     if (controller.signal.aborted) await stopAgentExecution(state, context);
@@ -344,7 +349,7 @@ export async function reconcileAgent(
   const task = await executionTask(state, context, true);
   const unknown: EffectOutcomeInput = {
     status: "unknown",
-    costMicros: task.profileSnapshot.limits.maxCostMicros,
+    costMicros: agentReservationMicros(task.profileSnapshot),
   };
   if (!state.provider?.qualified || state.calls.has(task.id) || state.stops.has(task.id))
     return unknown;

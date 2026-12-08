@@ -7,6 +7,7 @@ import secrets
 import uuid
 from hermes_catalog import COMMIT, ROLES, VERSION, catalog, configuration
 from hermes_tools_policy import validate as validate_tool_grant
+from hermes_provider_adapters import billing_of, provider_of, validate_model, validate_pricing
 from hermes_files import (
     digest, document, existing_directory, private_directory, read_json, replace_json,
     runtime_root, write_new,
@@ -15,7 +16,6 @@ from hermes_files import (
 MAX_INPUT_BYTES = 8192
 MAX_OUTPUT_BYTES = 32768
 MAX_REQUEST_BYTES = 65536
-OUTPUT_PRICE_MICROS_PER_TOKEN = 0.5
 INPUT_OVERHEAD_TOKENS = 8192
 
 
@@ -34,8 +34,15 @@ def validate_request(request: dict) -> None:
         if not re.fullmatch('[a-f0-9]{64}', request.get('toolPolicyHash', '')):
             raise ValueError('Invalid task tool policy hash')
     expected_tools = grant['policy']['tools'] if grant is not None else []
-    if profile["role"] not in ROLES or profile["model"] != "gpt-6-luna" or profile["tools"] != expected_tools:
+    if profile["role"] not in ROLES or profile["tools"] != expected_tools:
         raise ValueError("Unqualified Hermes profile")
+    try:
+        # ADR-026: any reviewed (provider, model) pair; the frozen admission price must be complete.
+        provider_of(request)
+        validate_model(request)
+        validate_pricing(request)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError("Unqualified Hermes profile") from error
     if not re.fullmatch(r"[a-f0-9]{64}", profile["hash"]):
         raise ValueError("Invalid profile digest")
     limits = profile["limits"]
@@ -75,6 +82,10 @@ def identity(request: dict) -> dict:
             "inputHash": digest(request["input"].encode()), "deadline": request["deadline"]}
     if request.get("conversation") is not None:
         value["conversationHash"] = digest(document(request["conversation"]))
+    if request.get("price") is not None:
+        value["priceHash"] = digest(document(request["price"]))
+    if billing_of(request) == "subscription":
+        value["billing"] = "subscription"
     if request.get('toolGrant') is not None:
         value['toolGrantHash'] = digest(document(request['toolGrant']))
         value['toolPolicyHash'] = request['toolPolicyHash']
@@ -129,9 +140,16 @@ def materialize(workspace: Path, directory: Path, request: dict, broker_port: in
     private_directory(home)
     registry, files = catalog(workspace)
     skill = request["profile"]["skill"]
-    if (len(registry["skills"]) != 1 or skill["id"] != "godseye-context" or skill["version"] != "1.0.0"
-            or registry["skills"][0]["files"]["SKILL.md"] != skill["sha256"]):
+    # The profile pins one reviewed catalog entry (id, version, exact LF-normalized digest).
+    if not isinstance(skill, dict) or set(skill) != {"id", "version", "sha256"}:
         raise RuntimeError("The exact approved bootstrap skill differs")
+    matches = [entry for entry in registry["skills"]
+               if entry["id"] == skill["id"] and entry["version"] == skill["version"]]
+    if len(matches) != 1 or matches[0]["files"]["SKILL.md"] != skill["sha256"]:
+        raise RuntimeError("The exact approved bootstrap skill differs")
+    # Only the selected skill's documents are materialized into the task home.
+    files = {name: content for name, content in files.items()
+             if name.startswith(f"skills/{skill['id']}/")}
     profile, limits = request["profile"], request["profile"]["limits"]
     cfg = configuration(profile["model"])
     cfg["model"].update({"base_url": f"http://127.0.0.1:{broker_port}/v1", "api_mode": "chat_completions"})

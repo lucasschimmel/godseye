@@ -15,7 +15,14 @@ export const ORCHESTRATION_DEFAULTS = {
   maxBytes: 65536,
   schedulerMs: 1000,
   maxLifetimeSeconds: 3600,
+  maxParallelism: 4,
 } as const;
+/** Concurrent ready children per plan; 1 (default) keeps the original serialized dispatch. */
+export const OrchestrationParallelism = z
+  .number()
+  .int()
+  .min(1)
+  .max(ORCHESTRATION_DEFAULTS.maxParallelism);
 const Base = z.object({
   id: z.string().regex(/^[a-z][a-z0-9-]{0,47}$/),
   dependsOn: z.array(z.string().max(48)).max(12),
@@ -45,6 +52,7 @@ export const PrepareOrchestration = z
     title: z.string().trim().min(1).max(120),
     maxCostMicros: z.number().int().nonnegative().max(12000000),
     lifetimeSeconds: z.number().int().min(30).max(3600),
+    parallelism: OrchestrationParallelism.optional(),
     steps: z.array(OrchestrationStep).min(1).max(12),
   })
   .strict()
@@ -89,6 +97,8 @@ export const OrchestrationPlan = z
     title: z.string().max(120),
     epoch: z.number().int().positive(),
     maxCostMicros: z.number().int().nonnegative(),
+    /** Present only when greater than 1 so serial plan hashes stay byte-identical. */
+    parallelism: OrchestrationParallelism.min(2).optional(),
     steps: z.array(FrozenOrchestrationStep).min(1).max(12),
     hash: Hash,
     createdAt: z.string().datetime(),

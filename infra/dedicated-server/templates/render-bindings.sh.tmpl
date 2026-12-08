@@ -3,7 +3,11 @@
 #
 # Renders private bindings from OpenBao KV v2 onto tmpfs under $RUNTIME_DIRECTORY (/run/godseye-bindings).
 # OpenBao documents (written by the owner, schema owned by the application):
-#   <mount>/bindings/hermes  field `document`      -> hermes-bindings.json (array of scoped entries)
+#   <mount>/bindings/hermes  field `document`      -> hermes-bindings.json (OpenAI; array of scoped entries)
+#   <mount>/bindings/hermes-<provider> field `document` -> hermes-<provider>-bindings.json, one optional
+#                            document per other Hermes provider (anthropic gemini mistral openrouter; ADR-026)
+#                            and for the optional OpenAI subscription credential (openai-subscription ->
+#                            hermes-openai-subscription-bindings.json; docs/development/hermes-subscriptions.md)
 #   <mount>/bindings/coding  field `document`      -> coding-bindings.json (CodingPrivateConfiguration)
 #   <mount>/bindings/coding  field `work_vm_ssh_key` -> work-vm-ssh-key (0600; the coding document's
 #                            transport.identityFile must point at this tmpfs path)
@@ -17,7 +21,8 @@ mount="${GODSEYE_BAO_MOUNT:-godseye}"
 role_id_file="${GODSEYE_BAO_ROLE_ID_FILE:?}"
 secret_id_file="${CREDENTIALS_DIRECTORY:?}/openbao-secret-id"
 
-refuse() { echo "render-bindings: $*" >&2; rm -f "${out}"/hermes-bindings.json "${out}"/coding-bindings.json "${out}"/work-vm-ssh-key; exit "${2:-1}"; }
+HERMES_PROVIDERS=(anthropic gemini mistral openrouter)
+refuse() { echo "render-bindings: $*" >&2; rm -f "${out}"/hermes-bindings.json "${out}"/hermes-*-bindings.json "${out}"/coding-bindings.json "${out}"/work-vm-ssh-key; exit "${2:-1}"; }
 
 # Must be tmpfs: refuse to write secrets to a persistent filesystem.
 [ "$(stat -f -c %T "${out}")" = "tmpfs" ] || refuse "output directory is not tmpfs"
@@ -46,6 +51,11 @@ write_document() { # <kv path> <field> <target> <validate-as-json 1|0>
 present() { bao kv get -mount="${mount}" -field="$2" "$1" >/dev/null 2>&1; }
 if present bindings/hermes document; then write_document bindings/hermes document hermes-bindings.json 1
 else rm -f "${out}/hermes-bindings.json"; fi
+for provider in "${HERMES_PROVIDERS[@]}" openai-subscription; do
+  if present "bindings/hermes-${provider}" document; then
+    write_document "bindings/hermes-${provider}" document "hermes-${provider}-bindings.json" 1
+  else rm -f "${out}/hermes-${provider}-bindings.json"; fi
+done
 if present bindings/coding document; then write_document bindings/coding document coding-bindings.json 1
 else rm -f "${out}/coding-bindings.json" "${out}/work-vm-ssh-key"; fi
 # The SSH key is optional: absent on hosts that use the WSL2 adapter.

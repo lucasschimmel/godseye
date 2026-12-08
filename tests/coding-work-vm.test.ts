@@ -95,7 +95,9 @@ describe("sealed OpenBao leaves rendered bindings absent", () => {
     expect(options.provider?.capabilities().every((c) => !c.available)).toBe(true);
   });
   it("leaves the Hermes provider absent when its tmpfs file is absent", async () => {
-    const { configuredHermesProvider } = await import("../apps/control-api/src/hermes-provider.js");
+    const { configuredHermesProvider } = await import(
+      "../apps/control-api/src/hermes-provider-config.js"
+    );
     expect(configuredHermesProvider({ GODSEYE_HERMES_BINDINGS_FILE: missing })).toBeUndefined();
   });
 });

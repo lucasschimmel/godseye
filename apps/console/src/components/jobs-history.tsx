@@ -1,7 +1,8 @@
 import type { JobDefinitionView, JobRunView } from "@godseye/contracts";
 import { timestamp } from "@/lib/api";
+import { Section } from "./ds/layout";
 import { JobState, runStateLabels, triggerLabels } from "./jobs-labels";
-import { EmptyState, SectionTitle } from "./shared";
+import { EmptyState } from "./shared";
 
 /** Per-definition run history. Re-running a failed run is deliberately not offered: see the note below. */
 export function JobsHistory({
@@ -12,8 +13,12 @@ export function JobsHistory({
   definitions: JobDefinitionView[];
 }) {
   return (
-    <section className="panel jobs-list" aria-label="Historique des jobs">
-      <SectionTitle count={definitions.length}>Historique par job</SectionTitle>
+    <Section
+      label="Historique des jobs"
+      title="Historique par job"
+      count={definitions.length}
+      description="Pas d’action « Relancer » : une nouvelle exécution passe par « Déclencher » avec une nouvelle clé."
+    >
       {!definitions.length ? (
         <EmptyState
           title="Aucun historique"
@@ -21,10 +26,6 @@ export function JobsHistory({
         />
       ) : (
         <>
-          <p className="muted">
-            Il n’existe pas d’action « Relancer » : une nouvelle exécution passe par « Déclencher »
-            avec une nouvelle clé, jamais par la reprise d’une exécution échouée ou incertaine.
-          </p>
           {definitions.map((definition) => {
             const history = runs.filter((run) => run.definitionId === definition.id);
             return (
@@ -64,6 +65,6 @@ export function JobsHistory({
           })}
         </>
       )}
-    </section>
+    </Section>
   );
 }

@@ -10,7 +10,8 @@ import {
   agentStateLabels,
 } from "./agents-labels";
 import { AgentsToolsHistory } from "./agents-tools-history";
-import { EmptyState, Failure, SectionTitle } from "./shared";
+import { Section } from "./ds/layout";
+import { EmptyState, Failure } from "./shared";
 
 export function AgentsTaskHistory({
   overview,
@@ -29,8 +30,13 @@ export function AgentsTaskHistory({
 }) {
   const selected = selectedId || overview.tasks[0]?.id;
   return (
-    <section className="panel agents-history" aria-label="Historique des tâches Hermès">
-      <SectionTitle count={overview.tasks.length}>Tâches Hermès</SectionTitle>
+    <Section
+      label="Historique des tâches Hermès"
+      title="Tâches Hermès"
+      count={overview.tasks.length}
+      description="Les 100 plus récentes. Une demande acceptée reste distincte d’une tâche terminée."
+      className="agents-history"
+    >
       {!selected ? (
         <EmptyState
           title="Aucune tâche lancée"
@@ -71,11 +77,7 @@ export function AgentsTaskHistory({
           <TaskDetail key={selected} id={selected} disabled={disabled} post={post} />
         </div>
       )}
-      <p className="agents-history-note">
-        Les 100 tâches les plus récentes sont affichées. Une demande acceptée reste distincte d’une
-        tâche terminée.
-      </p>
-    </section>
+    </Section>
   );
 }
 

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { BackendPanel } from "@/components/backend-panel";
 import { DomainsPanel } from "@/components/domains-panel";
+import { Disclosure, Section } from "@/components/ds/layout";
 import { Dot, StatusPill } from "@/components/ds/viz";
 import { LifecyclePanel } from "@/components/lifecycle-panel";
 import { ProjectOverview } from "@/components/project/project-overview";
@@ -115,9 +116,14 @@ function DeliveryTab({ project }: { project: ProjectView }) {
 function SettingsTab({ project }: { project: ProjectView }) {
   return (
     <div className="section-gap">
-      <div className="detail-grid">
+      <Section title="Informations du projet">
         <ProjectMetadataForm key={`metadata-${project.id}`} project={project} />
-        <PreviewEnvironmentForm project={project} />
+      </Section>
+      <div className="settings-subhead">
+        <h2>Environnements</h2>
+        <p className="dim">
+          Limites demandées par environnement ; la pastille indique ce qui est réellement vérifié.
+        </p>
       </div>
       <div className="environment-grid">
         {project.environments.map((environment) => (
@@ -166,6 +172,9 @@ function SettingsTab({ project }: { project: ProjectView }) {
           </section>
         ))}
       </div>
+      <Disclosure label="Créer un aperçu persistant">
+        <PreviewEnvironmentForm project={project} />
+      </Disclosure>
       <section className="panel">
         <RepositoryForm key={project.id} project={project} />
       </section>

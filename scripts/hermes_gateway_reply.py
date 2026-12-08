@@ -39,7 +39,7 @@ def validated_frames(response, stop, deadline: float, model: str):
                 text_only(value)
                 if not isinstance(value, dict) or value.get("object") != "chat.completion.chunk":
                     raise ValueError("Invalid model stream chunk")
-                if value.get("model") != model:
+                if not (model(value.get("model")) if callable(model) else value.get("model") == model):
                     raise ValueError("Unqualified response model")
                 choices = value.get("choices")
                 if not isinstance(choices, list) or len(choices) > 1:

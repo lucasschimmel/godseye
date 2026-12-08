@@ -145,6 +145,19 @@ export class FoundationEngine {
   reconcile(actor: Actor, id: string, key: string) {
     return reconcile(this.state, actor, id, key);
   }
+  /**
+   * Owner commands from the API. Internal callers (job, agent and orchestration reconcilers)
+   * keep using cancel/reconcile; a direct owner command needs a recent passkey like every other
+   * authority-changing command.
+   */
+  async cancelAsOwner(actor: Actor, id: string, key: string) {
+    assertFresh(actor, this.state);
+    return cancel(this.state, actor, id, key);
+  }
+  async reconcileAsOwner(actor: Actor, id: string, key: string) {
+    assertFresh(actor, this.state);
+    return reconcile(this.state, actor, id, key);
+  }
   exportAudit(actor: Actor, cursor = 0, limit?: number) {
     return exportAudit(this.state, actor, cursor, limit);
   }

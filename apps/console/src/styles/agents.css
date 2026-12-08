@@ -181,6 +181,14 @@
 .agents-submit {
   justify-self: start;
 }
+.agents-subscription-note {
+  margin: 0;
+  padding: 12px 12px 12px 28px;
+  color: var(--attention-ink);
+  background: var(--attention-surface);
+  border-radius: var(--radius);
+  font-size: 13.5px;
+}
 .agents-problem {
   color: var(--danger-ink);
   font-size: 13.5px;

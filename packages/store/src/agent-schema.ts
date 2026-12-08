@@ -1,6 +1,9 @@
 import type {
+  AgentBillingMode,
   AgentLimitsInput,
+  AgentModelPriceView,
   AgentProfileView,
+  AgentProviderName,
   AgentTaskToolSelection,
   AgentToolPolicy,
 } from "@godseye/contracts";
@@ -23,6 +26,9 @@ export const agentProfiles = pgTable(
     projectId: uuid("project_id").notNull(),
     environmentId: uuid("environment_id").notNull(),
     role: text("role").notNull(),
+    provider: text("provider").$type<AgentProviderName>().notNull().default("openai"),
+    /** API key (metered) or owner subscription plan; existing profiles read as "api". */
+    billing: text("billing").$type<AgentBillingMode>().notNull().default("api"),
     model: text("model").notNull(),
     limits: jsonb("limits").$type<AgentLimitsInput>().notNull(),
     toolPolicy: jsonb("tool_policy").$type<AgentToolPolicy>(),
@@ -49,6 +55,10 @@ export const agentTasks = pgTable(
     profileRevision: integer("profile_revision").notNull(),
     profileSnapshot: jsonb("profile_snapshot").$type<AgentProfileView>().notNull(),
     toolGrant: jsonb("tool_grant").$type<AgentTaskToolSelection>(),
+    /** Reviewed price frozen at admission (ADR-026); null only for tasks admitted before it. */
+    price: jsonb("price").$type<AgentModelPriceView>(),
+    /** Billing mode frozen at admission; a subscription task froze no price (null). */
+    billing: text("billing").$type<AgentBillingMode>().notNull().default("api"),
     runId: uuid("run_id"),
     state: text("state").notNull(),
     providerRunId: text("provider_run_id"),

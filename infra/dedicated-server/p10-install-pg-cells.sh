@@ -191,7 +191,10 @@ chmod 0644 /etc/godseye/pg/host.env
 
 [ -f "${HELPER_BUNDLE}" ] || { echo "helper bundle missing: ${HELPER_BUNDLE}" >&2; exit 71; }
 install -m 0644 -o root -g root "${HELPER_BUNDLE}" /usr/local/lib/godseye/cell-helper.mjs
-install -m 0750 -o root -g root "${SRC}/bin/godseye-pg-backup" /usr/local/sbin/godseye-pg-backup
+# The backup units run as the postgres user, and /usr/local/sbin is root-only (0700) on the host, so the
+# backup helper lives in /usr/local/lib/godseye (0755) and is executable by the postgres group only.
+install -m 0750 -o root -g postgres "${SRC}/bin/godseye-pg-backup" /usr/local/lib/godseye/godseye-pg-backup
+rm -f /usr/local/sbin/godseye-pg-backup
 install -m 0750 -o root -g root "${SRC}/bin/godseye-pg-issue-cert" /usr/local/sbin/godseye-pg-issue-cert
 for unit in "${SRC}"/units/godseye-pg@.service "${SRC}"/units/godseye-pg-backup-*@.service \
   "${SRC}"/units/godseye-pg-backup-*@.timer "${SRC}"/units/godseye-cell-helper.socket \

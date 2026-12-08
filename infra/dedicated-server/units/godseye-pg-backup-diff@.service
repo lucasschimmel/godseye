@@ -12,7 +12,7 @@ Group=postgres
 EnvironmentFile=/etc/godseye/pg/%i/archive.env
 # Off-host repository credentials shared by all cells (root-owned, loaded by systemd only).
 EnvironmentFile=-/etc/godseye/pg/b2.env
-ExecStart=/usr/local/sbin/godseye-pg-backup diff %i
+ExecStart=/usr/local/lib/godseye/godseye-pg-backup diff %i
 TimeoutStartSec=6h
 Nice=10
 IOSchedulingClass=idle

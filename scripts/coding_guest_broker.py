@@ -22,10 +22,12 @@ import re
 import ssl
 import time
 
-PRICE_EXPIRY = '2026-11-21T00:00:00+00:00'
-PRICE_REVIEW = '2026-11-14T00:00:00+00:00'
+# Re-reviewed 2026-12-07 against the official pages (ADR-027); same list prices as 2026-11-14.
+PRICE_EXPIRY = '2027-03-07T00:00:00+00:00'
+PRICE_REVIEW = '2026-12-07T00:00:00+00:00'
 CATALOG = {
-    # Mini list $0.75/$4.50; conservatively include 2x/1.5x family multipliers.
+    # Mini list $0.75/$4.50 (cache read $0.075, no long-context tier); the reservation keeps a
+    # 2x input / 1.5x output margin. Fast/Priority (2x) is never requested: service_tier is forced.
     'codex': {'model': 'gpt-5.4-mini', 'host': 'api.openai.com', 'path': '/v1/responses',
               'inputMicrosPerToken': 1.5, 'outputMicrosPerToken': 6.75,
               'source': 'https://developers.openai.com/api/docs/models/gpt-5.4-mini'},

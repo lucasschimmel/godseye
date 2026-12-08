@@ -1,0 +1,11 @@
+{
+  "reference": "CERTFR-2026-AVI-1198",
+  "title": "Vulnérabilité dans Microsoft Edge",
+  "cves": [
+    { "name": "CVE-2026-20001", "url": "https://www.cve.org/CVERecord?id=CVE-2026-20001" },
+    { "name": "not-a-cve", "url": "https://example.invalid" }
+  ],
+  "revisions": [
+    { "revision_date": "2026-12-04T00:00:00.000000", "description": "Version initiale" }
+  ]
+}

@@ -1,6 +1,7 @@
 import type { DatabaseProfileInput, PrepareDatabaseInput, ProjectDTO } from "@godseye/contracts";
 import { useState } from "react";
 import { environmentLabel, ordinaryEnvironment } from "@/lib/environment-labels";
+import { Field, FieldGrid, FormActions } from "./ds/layout";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 
@@ -12,6 +13,8 @@ const limits = [
   { key: "temporaryMiB", label: "Temporaire PostgreSQL (MiB)", value: 32, min: 16, max: 2048 },
   { key: "maxConnections", label: "Connexions PostgreSQL maximales", value: 32, min: 32, max: 256 },
 ] as const;
+
+/** Bounded PostgreSQL profile for one project environment. Preparing reserves nothing. */
 export function DatabaseProfileForm({
   projects,
   disabled,
@@ -28,7 +31,7 @@ export function DatabaseProfileForm({
   const environment = environments.find((item) => item.id === environmentId) ?? environments[0];
   return (
     <form
-      className="panel project-form"
+      className="ds-form"
       aria-label="Préparer une base indépendante"
       onSubmit={(event) => {
         event.preventDefault();
@@ -48,50 +51,46 @@ export function DatabaseProfileForm({
         });
       }}
     >
-      <h2>Profil PostgreSQL indépendant</h2>
-      <p className="muted">
-        PostgreSQL 18 · données et WAL séparés · accès propres à chaque service · TLS vérifié et
-        SCRAM. Préparer ne réserve aucune capacité et ne démarre aucun serveur.
-      </p>
-      <label>
-        Projet
-        <select
-          required
-          value={project?.id ?? ""}
-          onChange={(event) => {
-            setProjectId(event.target.value);
-            setEnvironmentId("");
-          }}
-        >
-          <option value="" disabled>
-            Choisir un projet
-          </option>
-          {projects.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
+      <FieldGrid pairs>
+        <Field id="database-project" label="Projet">
+          <select
+            id="database-project"
+            required
+            value={project?.id ?? ""}
+            onChange={(event) => {
+              setProjectId(event.target.value);
+              setEnvironmentId("");
+            }}
+          >
+            <option value="" disabled>
+              Choisir un projet
             </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Environnement
-        <select
-          required
-          value={environment?.id ?? ""}
-          onChange={(event) => setEnvironmentId(event.target.value)}
-        >
-          {!environment && <option value="">Aucun environnement ordinaire disponible</option>}
-          {environments.map((item) => (
-            <option key={item.id} value={item.id}>
-              {environmentLabel(item)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="infra-fields">
+            {projects.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field id="database-environment" label="Environnement">
+          <select
+            id="database-environment"
+            required
+            value={environment?.id ?? ""}
+            onChange={(event) => setEnvironmentId(event.target.value)}
+          >
+            {!environment && <option value="">Aucun environnement ordinaire disponible</option>}
+            {environments.map((item) => (
+              <option key={item.id} value={item.id}>
+                {environmentLabel(item)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </FieldGrid>
+      <FieldGrid dense>
         {limits.map((limit) => (
-          <label key={limit.key} htmlFor={`database-${limit.key}`}>
-            {limit.label}
+          <Field key={limit.key} id={`database-${limit.key}`} label={limit.label}>
             <Input
               id={`database-${limit.key}`}
               name={limit.key}
@@ -101,12 +100,14 @@ export function DatabaseProfileForm({
               max={limit.max}
               defaultValue={limit.value}
             />
-          </label>
+          </Field>
         ))}
-      </div>
-      <Button type="submit" disabled={disabled || !project || !environment}>
-        Préparer le profil PostgreSQL
-      </Button>
+      </FieldGrid>
+      <FormActions note="PostgreSQL 18 · données et WAL séparés · accès propres à chaque service · TLS vérifié et SCRAM. Préparer ne réserve aucune capacité et ne démarre aucun serveur.">
+        <Button type="submit" disabled={disabled || !project || !environment}>
+          Préparer le profil PostgreSQL
+        </Button>
+      </FormActions>
     </form>
   );
 }

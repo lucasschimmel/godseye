@@ -6,18 +6,70 @@ import {
   USAGE_CATEGORIES,
   type UsageBudgetView,
 } from "@godseye/contracts";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { AgentPost } from "./agents-labels";
+import { Disclosure, Field, FieldGrid, FormActions } from "./ds/layout";
 import { Failure } from "./shared";
-import { Field, micros } from "./telemetry-shared";
+import { micros } from "./telemetry-shared";
 import { Button } from "./ui/button";
 
 type FormProps = { post: AgentPost; disabled: boolean };
-function ProjectSelect({ projects, value }: { projects: ProjectDTO[]; value?: string }) {
+
+/** Text, number or date input stacked under its label. Names double as ids within one form. */
+function Input({
+  scope,
+  name,
+  label,
+  type = "text",
+  required = true,
+  value,
+  hint,
+}: {
+  scope: string;
+  name: string;
+  label: string;
+  type?: string;
+  required?: boolean;
+  value?: string | number;
+  hint?: string;
+}) {
+  const id = `${scope}-${name}`;
   return (
-    <label>
-      Projet
-      <select name="projectId" required defaultValue={value ?? ""}>
+    <Field id={id} label={label} hint={hint}>
+      <input
+        id={id}
+        name={name}
+        type={type}
+        required={required}
+        defaultValue={value}
+        step={type === "number" ? "1" : undefined}
+        min={type === "number" ? "0" : undefined}
+      />
+    </Field>
+  );
+}
+function ProviderSelect({ scope }: { scope: string }) {
+  return (
+    <Field id={`${scope}-provider`} label="Fournisseur">
+      <select id={`${scope}-provider`} name="provider">
+        <option value="openai">OpenAI</option>
+        <option value="anthropic">Anthropic</option>
+      </select>
+    </Field>
+  );
+}
+function ProjectSelect({
+  scope,
+  projects,
+  value,
+}: {
+  scope: string;
+  projects: ProjectDTO[];
+  value?: string;
+}) {
+  return (
+    <Field id={`${scope}-project`} label="Projet">
+      <select id={`${scope}-project`} name="projectId" required defaultValue={value ?? ""}>
         <option value="" disabled>
           Choisir un projet
         </option>
@@ -27,7 +79,7 @@ function ProjectSelect({ projects, value }: { projects: ProjectDTO[]; value?: st
           </option>
         ))}
       </select>
-    </label>
+    </Field>
   );
 }
 function useFormAction(post: AgentPost) {
@@ -63,131 +115,129 @@ export function BudgetForm({
   budgets,
   post,
   disabled,
-  fresh,
-}: FormProps & { projects: ProjectDTO[]; budgets: UsageBudgetView[]; fresh: boolean }) {
+}: FormProps & { projects: ProjectDTO[]; budgets: UsageBudgetView[] }) {
   const [selected, select] = useState("");
   const budget = budgets.find((b) => b.id === selected);
   const action = useFormAction(post);
+  const scope = useId();
   return (
-    <section className="panel telemetry-section">
-      <h2>Limites de consommation</h2>
-      <p>
-        Les montants sont des micro-dollars entiers. Réduction ou extension conserve les obligations
-        existantes. Une extension exige une identité propriétaire récente.
-      </p>
-      <p className="muted">
-        Si une autre session modifie ce budget, les champs sont réinitialisés à la nouvelle
-        révision. Vérifiez ces valeurs avant d’enregistrer à nouveau.
-      </p>
-      <label>
-        Budget à modifier
-        <select value={selected} onChange={(e) => select(e.target.value)}>
-          <option value="">Nouveau budget</option>
-          {budgets.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.scope} · {b.scopeId} · révision {b.revision}
-            </option>
-          ))}
-        </select>
-      </label>
-      <form
-        key={`${selected || "new"}:${budget?.revision ?? 0}`}
-        className="telemetry-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          void action.run(async () => {
-            const projectId = String(f.get("projectId"));
-            const scope = String(f.get("scope"));
-            const parsed = PutUsageBudget.safeParse({
-              projectId,
-              scope,
-              scopeId: scope === "project" ? projectId : String(f.get("scopeId")),
-              expectedRevision: Number(f.get("expectedRevision")),
-              limitMicros: Number(f.get("limitMicros")),
-              windowSeconds: Number(f.get("windowSeconds")),
-              maxRuns: Number(f.get("maxRuns")),
-              maxConcurrent: Number(f.get("maxConcurrent")),
-            });
-            if (!parsed.success)
-              throw new Error(
-                "Vérifiez le périmètre, les limites entières et la fenêtre (60 à 2678400 secondes).",
-              );
-            const expansion =
-              !budget ||
-              parsed.data.limitMicros > budget.limitMicros ||
-              parsed.data.maxRuns > budget.maxRuns ||
-              parsed.data.maxConcurrent > budget.maxConcurrent ||
-              parsed.data.windowSeconds < budget.windowSeconds;
-            if (expansion && !fresh)
-              throw new Error("Confirmez votre identité avant d’étendre le budget.");
-            await post("/usage/budgets", parsed.data, "PUT");
-          });
-        }}
-      >
-        <input type="hidden" name="expectedRevision" defaultValue={budget?.revision ?? 0} />
-        <ProjectSelect projects={projects} value={budget?.projectId} />
-        <label>
-          Périmètre
-          <select name="scope" defaultValue={budget?.scope ?? "project"}>
-            <option value="project">Projet</option>
-            <option value="profile">Profil</option>
-            <option value="runner">Runner</option>
+    <Disclosure label="Limites de consommation" defaultOpen={budgets.length === 0}>
+      <fieldset className="ds-form usage-budget-group" aria-label="Limites de consommation">
+        <Field
+          id={`${scope}-budget`}
+          label="Budget à modifier"
+          hint="Si une autre session modifie ce budget, les champs repartent de la nouvelle révision."
+        >
+          <select id={`${scope}-budget`} value={selected} onChange={(e) => select(e.target.value)}>
+            <option value="">Nouveau budget</option>
+            {budgets.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.scope} · {b.scopeId} · révision {b.revision}
+              </option>
+            ))}
           </select>
-        </label>
-        <Field
-          name="scopeId"
-          label="Profil ou runner (codex / claude-code)"
-          value={budget?.scopeId}
-          required={false}
-        />
-        <Field
-          name="limitMicros"
-          label="Plafond (µUSD)"
-          type="number"
-          value={budget?.limitMicros}
-        />
-        <Field
-          name="windowSeconds"
-          label="Fenêtre (secondes)"
-          type="number"
-          value={budget?.windowSeconds}
-        />
-        <Field
-          name="maxRuns"
-          label="Exécutions par fenêtre"
-          type="number"
-          value={budget?.maxRuns}
-        />
-        <Field
-          name="maxConcurrent"
-          label="Exécutions simultanées"
-          type="number"
-          value={budget?.maxConcurrent}
-        />
-        <p>
-          Révision attendue : {budget?.revision ?? 0}.{" "}
-          {budget &&
-            `Dépensé ${micros(budget.spentMicros)}, réservé ${micros(budget.reservedMicros)}.`}
-        </p>
-        <Button disabled={disabled}>Enregistrer les limites</Button>
-      </form>
-      <FormFeedback action={action} />
-    </section>
+        </Field>
+        <form
+          key={`${selected || "new"}:${budget?.revision ?? 0}`}
+          className="ds-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            void action.run(async () => {
+              const projectId = String(f.get("projectId"));
+              const budgetScope = String(f.get("scope"));
+              const parsed = PutUsageBudget.safeParse({
+                projectId,
+                scope: budgetScope,
+                scopeId: budgetScope === "project" ? projectId : String(f.get("scopeId")),
+                expectedRevision: Number(f.get("expectedRevision")),
+                limitMicros: Number(f.get("limitMicros")),
+                windowSeconds: Number(f.get("windowSeconds")),
+                maxRuns: Number(f.get("maxRuns")),
+                maxConcurrent: Number(f.get("maxConcurrent")),
+              });
+              if (!parsed.success)
+                throw new Error(
+                  "Vérifiez le périmètre, les limites entières et la fenêtre (60 à 2678400 secondes).",
+                );
+              await post("/usage/budgets", parsed.data, "PUT");
+            });
+          }}
+        >
+          <input type="hidden" name="expectedRevision" defaultValue={budget?.revision ?? 0} />
+          <FieldGrid>
+            <ProjectSelect scope={scope} projects={projects} value={budget?.projectId} />
+            <Field id={`${scope}-scope`} label="Périmètre">
+              <select id={`${scope}-scope`} name="scope" defaultValue={budget?.scope ?? "project"}>
+                <option value="project">Projet</option>
+                <option value="profile">Profil</option>
+                <option value="runner">Runner</option>
+              </select>
+            </Field>
+            <Input
+              scope={scope}
+              name="scopeId"
+              label="Profil ou runner (codex / claude-code)"
+              value={budget?.scopeId}
+              required={false}
+            />
+          </FieldGrid>
+          <FieldGrid dense>
+            <Input
+              scope={scope}
+              name="limitMicros"
+              label="Plafond (µUSD)"
+              type="number"
+              value={budget?.limitMicros}
+            />
+            <Input
+              scope={scope}
+              name="windowSeconds"
+              label="Fenêtre (secondes)"
+              type="number"
+              value={budget?.windowSeconds}
+            />
+            <Input
+              scope={scope}
+              name="maxRuns"
+              label="Exécutions par fenêtre"
+              type="number"
+              value={budget?.maxRuns}
+            />
+            <Input
+              scope={scope}
+              name="maxConcurrent"
+              label="Exécutions simultanées"
+              type="number"
+              value={budget?.maxConcurrent}
+            />
+          </FieldGrid>
+          <FormActions
+            note={
+              <>
+                Révision attendue : {budget?.revision ?? 0}.
+                {budget &&
+                  ` Dépensé ${micros(budget.spentMicros)}, réservé ${micros(budget.reservedMicros)}.`}
+              </>
+            }
+          >
+            <Button disabled={disabled}>Enregistrer les limites</Button>
+          </FormActions>
+        </form>
+        <FormFeedback action={action} />
+      </fieldset>
+    </Disclosure>
   );
 }
 
 export function PriceForm({ post, disabled }: FormProps) {
   const action = useFormAction(post);
+  const scope = useId();
   return (
-    <details className="panel telemetry-section">
-      <summary>Ajouter une révision tarifaire</summary>
-      <p>
-        Catalogue revu par le propriétaire, sans prix fournisseur automatique. Une catégorie vide
-        reste inconnue ; zéro signifie gratuit. Aucun modèle par défaut n’est modifié.
-      </p>
+    <Disclosure label="Ajouter une révision tarifaire">
       <form
-        className="telemetry-form"
+        className="ds-form"
+        aria-label="Ajouter une révision tarifaire"
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
@@ -215,48 +265,51 @@ export function PriceForm({ post, disabled }: FormProps) {
           });
         }}
       >
-        <label>
-          Fournisseur
-          <select name="provider">
-            <option value="openai">OpenAI</option>
-            <option value="anthropic">Anthropic</option>
-          </select>
-        </label>
-        <Field name="model" label="Modèle exact" />
-        <Field name="revision" label="Révision" />
-        <Field name="source" label="Source du tarif" />
-        <Field name="reviewedAt" label="Revu le" type="datetime-local" />
-        <Field name="expiresAt" label="Expire le" type="datetime-local" />
-        {USAGE_CATEGORIES.map((k) => (
-          <Field key={k} name={k} label={`${k} · µUSD / million`} type="number" required={false} />
-        ))}
-        <label>
-          TTL écriture cache
-          <select name="cacheWriteTtl">
-            <option value="">Non renseigné</option>
-            <option value="5m">5 minutes</option>
-            <option value="1h">1 heure</option>
-          </select>
-        </label>
-        <Button disabled={disabled}>Ajouter le tarif</Button>
+        <FieldGrid>
+          <ProviderSelect scope={scope} />
+          <Input scope={scope} name="model" label="Modèle exact" />
+          <Input scope={scope} name="revision" label="Révision" />
+          <Input scope={scope} name="source" label="Source du tarif" />
+          <Input scope={scope} name="reviewedAt" label="Revu le" type="datetime-local" />
+          <Input scope={scope} name="expiresAt" label="Expire le" type="datetime-local" />
+          <Field id={`${scope}-ttl`} label="TTL écriture cache">
+            <select id={`${scope}-ttl`} name="cacheWriteTtl">
+              <option value="">Non renseigné</option>
+              <option value="5m">5 minutes</option>
+              <option value="1h">1 heure</option>
+            </select>
+          </Field>
+        </FieldGrid>
+        <FieldGrid dense>
+          {USAGE_CATEGORIES.map((k) => (
+            <Input
+              key={k}
+              scope={scope}
+              name={k}
+              label={`${k} · µUSD / million`}
+              type="number"
+              required={false}
+            />
+          ))}
+        </FieldGrid>
+        <FormActions note="Une catégorie vide reste inconnue ; zéro signifie gratuit. Aucun modèle par défaut n’est modifié.">
+          <Button disabled={disabled}>Ajouter le tarif</Button>
+        </FormActions>
       </form>
       <FormFeedback action={action} />
-    </details>
+    </Disclosure>
   );
 }
 
 export function InvoiceForm({ projects, post, disabled }: FormProps & { projects: ProjectDTO[] }) {
   const action = useFormAction(post);
+  const scope = useId();
   const [rows, setRows] = useState(["initial-line"]);
   return (
-    <details className="panel telemetry-section">
-      <summary>Importer une facture</summary>
-      <p>
-        Import déclaré par l’opérateur ou données de test : aucune vérification du compte
-        fournisseur. La réconciliation ne rembourse pas les charges conservatrices.
-      </p>
+    <Disclosure label="Importer une facture">
       <form
-        className="telemetry-form"
+        className="ds-form"
+        aria-label="Importer une facture"
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
@@ -281,30 +334,32 @@ export function InvoiceForm({ projects, post, disabled }: FormProps & { projects
           });
         }}
       >
-        <ProjectSelect projects={projects} />
-        <label>
-          Fournisseur
-          <select name="provider">
-            <option value="openai">OpenAI</option>
-            <option value="anthropic">Anthropic</option>
-          </select>
-        </label>
-        <Field name="invoiceId" label="Identifiant facture" />
-        <label>
-          Origine
-          <select name="source">
-            <option value="operator-import">Import opérateur</option>
-            <option value="fixture">Données de test</option>
-          </select>
-        </label>
-        <Field name="periodStart" label="Début de période" type="datetime-local" />
-        <Field name="periodEnd" label="Fin de période" type="datetime-local" />
+        <FieldGrid>
+          <ProjectSelect scope={scope} projects={projects} />
+          <ProviderSelect scope={scope} />
+          <Input scope={scope} name="invoiceId" label="Identifiant facture" />
+          <Field id={`${scope}-source`} label="Origine">
+            <select id={`${scope}-source`} name="source">
+              <option value="operator-import">Import opérateur</option>
+              <option value="fixture">Données de test</option>
+            </select>
+          </Field>
+          <Input scope={scope} name="periodStart" label="Début de période" type="datetime-local" />
+          <Input scope={scope} name="periodEnd" label="Fin de période" type="datetime-local" />
+        </FieldGrid>
         {rows.map((id, i) => (
-          <fieldset key={id}>
+          <fieldset key={id} className="usage-invoice-line">
             <legend>Ligne {i + 1}</legend>
-            <Field name={`line-${id}`} label="Identifiant de ligne" />
-            <Field name={`attempt-${id}`} label="Tentative liée (facultatif)" required={false} />
-            <Field name={`amount-${id}`} label="Montant (µUSD)" type="number" />
+            <FieldGrid dense>
+              <Input scope={scope} name={`line-${id}`} label="Identifiant de ligne" />
+              <Input
+                scope={scope}
+                name={`attempt-${id}`}
+                label="Tentative liée (facultatif)"
+                required={false}
+              />
+              <Input scope={scope} name={`amount-${id}`} label="Montant (µUSD)" type="number" />
+            </FieldGrid>
             <Button
               type="button"
               variant="outline"
@@ -315,17 +370,19 @@ export function InvoiceForm({ projects, post, disabled }: FormProps & { projects
             </Button>
           </fieldset>
         ))}
-        <Button
-          type="button"
-          variant="outline"
-          disabled={rows.length >= 500}
-          onClick={() => setRows([...rows, crypto.randomUUID()])}
-        >
-          Ajouter une ligne
-        </Button>
-        <Button disabled={disabled}>Importer la facture</Button>
+        <FormActions note="Données déclarées : aucune vérification du compte fournisseur.">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={rows.length >= 500}
+            onClick={() => setRows([...rows, crypto.randomUUID()])}
+          >
+            Ajouter une ligne
+          </Button>
+          <Button disabled={disabled}>Importer la facture</Button>
+        </FormActions>
       </form>
       <FormFeedback action={action} />
-    </details>
+    </Disclosure>
   );
 }

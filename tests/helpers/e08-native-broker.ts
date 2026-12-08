@@ -12,7 +12,8 @@ export async function nativeBrokerProof(
   f: E08UsageFixture,
   mode: "complete" | "denied" | "missing-ack" | "truncated",
 ) {
-  await f.start();
+  // The run is started by `f.reporter.intent`, once the broker is up: starting it here would spend the
+  // fixture's 5 s task deadline on the interpreter's cold start.
   const workspace = resolve(".").replaceAll("\\", "/");
   const script =
     process.platform === "win32"

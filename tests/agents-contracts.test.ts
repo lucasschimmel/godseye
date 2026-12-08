@@ -69,7 +69,11 @@ describe("strict Agent Center public contracts", () => {
     for (const change of [
       { role: "administrator" },
       { role: "../security" },
-      { model: "expensive-arbitrary-model" },
+      // ADR-026: any bounded label parses; an unpriced model is refused by core admission instead.
+      { model: "model with spaces" },
+      { model: "" },
+      { model: "x".repeat(129) },
+      { provider: "azure" },
       { projectId: "owner" },
       { environmentId: "../foreign" },
       { expectedProjectRevision: -1 },

@@ -8,7 +8,7 @@ import { execCommandRunner } from "./command-runner.js";
 import { createDnsResolver } from "./dns-resolver.js";
 import { DockerRuntime } from "./docker-runtime.js";
 import { DOMAIN_ROUTE_SUFFIX } from "./domain-routes.js";
-import { createGithubSourceProvider } from "./github-app-auth.js";
+import { createGithubAppTransports, createGithubSourceProvider } from "./github-app-auth.js";
 import { JenkinsClient } from "./jenkins-client.js";
 import { SocketPreviewRuntime } from "./preview-runtime-helper.js";
 import { deliveryQualificationReceipt } from "./qualification-receipt.js";
@@ -158,4 +158,17 @@ export function configuredDelivery(env: NodeJS.ProcessEnv): ConfiguredDelivery {
     );
   }
   return result;
+}
+
+/**
+ * GitHub transports for lockfile inventory (read-only token) and owner-approved pull requests
+ * (separate write token). Absent without GODSEYE_GITHUB_APP_BINDING, keeping both unavailable.
+ */
+export function configuredGithubTransports(env: NodeJS.ProcessEnv) {
+  if (!env.GODSEYE_GITHUB_APP_BINDING) return undefined;
+  const binding = Github.parse(readPrivateJson(env.GODSEYE_GITHUB_APP_BINDING));
+  return createGithubAppTransports({
+    issuer: binding.issuer,
+    privateKeyPem: readPrivateText(binding.privateKeyPath),
+  });
 }

@@ -154,6 +154,10 @@
 .pill-status.decl {
   border-style: dashed;
 }
+.pill-status.unk {
+  color: var(--accent);
+  border: 1px dashed var(--accent-line);
+}
 .tag {
   display: inline-flex;
   align-items: center;

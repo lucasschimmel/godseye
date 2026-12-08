@@ -12,6 +12,36 @@
       "files": {
         "SKILL.md": "dc0cbf46bc1eae40e83c1af692eb6c7ffe640b494dd6da6164fd2e98bdc76245"
       }
+    },
+    {
+      "id": "godseye-security",
+      "version": "1.0.0",
+      "description": "Sentinelle: vulnerability answers from untrusted grounded security context; cites ids, text-only remediation.",
+      "provenance": "first-party:godseye",
+      "hermesVersion": "0.23.1",
+      "files": {
+        "SKILL.md": "d035a8eff2a4ef29fe2b4f55d9163285855849b62dd1d0339cacfdfd18258654"
+      }
+    },
+    {
+      "id": "godseye-concierge",
+      "version": "1.0.0",
+      "description": "Hermès: owner platform concierge answering from untrusted grounded platform context; suggests console actions.",
+      "provenance": "first-party:godseye",
+      "hermesVersion": "0.23.1",
+      "files": {
+        "SKILL.md": "01b6d85b5df7220666434b39d4bf241f3a557339cb8bff9a78f1e388360ee517"
+      }
+    },
+    {
+      "id": "godseye-research",
+      "version": "1.0.0",
+      "description": "Éclaireur: source-linked research deltas separating facts from interpretation and flagging stale sources.",
+      "provenance": "first-party:godseye",
+      "hermesVersion": "0.23.1",
+      "files": {
+        "SKILL.md": "9717c3d10ffa0b05c74918dc6d47b399c245a654e1f1d017790dc041bffdceb7"
+      }
     }
   ]
 }

@@ -40,7 +40,6 @@ const render = (evidence: "table" | "declare" | "measure") =>
   renderToStaticMarkup(
     createElement(InfrastructureHeadroomPanel, {
       data: headroom,
-      fresh: true,
       busy: false,
       onAdmission: () => undefined,
       evidence,

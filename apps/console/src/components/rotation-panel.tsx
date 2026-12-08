@@ -7,8 +7,9 @@ import type {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, resource, timestamp } from "@/lib/api";
 import { rotationExplanations, rotationHeadings } from "@/lib/secrets-bindings";
+import { Section } from "./ds/layout";
 import { ProtectionBadge, roleLabels, scopeName } from "./protection-labels";
-import { EmptyState, Failure, Loading, SectionTitle } from "./shared";
+import { EmptyState, Failure, Loading } from "./shared";
 import { Button } from "./ui/button";
 
 const post = (path: string, body: unknown) =>
@@ -21,11 +22,9 @@ const post = (path: string, body: unknown) =>
 export function RotationPanel({
   projects,
   databases,
-  fresh,
 }: {
   projects: ProjectDTO[];
   databases: DatabaseOverviewView;
-  fresh: boolean;
 }) {
   const overview = useQuery(
     resource<RotationOverviewView>("database-rotations", "/databases/rotations"),
@@ -70,9 +69,12 @@ export function RotationPanel({
     });
   }
   return (
-    <section aria-label="Rotation des rôles de base">
-      <SectionTitle count={groups.length}>{rotationHeadings[execution]}</SectionTitle>
-      <p className="muted">{rotationExplanations[execution]}</p>
+    <Section
+      label="Rotation des rôles de base"
+      title={rotationHeadings[execution]}
+      count={groups.length}
+      description={rotationExplanations[execution]}
+    >
       {mutation.isError && <Failure error={mutation.error} />}
       {groups.length === 0 ? (
         <EmptyState
@@ -94,7 +96,6 @@ export function RotationPanel({
                   const label = roleLabels[role.role] ?? role.role;
                   const disabled =
                     mutation.isPending ||
-                    !fresh ||
                     execution !== "qualified" ||
                     (allocation.state !== "ready" && !unresolved);
                   return (
@@ -122,6 +123,6 @@ export function RotationPanel({
           ))}
         </div>
       )}
-    </section>
+    </Section>
   );
 }

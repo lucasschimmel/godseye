@@ -7,8 +7,11 @@ import {
 } from "@godseye/contracts";
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
+import type { AgentAdmissionGate } from "./agent-controls.js";
 import type { AgentEngine } from "./agents.js";
-import { profileFor, profileHash, skill, taskFor } from "./agents-state.js";
+import { agentReservationMicros } from "./agents-billing.js";
+import { isPinnedSkill } from "./agents-grounding-skills.js";
+import { profileFor, profileHash, taskFor } from "./agents-state.js";
 import type { CodingEngine } from "./coding.js";
 import { preparationFor } from "./coding-state.js";
 import { DomainError } from "./errors.js";
@@ -24,6 +27,8 @@ export interface OrchestrationState {
   agents: AgentEngine;
   coding: CodingEngine;
   request: ReturnType<typeof foundationState>;
+  /** Owner kill switch, rechecked under the write lock at approval. */
+  controls?: AgentAdmissionGate;
 }
 export const orchestrationActor = (projectId: string): Actor => ({
   id: "orchestration-worker",
@@ -106,7 +111,7 @@ export async function freezeSteps(
         p.hash !== profileHash(p, p.toolPolicy) ||
         p.projectRevision !== input.expectedProjectRevision ||
         p.environmentRevision !== input.expectedEnvironmentRevision ||
-        fingerprint(p.skill) !== fingerprint(skill)
+        !isPinnedSkill(p.skill, p.role)
       )
         throw new DomainError(
           "AGENT_PROFILE_STALE",
@@ -116,7 +121,7 @@ export async function freezeSteps(
       steps.push({
         step,
         bindingHash: p.hash,
-        maxCostMicros: p.limits.maxCostMicros,
+        maxCostMicros: agentReservationMicros(p),
         timeoutSeconds: p.limits.timeoutSeconds,
       });
     } else if (step.kind === "coding") {

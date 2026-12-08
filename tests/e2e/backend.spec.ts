@@ -77,11 +77,7 @@ test("T-AC-61 keeps mobile backend controls readable and saves an explicitly dis
   await form.getByLabel("Backend activable par son runtime local", { exact: true }).uncheck();
   await configure(page, form);
   await expect(panel.getByText("Désactivé", { exact: true })).toBeVisible();
-  for (const name of [
-    "Confirmer mon identité",
-    "Actualiser le backend",
-    "Enregistrer le backend",
-  ]) {
+  for (const name of ["Actualiser le backend", "Enregistrer le backend"]) {
     const button = panel.getByRole("button", { name, exact: true });
     await button.scrollIntoViewIfNeeded();
     const bounds = await button.evaluate((element) => {

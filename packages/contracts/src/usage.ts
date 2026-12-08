@@ -1,13 +1,10 @@
 import { z } from "zod";
+import { AGENT_BILLING_MODES, AGENT_PROVIDERS, BoundedLabel, ModelLabel } from "./agents.js";
 import { UsagePage } from "./usage-query.js";
 
 const Id = z.string().uuid();
 const Count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
-const Label = z
-  .string()
-  .min(1)
-  .max(128)
-  .regex(/^[A-Za-z0-9._:/-]+$/);
+const Label = BoundedLabel;
 export const USAGE_CATEGORIES = [
   "input",
   "output",
@@ -30,8 +27,8 @@ export const AttemptIntent = z
   .object({
     sequence: z.number().int().min(1).max(64),
     requestHash: z.string().regex(/^[a-f0-9]{64}$/),
-    provider: z.enum(["openai", "anthropic"]),
-    model: Label,
+    provider: z.enum(AGENT_PROVIDERS),
+    model: ModelLabel,
     parentSequence: z.number().int().min(1).max(64).nullable(),
     relation: z.enum(["initial", "continuation", "retry", "fallback"]),
   })
@@ -72,15 +69,34 @@ export const UsageAttempt = AttemptIntent.extend({
   outcomeAt: z.string().datetime().nullable(),
   estimatedMicros: Count.nullable(),
   priceId: Id.nullable(),
+  /**
+   * Absent means "api". A subscription attempt has no price; its marginal cost is included in
+   * the owner's plan, so its estimate is 0 once the outcome is known.
+   */
+  billing: z.enum(AGENT_BILLING_MODES).optional(),
   evidence: z.literal("trusted-broker"),
   completeness: z.enum(["pending", "complete", "partial", "unknown"]),
 }).strict();
 export type UsageAttemptView = z.infer<typeof UsageAttempt>;
+/** Largest prompt a long-context threshold may name (tokens). */
+export const USAGE_MAX_CONTEXT_TOKENS = 10_000_000;
+/**
+ * Higher rates billed for the whole request once its prompt (input, cache reads and cache writes)
+ * exceeds `aboveInputTokens` tokens, e.g. OpenAI over 272k or Claude Haiku 5.5 over 100k.
+ */
+export const UsageLongContextTier = z
+  .object({
+    aboveInputTokens: z.number().int().min(1).max(USAGE_MAX_CONTEXT_TOKENS),
+    ratesMicrosPerMillion: UsageCategories,
+  })
+  .strict();
+export type UsageLongContextTierView = z.infer<typeof UsageLongContextTier>;
 export const PutUsagePrice = z
   .object({
     cacheWriteTtl: z.enum(["5m", "1h"]).optional(),
-    provider: z.enum(["openai", "anthropic"]),
-    model: Label,
+    longContext: UsageLongContextTier.optional(),
+    provider: z.enum(AGENT_PROVIDERS),
+    model: ModelLabel,
     currency: z.literal("USD"),
     revision: Label,
     source: z.string().min(1).max(512),
@@ -92,12 +108,29 @@ export const PutUsagePrice = z
   .refine(
     (v) => Date.parse(v.expiresAt) > Date.parse(v.reviewedAt),
     "Price expiry must follow review",
+  )
+  .refine(
+    (v) =>
+      !v.longContext ||
+      USAGE_CATEGORIES.every((category) => {
+        const base = v.ratesMicrosPerMillion[category],
+          long = v.longContext?.ratesMicrosPerMillion[category] ?? null;
+        return base === null || long === null || long >= base;
+      }),
+    "Long-context rates cannot be below the standard rates",
   );
 export type PutUsagePriceInput = z.infer<typeof PutUsagePrice>;
 export const UsagePrice = z
   .object({ id: Id, price: PutUsagePrice, createdAt: z.string().datetime() })
   .strict();
 export type UsagePriceView = z.infer<typeof UsagePrice>;
+/** Applies the reviewed price catalog shipped with this release (usage-price-catalog.ts). */
+export const ApplyUsagePriceCatalog = z.object({ revision: Label }).strict();
+export type ApplyUsagePriceCatalogInput = z.infer<typeof ApplyUsagePriceCatalog>;
+export const UsagePriceCatalogResult = z
+  .object({ revision: Label, prices: z.array(UsagePrice).max(500) })
+  .strict();
+export type UsagePriceCatalogResultView = z.infer<typeof UsagePriceCatalogResult>;
 export const PutUsageBudget = z
   .object({
     projectId: Id,
@@ -126,7 +159,7 @@ export type UsageBudgetView = z.infer<typeof UsageBudget>;
 export const ImportUsageInvoice = z
   .object({
     projectId: Id,
-    provider: z.enum(["openai", "anthropic"]),
+    provider: z.enum(AGENT_PROVIDERS),
     currency: z.literal("USD"),
     invoiceId: Label,
     source: z.enum(["operator-import", "fixture"]),

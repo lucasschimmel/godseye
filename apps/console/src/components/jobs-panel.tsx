@@ -1,14 +1,14 @@
-import type { JobsOverviewView, OwnerSecurityView, ProjectDTO } from "@godseye/contracts";
+import type { JobsOverviewView, ProjectDTO } from "@godseye/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fingerprint, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { api, resource } from "@/lib/api";
-import { ownerAuth } from "@/lib/owner";
+import { Disclosure, Note, Section } from "./ds/layout";
 import { JobsDefinitions } from "./jobs-definitions";
 import { JobsHistory } from "./jobs-history";
 import { JobsOutbox } from "./jobs-outbox";
 import { JobsRegisterForm } from "./jobs-register-form";
 import { JobsRuns } from "./jobs-runs";
-import { Failure, Loading, SectionTitle } from "./shared";
+import { Failure, Loading } from "./shared";
 import { Button } from "./ui/button";
 
 const engineTitles = {
@@ -19,13 +19,13 @@ const engineTitles = {
 } as const;
 const engineNotes = {
   unconfigured:
-    "Les définitions peuvent être enregistrées, mais aucun job n’est planifié ni exécuté. Un moteur configuré mais arrêté ne sera jamais présenté comme sain.",
+    "Les définitions peuvent être enregistrées, mais aucun job n’est planifié ni exécuté.",
   local_fixture:
-    "Les exécutions sont simulées par le contrôleur pour valider le parcours. Elles ne prouvent aucun effet réel.",
+    "Les exécutions sont simulées pour valider le parcours ; elles ne prouvent aucun effet réel.",
   local_inngest:
-    "Des cellules Inngest sont configurées. Foundation conserve l’autorité d’exécution. Cet état de configuration ne prouve pas que tous les moteurs répondent.",
+    "Foundation garde l’autorité d’exécution. Cette configuration ne prouve pas que chaque moteur répond.",
   unavailable:
-    "Le moteur est configuré mais ne répond pas. Les exécutions en cours sont à considérer comme incertaines jusqu’à réconciliation.",
+    "Le moteur ne répond pas. Les exécutions en cours restent incertaines jusqu’à réconciliation.",
 } as const;
 
 export function JobsPanel() {
@@ -34,10 +34,6 @@ export function JobsPanel() {
     refetchInterval: 5000,
   });
   const projects = useQuery(resource<ProjectDTO[]>("projects", "/projects"));
-  const security = useQuery({
-    ...resource<OwnerSecurityView>("owner-security", "/owner/security"),
-    refetchInterval: 5000,
-  });
   const cache = useQueryClient();
   const mutation = useMutation({
     mutationFn: ({ path, body }: { path: string; body: unknown }) =>
@@ -46,13 +42,6 @@ export function JobsPanel() {
         body: JSON.stringify(body),
         headers: { "idempotency-key": crypto.randomUUID() },
       }),
-    onSuccess: () => cache.invalidateQueries(),
-  });
-  const confirmation = useMutation({
-    mutationFn: async () => {
-      const result = await ownerAuth.signIn.passkey();
-      if (result.error) throw new Error("La confirmation a échoué.");
-    },
     onSuccess: () => cache.invalidateQueries(),
   });
   if (!overview.data && overview.isPending) return <Loading />;
@@ -67,8 +56,9 @@ export function JobsPanel() {
   if (projects.isError)
     return <Failure error={projects.error} retry={() => void projects.refetch()} />;
   const data = overview.data;
-  const fresh = security.data?.fresh === true;
-  const disabled = mutation.isPending || !fresh;
+  const disabled = mutation.isPending;
+  // Every job command is enforced server-side; a STEP_UP_REQUIRED refusal opens the shell's
+  // passkey sheet and replays the command (router.tsx).
   const post = (path: string, body: unknown) => mutation.mutate({ path, body });
   const held = data.engine.heldEnvironmentIds.map((id) => {
     for (const project of projects.data) {
@@ -78,43 +68,29 @@ export function JobsPanel() {
     return "Environnement inconnu";
   });
   return (
-    <>
-      <section className="panel jobs-engine" data-engine={data.engine.state}>
-        <div className="panel-heading">
-          <SectionTitle>Moteur de jobs</SectionTitle>
-          <div className="jobs-engine-actions">
-            <Button
-              variant="outline"
-              disabled={overview.isFetching}
-              onClick={() => void Promise.all([overview.refetch(), security.refetch()])}
-            >
-              <RefreshCw size={15} />
-              Actualiser les jobs
-            </Button>
-            <Button
-              variant="outline"
-              disabled={confirmation.isPending}
-              onClick={() => confirmation.mutate()}
-            >
-              <Fingerprint size={15} />
-              Confirmer mon identité
-            </Button>
-          </div>
-        </div>
-        <h2>{engineTitles[data.engine.state]}</h2>
-        <p>{engineNotes[data.engine.state]}</p>
+    <div className="stack">
+      <Section
+        label="Moteur de jobs"
+        title={engineTitles[data.engine.state]}
+        description={engineNotes[data.engine.state]}
+        actions={
+          <Button
+            variant="outline"
+            disabled={overview.isFetching}
+            onClick={() => void overview.refetch()}
+          >
+            <RefreshCw size={15} />
+            Actualiser les jobs
+          </Button>
+        }
+      >
         {data.engine.reason && <p className="mono">Raison : {data.engine.reason}</p>}
         {held.length > 0 ? (
           <p role="status">Environnements suspendus, aucun job n’y démarre : {held.join(", ")}.</p>
         ) : (
-          <p className="muted">Aucun environnement suspendu.</p>
+          <Note>Aucun environnement suspendu.</Note>
         )}
-        <p>
-          {fresh
-            ? "Identité propriétaire confirmée récemment."
-            : "Confirmez votre identité pour enregistrer, suspendre, déclencher, annuler ou réconcilier."}
-        </p>
-      </section>
+      </Section>
       {overview.isError && (
         <div className="error-message" role="alert">
           <span>
@@ -123,24 +99,27 @@ export function JobsPanel() {
           </span>
         </div>
       )}
-      {(mutation.isError || confirmation.isError) && (
-        <Failure error={mutation.error ?? confirmation.error ?? new Error("L’action a échoué.")} />
-      )}
+      {mutation.isError && <Failure error={mutation.error} />}
       {mutation.isSuccess && (
         <p className="success-message" role="status">
           Demande enregistrée. Vérifiez l’état exact ci-dessous.
         </p>
       )}
       <JobsDefinitions overview={data} projects={projects.data} disabled={disabled} post={post} />
-      <JobsRegisterForm
-        projects={projects.data}
-        heldEnvironmentIds={data.engine.heldEnvironmentIds}
-        disabled={disabled}
-        submit={(body) => post("/jobs/definitions", body)}
-      />
+      <Disclosure
+        label="Enregistrer une nouvelle définition"
+        defaultOpen={data.definitions.length === 0}
+      >
+        <JobsRegisterForm
+          projects={projects.data}
+          heldEnvironmentIds={data.engine.heldEnvironmentIds}
+          disabled={disabled}
+          submit={(body) => void post("/jobs/definitions", body)}
+        />
+      </Disclosure>
       <JobsRuns runs={data.runs} definitions={data.definitions} disabled={disabled} post={post} />
       <JobsHistory runs={data.runs} definitions={data.definitions} />
       <JobsOutbox outbox={data.outbox} disabled={disabled} post={post} />
-    </>
+    </div>
   );
 }

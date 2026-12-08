@@ -7,6 +7,7 @@ import {
 } from "@godseye/contracts";
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { desc, eq, sql } from "drizzle-orm";
+import { agentReservationMicros, agentRunBilling, subscriptionCatalog } from "./agents-billing.js";
 import { chatCreate, chatDetail, chatList, chatSend } from "./agents-chat.js";
 import { chatArtifact, chatOutputs, chatResolve } from "./agents-chat-outputs.js";
 import { readChatEvents } from "./agents-chat-state.js";
@@ -16,6 +17,8 @@ import {
   stopAgentExecution,
   stopAgentTask,
 } from "./agents-execution.js";
+import type { GroundingSources } from "./agents-grounding.js";
+import { agentDestination, modelCatalog } from "./agents-pricing.js";
 import { configureAgentProfile, createAgentProfile, pauseAgentProfile } from "./agents-profiles.js";
 import { launchAgentTask } from "./agents-runs.js";
 import {
@@ -47,6 +50,13 @@ import { assertOrchestrationTask } from "./orchestration-authority.js";
 import type { DelegatedTask } from "./orchestration-delegation.js";
 import { type Actor, assertOwner } from "./policy.js";
 
+export {
+  buildTriagePrompt,
+  extractAnalysis,
+  type GroundingSecuritySource,
+  type GroundingSources,
+  type GroundingWatchSource,
+} from "./agents-grounding.js";
 export type * from "./agents-provider.js";
 export type { AgentOptions } from "./agents-state.js";
 export { AGENTS_ADAPTER_ID } from "./agents-state.js";
@@ -62,6 +72,7 @@ export class AgentEngine {
     const poll = options.pollMs ?? AGENT_DEFAULTS.pollMs;
     if (!Number.isSafeInteger(poll) || poll < 1 || poll > 30000)
       throw new Error("Invalid Hermes polling policy");
+    Object.assign(this.grounding, options.grounding);
     this.adapter = {
       id: AGENTS_ADAPTER_ID,
       qualified: options.provider?.qualified ?? false,
@@ -70,14 +81,22 @@ export class AgentEngine {
       onFenced: (context) => stopAgentExecution(this.state, context),
     };
   }
+  /** Mutable holder so grounding sources may be attached before or after `bind`. */
+  private readonly grounding: GroundingSources = {};
+  /** Attach read-only grounding knowledge (security engine, watch engine) once built. */
+  bindGrounding(sources: GroundingSources) {
+    Object.assign(this.grounding, sources);
+  }
   bind(foundation: FoundationEngine) {
     this.state = {
+      grounding: this.grounding,
       store: this.store,
       foundation,
       request: foundationState(this.store, { now: this.options.now }),
       now: this.options.now ?? (() => new Date()),
       provider: this.options.provider,
       toolExecutor: this.options.toolExecutor,
+      controls: this.options.controls,
       pollMs: this.options.pollMs ?? AGENT_DEFAULTS.pollMs,
       timeoutMs: this.options.timeoutMs ?? ((seconds) => seconds * 1000),
       calls: new Map(),
@@ -94,7 +113,8 @@ export class AgentEngine {
   chatDetail(actor: Actor, id: string) {
     return chatDetail(this.state, actor, id);
   }
-  chatSend(actor: Actor, id: string, input: unknown, key: string) {
+  async chatSend(actor: Actor, id: string, input: unknown, key: string) {
+    await this.options.controls?.assertRunning();
     return chatSend(this.state, actor, id, input, key);
   }
   chatEvents(actor: Actor, id: string, after: number) {
@@ -118,11 +138,13 @@ export class AgentEngine {
   resume(actor: Actor, id: string, input: unknown, key: string) {
     return pauseAgentProfile(this.state, actor, id, input, key, false);
   }
-  launch(actor: Actor, input: unknown, key: string) {
+  async launch(actor: Actor, input: unknown, key: string) {
+    await this.options.controls?.assertRunning();
     return launchAgentTask(this.state, actor, input, key);
   }
-  launchDelegated(actor: Actor, input: unknown, key: string, delegated: DelegatedTask) {
-    return launchAgentTask(this.state, actor, input, key, undefined, undefined, delegated);
+  async launchDelegated(actor: Actor, input: unknown, key: string, delegated: DelegatedTask) {
+    await this.options.controls?.assertRunning();
+    return launchAgentTask(this.state, actor, input, key, { delegated });
   }
   detail(actor: Actor, id: string) {
     return taskDetail(this.state, actor, id);
@@ -148,6 +170,7 @@ export class AgentEngine {
       .orderBy(desc(schema.agentTasks.createdAt))
       .limit(100);
     const available = this.options.provider?.qualified ?? false;
+    const catalog = await modelCatalog(this.store.db, this.state.now());
     return AgentOverview.parse({
       status: available ? "available" : "unconfigured",
       message: available
@@ -156,7 +179,9 @@ export class AgentEngine {
       profiles: profiles.map((p) => profileView(this.state, p, busy.get(p.id) ?? null)),
       tasks: tasks.map(taskView),
       roles: ["operations", "security", "research-marketing"],
-      models: [AGENT_DEFAULTS.model],
+      models: [...new Set(catalog.map((option) => option.model))],
+      catalog,
+      subscriptionModels: subscriptionCatalog(),
       defaults: {
         maxOutputTokens: AGENT_DEFAULTS.maxOutputTokens,
         timeoutSeconds: AGENT_DEFAULTS.timeoutSeconds,
@@ -188,12 +213,17 @@ export class AgentEngine {
       plan.command.profileId !== profile.id ||
       plan.command.skillVersionId !== profile.skillRef ||
       plan.command.grantRef !== profile.grantRef ||
-      plan.maxCostMicros !== profile.limits.maxCostMicros ||
+      plan.maxCostMicros !== agentReservationMicros(task.profileSnapshot) ||
+      fingerprint(agentRunBilling(task.profileSnapshot)) !==
+        fingerprint(plan.command.billing ? { billing: plan.command.billing } : {}) ||
       plan.targetId !== profile.environmentId ||
       fingerprint(plan.tools) !==
         fingerprint(["agent.model", ...(task.toolGrant?.policy.tools ?? [])]) ||
       fingerprint(plan.destinations) !==
-        fingerprint(["api.openai.com", ...(task.toolGrant ? [AGENT_TOOL_DESTINATION] : [])])
+        fingerprint([
+          agentDestination(task.profileSnapshot),
+          ...(task.toolGrant ? [AGENT_TOOL_DESTINATION] : []),
+        ])
     )
       throw new DomainError("FENCED", "Hermes admission does not match its immutable task", 409);
     await tx

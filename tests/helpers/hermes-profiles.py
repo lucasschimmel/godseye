@@ -125,7 +125,8 @@ class ProfileLifecycle(unittest.TestCase):
         self.assertEqual(config["skills"]["external_dirs"], [])
         self.assertEqual(config["mcp_servers"], {})
         self.assertTrue((Path(record["home"]) / ".no-bundled-skills").is_file())
-        self.assertEqual(record["skills"], [{"id": "godseye-context", "version": "1.0.0"}])
+        reviewed = json.loads(self.catalog_path().read_bytes())["skills"]
+        self.assertEqual(record["skills"], [{"id": entry["id"], "version": entry["version"]} for entry in reviewed])
 
     def test_invalid_scope_role_and_model_inputs_do_not_publish_profiles(self) -> None:
         malformed = [

@@ -12,7 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 import coding_guest_broker as broker
 
-NOW = datetime(2026, 11, 14, 12, tzinfo=timezone.utc).timestamp()
+NOW = datetime(2026, 12, 7, 12, tzinfo=timezone.utc).timestamp()
 
 
 class Response:
@@ -57,7 +57,7 @@ class BoundedBroker(unittest.TestCase):
                        'maxRequests': 2, 'maxRequestBytes': 10000, 'maxResponseBytes': 1000,
                        'maxOutputTokens': 32, 'requestTimeoutSeconds': 5}
         self.limits = {'maxCostMicros': 1000000}
-        self.state = {'deadline': '2026-11-14T12:01:00Z', 'journalPath': str(self.root / 'usage.json'),
+        self.state = {'deadline': '2026-12-07T12:01:00Z', 'journalPath': str(self.root / 'usage.json'),
                       'correlationId': 'synthetic-task-correlation', 'authorize': self.authorize,
                       'attempts': self.attempt}
         self.time = patch.object(broker.time, 'time', return_value=NOW)
@@ -84,7 +84,7 @@ class BoundedBroker(unittest.TestCase):
     def reopen_state(self):
         # Reconstruct a new broker process's capability, retaining only the same
         # durable journal identity. No in-memory failedClosed/counter is reused.
-        self.state = {'deadline': '2026-11-14T12:01:00Z', 'journalPath': str(self.root / 'usage.json'),
+        self.state = {'deadline': '2026-12-07T12:01:00Z', 'journalPath': str(self.root / 'usage.json'),
                       'correlationId': 'synthetic-task-correlation', 'authorize': self.authorize,
                       'attempts': self.attempt}
     def completion_fault(self, exception):
@@ -266,7 +266,7 @@ class BoundedBroker(unittest.TestCase):
         self.assertGreater(self.ledger()['reservedMicros'], 0)
 
     def test_T_AC_789_expired_or_revoked_task_does_not_debit_or_POST(self):
-        for change in ({'deadline': '2026-11-14T11:59:59Z'}, {'revoked': True}):
+        for change in ({'deadline': '2026-12-07T11:59:59Z'}, {'revoked': True}):
             self.state.update(change)
             self.assertEqual(self.handle()['status'], 403)
         self.assertEqual(self.posts, [])

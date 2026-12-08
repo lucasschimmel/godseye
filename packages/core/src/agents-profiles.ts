@@ -1,20 +1,23 @@
 import { randomUUID } from "node:crypto";
 import {
   AGENT_DEFAULTS,
+  type AgentSkillSelectionInput,
   ChangeAgentProfile,
   ConfigureAgentProfile,
   CreateAgentProfile,
 } from "@godseye/contracts";
 import { type DatabaseAccess, schema } from "@godseye/store";
 import { and, eq } from "drizzle-orm";
+import { admissionPrice } from "./agents-billing.js";
+import { DEFAULT_SKILL_SELECTION, isPinnedSkill, resolveSkill } from "./agents-grounding-skills.js";
 import {
   type AgentState,
   activeScope,
   assertNotBusy,
+  type ProfileRow,
   profileFor,
   profileHash,
   profileView,
-  skill,
 } from "./agents-state.js";
 import { validateProfileToolPolicy } from "./agents-tools-policy.js";
 import { DomainError, parseInput } from "./errors.js";
@@ -22,6 +25,13 @@ import { recordRequest, requestFor } from "./foundation-data.js";
 import { appendAudit, write } from "./journal.js";
 import { type Actor, assertOwner } from "./policy.js";
 
+/** An explicit selection is re-pinned; otherwise a still-reviewed skill is kept, else the default. */
+function configuredSkill(row: ProfileRow, selection?: AgentSkillSelectionInput) {
+  if (selection) return resolveSkill(row.role, selection);
+  return isPinnedSkill(row.skill, row.role)
+    ? { ...row.skill }
+    : resolveSkill(row.role, DEFAULT_SKILL_SELECTION);
+}
 async function scopeRevisions(
   state: AgentState,
   tx: DatabaseAccess,
@@ -74,18 +84,27 @@ export async function createAgentProfile(
       );
     if (duplicate)
       throw new DomainError("AGENT_PROFILE_EXISTS", "This environment already has this role", 409);
+    const provider = input.provider ?? AGENT_DEFAULTS.provider;
+    const billing = input.billing ?? "api";
+    await admissionPrice(
+      tx,
+      { provider, billing, model: input.model, limits: input.limits },
+      state.now(),
+    );
     const profile = {
       id: randomUUID(),
       projectId: input.projectId,
       environmentId: input.environmentId,
       role: input.role,
+      provider,
+      billing,
       model: input.model,
       limits: input.limits,
       toolPolicy: input.toolPolicy ?? null,
       revision: 0,
       projectRevision: input.expectedProjectRevision,
       environmentRevision: input.expectedEnvironmentRevision,
-      skill,
+      skill: resolveSkill(input.role, input.skill ?? DEFAULT_SKILL_SELECTION),
       skillRef: randomUUID(),
       grantRef: randomUUID(),
       hash: "",
@@ -162,15 +181,24 @@ export async function configureAgentProfile(
       environmentId: row.environmentId,
       ...input,
     });
+    const provider = input.provider ?? row.provider;
+    const billing = input.billing ?? row.billing;
+    await admissionPrice(
+      tx,
+      { provider, billing, model: input.model, limits: input.limits },
+      state.now(),
+    );
     const next = {
       ...row,
+      provider,
+      billing,
       model: input.model,
       limits: input.limits,
       toolPolicy,
       projectRevision: input.expectedProjectRevision,
       environmentRevision: input.expectedEnvironmentRevision,
       revision: row.revision + 1,
-      skill,
+      skill: configuredSkill(row, input.skill),
       updatedAt: state.now(),
     };
     next.hash = profileHash(next, next.toolPolicy);

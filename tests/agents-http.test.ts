@@ -5,6 +5,7 @@ import { InfrastructureEngine } from "@godseye/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../apps/control-api/src/app.js";
 import { loadConfiguration } from "../apps/control-api/src/config.js";
+import { seedModelPrice } from "./helpers/agents-pricing.js";
 import { owner, projectInput } from "./helpers.js";
 import { type OwnerAuthFixture, ownerAuthFixture } from "./owner-auth-fixture.js";
 
@@ -17,6 +18,7 @@ describe("authenticated strict Agent Center HTTP", () => {
     headers = (await fixture.session()).headers;
     headers.set(CONTROL_API_HEADER, CONTROL_API_VERSION);
     infrastructure = new InfrastructureEngine(fixture.store);
+    await seedModelPrice(fixture.store);
   });
   afterEach(async () => {
     await fixture.close();

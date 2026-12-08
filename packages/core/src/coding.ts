@@ -28,6 +28,7 @@ import { appendAudit, fingerprint, write } from "./journal.js";
 import { assertOrchestrationTask } from "./orchestration-authority.js";
 import type { DelegatedTask } from "./orchestration-delegation.js";
 import { type Actor, assertOwner } from "./policy.js";
+import { openCodingPullRequest } from "./pull-requests.js";
 
 export type { CodingOptions } from "./coding-state.js";
 export { CODING_ADAPTER_ID } from "./coding-state.js";
@@ -58,6 +59,8 @@ export class CodingEngine {
       now: this.options.now ?? (() => new Date()),
       provider: this.options.provider,
       capacity: this.options.capacity,
+      github: this.options.github,
+      controls: this.options.controls,
       calls: new Map(),
       aborts: new Map(),
     };
@@ -65,10 +68,12 @@ export class CodingEngine {
   prepare(actor: Actor, input: unknown, key: string) {
     return prepareCoding(this.state, actor, input, key);
   }
-  admit(actor: Actor, input: unknown, key: string) {
+  async admit(actor: Actor, input: unknown, key: string) {
+    await this.options.controls?.assertRunning();
     return admitCoding(this.state, actor, input, key);
   }
-  admitDelegated(actor: Actor, input: unknown, key: string, delegated: DelegatedTask) {
+  async admitDelegated(actor: Actor, input: unknown, key: string, delegated: DelegatedTask) {
+    await this.options.controls?.assertRunning();
     return admitCoding(this.state, actor, input, key, delegated);
   }
   preparation(actor: Actor, id: string) {
@@ -269,6 +274,10 @@ export class CodingEngine {
       await stopCoding(this.state, id);
     }
     return (await codingTaskFor(this.store.db, id)).task;
+  }
+  /** Owner-approved, step-up gated; creates a new branch and pull request, never merges. */
+  openPullRequest(actor: Actor, id: string, input: unknown, key: string) {
+    return openCodingPullRequest(this.state, actor, id, input, key);
   }
   stopDelegated(id: string) {
     return stopCoding(this.state, id);

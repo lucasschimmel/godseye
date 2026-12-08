@@ -44,9 +44,11 @@ import { ORCHESTRATION_HTTP_ENDPOINTS } from "./orchestration-endpoints.js";
 import { OwnerSecurityResponse, OwnerStatusResponse } from "./owner.js";
 import { PROTECTION_HTTP_ENDPOINTS } from "./protection-endpoints.js";
 import { RECOVERY_HTTP_ENDPOINTS } from "./recovery-endpoints.js";
+import { SECURITY_HTTP_ENDPOINTS } from "./security-endpoints.js";
 import { USAGE_HTTP_ENDPOINTS } from "./usage-endpoints.js";
+import { WATCH_HTTP_ENDPOINTS } from "./watches-endpoints.js";
 
-export const CONTROL_API_VERSION = "1.23.0" as const;
+export const CONTROL_API_VERSION = "1.25.0" as const;
 export const CONTROL_API_HEADER = "x-godseye-api-version" as const;
 export interface ControlEndpoint {
   method: "GET" | "POST" | "PUT";
@@ -83,6 +85,8 @@ export const CONTROL_HTTP_ENDPOINTS = [
   ...RECOVERY_HTTP_ENDPOINTS,
   ...PROTECTION_HTTP_ENDPOINTS,
   ...INFRASTRUCTURE_HTTP_ENDPOINTS,
+  ...SECURITY_HTTP_ENDPOINTS,
+  ...WATCH_HTTP_ENDPOINTS,
   {
     method: "GET",
     path: "/health",

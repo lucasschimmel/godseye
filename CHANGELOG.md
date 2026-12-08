@@ -2,10 +2,43 @@
 
 ## [Unreleased]
 
+### Reviewed prices and subscription billing (ADR-027)
+
+- Reviewed price catalog shipped with the release: 23 models across OpenAI, Anthropic, Gemini, Mistral and OpenRouter, list prices read on the official pages on 2026-12-07 (expiry 2027-03-07; Gemini 3.8 Flash 2027-01-01). The owner applies it once with `POST /usage/prices/catalog` or the console _Appliquer les tarifs revus_; entries are immutable revisions and re-applying is a no-op.
+- Prices may carry a long-context tier (`longContext`): past the threshold the whole request is estimated at the higher rates, and the Hermes broker caps prompts at the threshold so reservations always bound the charge. A zero token count no longer needs a rate, so a missing cache price stops nulling estimates. Reasoning tokens are priced at the output rate.
+- The coding broker price window is renewed after re-review (2026-12-07 to 2027-03-07).
+- Billing modes per provider: OpenAI agents may run on a ChatGPT subscription through OpenAI's "Sign in with ChatGPT" plan-usage route; Anthropic stays API-key only. See [Hermes subscriptions](docs/development/hermes-subscriptions.md).
+
+### Multi-provider Hermes models (ADR-026)
+
+- Agent profiles choose a provider (OpenAI, Anthropic, Google Gemini, Mistral, OpenRouter) and a model; only pairs with a reviewed, unexpired usage price are selectable (`AGENT_MODEL_UNPRICED`), and profiles whose limits cannot afford one attempt are refused (`AGENT_MODEL_UNAFFORDABLE`).
+- The egress broker targets one fixed host per provider, translates natively to the Anthropic Messages API, forwards only an allowlist of request fields, and reserves cost from the task's frozen price instead of hardcoded rates.
+- One OpenBao binding per provider (`p19-hermes-binding-write.sh --provider`); keys are selected by project, environment, role and provider.
+- Migration `0033_agent_providers`; control API `1.25.0`.
+
+### Hermes agent platform: CVE watch, CVE archive, watches, grounding, pull requests
+
+- Owner API `1.24.0`, migrations `0031_security_knowledge.sql` and `0032_watches.sql`. Plan: [Hermes agent platform](docs/plan/hermes-agent-platform.md); decisions ADR-022 to ADR-025.
+- **Vulnerability knowledge plane** (ADR-022): inventory snapshots per asset (images, repositories, platform, hosts) from lockfiles (`bun.lock`, `package-lock.json`, `pnpm-lock.yaml`, `requirements.txt`, `Cargo.lock`, `go.sum`), CycloneDX SBOMs and `dpkg-query`; OSV advisories, CISA KEV and FIRST EPSS signals; deterministic findings (semver, PEP 440, dpkg ordering) with computed priorities P1–P4, waivers with mandatory expiry and automatic `fixed` on a clean snapshot. `POST /security/inventory` accepts up to 8 MiB.
+- **CVE archive**: one durable dossier per CVE with an append-only history of OSV, NVD, CISA KEV, EPSS and CERT-FR sources and analyses (deterministic, Hermes, owner). CERT-FR avis/alertes and KEV entries are stored as bulletins linked to CVEs.
+- **Public feeds**: one guarded client (https, fixed host allowlist, no cross-host redirects, byte/time caps, fixed failure codes). Enabled in server mode, or locally with `GODSEYE_SECURITY_FEEDS=on`; optional `GODSEYE_NVD_API_KEY_FILE`. See [security feeds](docs/development/security-feeds.md).
+- **Watch engine** (ADR-023): built-in watches (advisory sync, CERT-FR bulletins, inventory refresh, CVE matching, Hermes CVE triage, dependency freshness, platform releases) and owner-defined research watches; schedules, run now, run history, per-run and 30-day budgets, delta-only Discord notifications and immediate alerts for new P1 findings. Agent **kill switch** pausing every new agent, coding, plan and watch admission.
+- **Hermes** (ADR-024): chat turns may request a deterministic read-only `security` or `platform` context pack (untrusted, bounded, frozen in the turn hash); new reviewed skills `godseye-security`, `godseye-concierge`, `godseye-research`.
+- **Coding** (ADR-025): plans may dispatch up to four ready steps in parallel; GitHub lockfile reads for project inventory; owner-approved pull requests from a successful coding task on a new `godseye/fix-*` branch (requires granting the App `contents: write` and `pull_requests: write`).
+- **Console**: Hermès views Veilles, Sécurité and Archive CVE, the kill switch in the header, context selector in the chat, mobile bottom bar.
+- **Infra**: `p19-activate-hermes.sh` (server activation with a dedicated read-only bindings AppRole), `p19-hermes-binding-write.sh`, daily inventory collectors with systemd timers, CycloneDX SBOM per app build archived by Jenkins. Runbook: [Hermes activation](docs/operations/hermes-activation.md).
+
 ### Notification adapters and Discord
 
 - Owner API `1.23.0`, migration `0030_notification_adapters.sql`: notification channels are an adapter system. `kind` is now `webhook` (the classic signed JSON channel, unchanged) or `discord` (incoming webhook, only `https://discord.com|discordapp.com/api/webhooks/<id>/<token>`). Adding email, Telegram or WhatsApp later means adding one adapter. Discord messages are one embed (title, severity colour, project, short facts), sent with `?wait=true`, mentions disabled and Discord's limits enforced; confirmed only on 2xx. HTTP 429 honours `Retry-After` within the bounded retry policy, otherwise ends as the new failure reason `RATE_LIMITED`. The webhook URL is sealed; views carry only the host and the last 4 characters of the id (`hint`).
-- Messages: incident opened, rotation failure, incident resolved (best effort, only after an opening that was notified or unknown), arrival test, and `notify(projectId?, level, title, body)` for later features. A channel may be bound to a project (`projectId`, `projectName`); global channels receive everything. The console panel offers the kind and project choice with French explanations. Not qualified: no real Discord delivery was attempted.
+- Messages: incident opened, rotation failure, incident resolved (best effort, only after an opening that was notified or unknown), arrival test, and `notify(projectId?, level, title, body)` for later features. A channel may be bound to a project (`projectId`, `projectName`); global channels receive everything. The console panel offers the kind and project choice with French explanations. Qualified on the dedicated server on 2026-12-06: the arrival test and a real backup incident were delivered to a Discord channel. Message polish: the severity is no longer repeated as a field next to the level, and the fixed backup/archive causes are worded in French (other causes keep their recorded summary; the webhook payload is unchanged).
+### PostgreSQL cell backups
+
+- Fix: the per-cell pgBackRest units (`godseye-pg-backup-{full,diff,check}@`) run as `postgres` but their helper was installed `root:root 0750` under the root-only `/usr/local/sbin`, so every run failed with `Permission denied` (exit 203). The helper now lives in `/usr/local/lib/godseye/` as `root:postgres 0750`; `p10-install-pg-cells.sh` installs it there and removes the old copy.
+
+- Fix: the weekly off-host VM upload (restic to Backblaze) kept two VM sets (about 14 GB), which exceeded the free 10 GB tier; Backblaze then refused every upload and restic could not even take its repository lock. One set is kept now, and the previous one is removed before the new upload.
+- Backup footprint on the free tier: the off-host copy now covers VMs 100 and 200 only (VM 300 keeps its local vzdump), and the control database keeps one full pgBackRest backup, expired by the weekly full.
+
 ### Boards (Excalidraw)
 
 - New `apps/boards` workspace: a TanStack Start application embedding the upstream Excalidraw editor, with email/password accounts, several boards per account, owner/editor/viewer sharing and optimistic-concurrency autosave (a stale save is refused, never overwrites). Owner control API unchanged. Local only: it needs a database and volume that the delivery runtime does not yet provide. See [Boards](docs/development/boards.md).

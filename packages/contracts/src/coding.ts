@@ -133,6 +133,40 @@ export const CodingResult = z
   })
   .strict();
 export type CodingResultView = z.infer<typeof CodingResult>;
+export const CODING_PULL_REQUEST_STATES = [
+  "intended",
+  "committed",
+  "branch_created",
+  "opened",
+  "unknown",
+  "failed",
+] as const;
+/** Owner-approved pull-request record; GitHub-side effects are never merged or force-pushed. */
+export const CodingPullRequest = z
+  .object({
+    state: z.enum(CODING_PULL_REQUEST_STATES),
+    branch: z.string().regex(/^godseye\/fix-[a-f0-9]{8}$/),
+    patchDigest: Hash,
+    baseSha: Sha,
+    commitSha: Sha.nullable(),
+    number: z.number().int().positive().nullable(),
+    url: z.string().url().max(512).nullable(),
+    title: z.string().max(200),
+    body: z.string().max(8192),
+    reason: z.string().max(160).nullable(),
+    requestedAt: Moment,
+    updatedAt: Moment,
+  })
+  .strict();
+export type CodingPullRequestView = z.infer<typeof CodingPullRequest>;
+export const OpenCodingPullRequest = z
+  .object({
+    expectedPatchDigest: Hash,
+    title: z.string().trim().min(1).max(200).optional(),
+    body: z.string().trim().max(4000).optional(),
+  })
+  .strict();
+export type OpenCodingPullRequestInput = z.infer<typeof OpenCodingPullRequest>;
 export const CodingTask = z
   .object({
     id: Id,
@@ -156,6 +190,7 @@ export const CodingTask = z
     createdAt: Moment,
     updatedAt: Moment,
     finishedAt: Moment.nullable(),
+    pullRequest: CodingPullRequest.optional(),
   })
   .strict();
 export type CodingTaskView = z.infer<typeof CodingTask>;

@@ -1,0 +1,530 @@
+/* Hermès platform views: Veilles, Sécurité, Archive CVE and the kill switch (prefix hp-). */
+.hp-view {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.hp-view-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.hp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+  gap: 16px;
+}
+.hp-card,
+.hp-detail {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+.hp-card-top,
+.hp-run-top {
+  display: flex;
+  align-items: center;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.hp-card-top h3 {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.hp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.hp-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+.hp-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.hp-wrap {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.hp-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.hp-run {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r-sm);
+  background: var(--raised);
+  min-width: 0;
+}
+.hp-delta {
+  color: var(--text-2);
+}
+.hp-spend {
+  display: grid;
+  gap: 6px;
+}
+.hp-spend-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hp-bar {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--raised);
+  overflow: hidden;
+}
+.hp-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
+.hp-bar.warn > span {
+  background: var(--accent);
+}
+.hp-bar.danger > span {
+  background: var(--danger);
+}
+.hp-bar.muted > span {
+  background: var(--text-3);
+}
+.hp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Forms. */
+.hp-form,
+.hp-form > fieldset {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding-inline: 0;
+}
+.hp-form.card {
+  padding: 20px 22px;
+}
+.hp-form fieldset:disabled {
+  opacity: 0.65;
+}
+.hp-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+.hp-field input,
+.hp-field select,
+.hp-field textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  color: var(--text);
+  font: 400 14px var(--font-body);
+}
+.hp-field textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+.hp-field input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.hp-field .mono,
+.hp-field input.mono {
+  font-family: var(--font-data);
+}
+.hp-field-group {
+  display: grid;
+  gap: 8px;
+}
+.hp-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 14px;
+  align-items: end;
+}
+.hp-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  font-size: 13.5px;
+}
+.hp-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.hp-templates,
+.hp-counters {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.hp-templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: end;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.hp-filters .hp-field {
+  min-width: 160px;
+}
+.hp-grow {
+  flex: 1;
+}
+.hp-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+}
+.hp-full {
+  flex-basis: 100%;
+}
+
+/* Security. */
+.hp-counters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.hp-counter {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+  font-size: 12.5px;
+}
+.hp-counter strong {
+  font: 500 26px var(--font-data);
+  color: var(--text);
+}
+.hp-counter[aria-pressed="true"] {
+  border-color: var(--accent-line, var(--accent));
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.hp-counter.hp-p1 strong,
+.hp-priority.hp-p1 {
+  color: var(--danger);
+}
+.hp-counter.hp-p2 strong,
+.hp-priority.hp-p2 {
+  color: var(--accent);
+}
+.hp-priority {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--raised);
+  font: 600 12px var(--font-data);
+  color: var(--text-2);
+}
+.hp-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.hp-kev,
+.hp-affects-yes {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: transparent;
+}
+.hp-affects-no {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: transparent;
+}
+.hp-list,
+.hp-runs,
+.hp-rows,
+.hp-timeline,
+.hp-plain,
+.hp-reasons,
+.hp-delta-items {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hp-reasons,
+.hp-delta-items {
+  padding-left: 18px;
+  list-style: disc;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.hp-findings {
+  display: grid;
+  gap: 12px;
+}
+.hp-finding {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  font-size: 13.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+.hp-finding:hover {
+  border-color: var(--line-strong);
+}
+.hp-finding:focus-visible,
+.hp-counter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.hp-back {
+  justify-self: start;
+}
+.hp-triage {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.hp-split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.hp-rows {
+  gap: 0;
+}
+.hp-rows > li {
+  display: grid;
+  gap: 8px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.hp-row-main {
+  display: grid;
+  gap: 2px;
+}
+.hp-feed {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.hp-feed > span:last-child {
+  grid-column: 1 / -1;
+}
+.hp-event {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0 12px 14px;
+  border-left: 2px solid var(--line-strong);
+}
+.hp-quote {
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  color: var(--text-2);
+}
+section.card > h3 {
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
+/* Kill switch and overlays. */
+.hp-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.hp-controls-reason {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--overlay);
+}
+.hp-dialog {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 480px);
+  box-shadow: var(--shadow-pop);
+}
+.hp-dialog h2 {
+  font-size: 17px;
+}
+.hp-drawer-overlay {
+  place-items: stretch end;
+  padding: 0;
+}
+.hp-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+.hp-drawer {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  width: min(100vw, 560px);
+  height: 100%;
+  padding: 20px 22px 32px;
+  overflow-y: auto;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow-pop);
+}
+.hp-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.hp-drawer-head h2 {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1080px) {
+  .hp-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Phones: one column, large targets, Hermès views as a sticky bottom tab bar. */
+@media (max-width: 760px) {
+  .hermes {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+  .hermes-bar {
+    padding: 12px 16px;
+    gap: 12px;
+  }
+  .hermes-pad {
+    padding: 16px 16px 48px;
+  }
+  .hermes-bar > .seg {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 40;
+    justify-content: flex-start;
+    max-width: none;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    border-radius: 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+    background: var(--rail);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+  .hermes-bar > .seg > a {
+    flex: none;
+    height: 48px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+  .hp-grid,
+  .hp-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hp-counters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hp-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hp-filters .hp-field {
+    min-width: 0;
+  }
+  .hp-view button,
+  .hp-controls button,
+  .hp-drawer button,
+  .hp-dialog button {
+    min-height: 44px;
+  }
+  .hp-field input,
+  .hp-field select,
+  .hp-field textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .hp-actions > * {
+    flex: 1 1 auto;
+  }
+  .hp-drawer-overlay {
+    place-items: end stretch;
+  }
+  .hp-drawer {
+    width: 100%;
+    height: auto;
+    max-height: 88vh;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    border-radius: var(--r) var(--r) 0 0;
+  }
+  .hp-overlay:not(.hp-drawer-overlay) {
+    place-items: end center;
+  }
+  .hp-controls-reason {
+    display: none;
+  }
+}

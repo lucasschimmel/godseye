@@ -90,7 +90,11 @@ def main() -> None:
     if _get_platform_tools(config, "api_server") or _get_platform_tools(config, "cli"):
         raise RuntimeError("Hermes tools widened during boot")
     prompt, loaded, missing = build_auto_load_prompt(user_config=config, home_override=home)
-    if missing or loaded != ["godseye-context"] or not prompt:
+    # The gateway materialized exactly one pinned catalog skill as the sole auto-load entry.
+    expected = config.get("skills", {}).get("auto_load")
+    if (missing or not isinstance(expected, list) or len(expected) != 1
+            or not re.fullmatch(r"godseye-[a-z0-9-]{1,48}", str(expected[0]))
+            or loaded != expected or not prompt):
         raise RuntimeError("Exact trusted Hermes skill did not preload")
     import run_agent
     stage = "agent-imported"

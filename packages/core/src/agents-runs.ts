@@ -3,7 +3,13 @@ import { AGENT_DEFAULTS, AGENT_TOOL_DESTINATION, LaunchAgentTask } from "@godsey
 import { type DatabaseAccess, schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
 import {
-  AGENT_DESTINATION,
+  admissionPrice,
+  agentBilling,
+  agentReservationMicros,
+  agentRunBilling,
+} from "./agents-billing.js";
+import { agentDestination } from "./agents-pricing.js";
+import {
   AGENT_TERMINAL,
   AGENT_TOOL,
   AGENTS_ADAPTER_ID,
@@ -24,15 +30,27 @@ import { appendAudit, write } from "./journal.js";
 import type { DelegatedTask } from "./orchestration-delegation.js";
 import { type Actor, assertOwner } from "./policy.js";
 
+export interface LaunchHooks {
+  /** Stages caller rows in the same transaction that inserts the new task. */
+  stage?: (tx: DatabaseAccess, task: TaskRow) => Promise<void>;
+  /**
+   * Resolves a task the caller already admitted under its own receipt, checked under the write
+   * lock before the launch digest so a concurrent retry replays instead of conflicting.
+   */
+  replay?: (tx: DatabaseAccess) => Promise<TaskRow | null>;
+  /** Resumes admission of an already committed task without opening a new write. */
+  existingId?: string;
+  delegated?: DelegatedTask;
+}
+
 export async function launchAgentTask(
   state: AgentState,
   actor: Actor,
   raw: unknown,
   key: string,
-  stage?: (tx: DatabaseAccess, task: TaskRow) => Promise<void>,
-  existingId?: string,
-  delegated?: DelegatedTask,
+  hooks: LaunchHooks = {},
 ) {
+  const { stage, replay, existingId, delegated } = hooks;
   if (!delegated) assertOwner(actor);
   const input = parseInput(LaunchAgentTask, raw);
   if (Buffer.byteLength(input.input, "utf8") > AGENT_DEFAULTS.maxInputBytes)
@@ -40,7 +58,11 @@ export async function launchAgentTask(
   const task = existingId
     ? await taskFor(state.store.db, existingId)
     : await write(state.store, async (tx) => {
+        // Serialized with the kill switch update by the control lock: a committed pause always wins.
+        await state.controls?.assertRunning(tx);
         await delegated?.authorize(tx);
+        const replayed = await replay?.(tx);
+        if (replayed) return replayed;
         const receipt = await requestFor(tx, actor, key, "agent.launch", input);
         if (receipt.existing) return taskFor(tx, receipt.existing.resourceId);
         const profile = await profileFor(tx, input.profileId);
@@ -52,6 +74,9 @@ export async function launchAgentTask(
         if (snapshot.runtime !== "available")
           throw new DomainError("CAPABILITY_UNAVAILABLE", "Hermes provider is unconfigured", 503);
         await assertNotBusy(tx, profile.id);
+        // Re-checked at admission and frozen: the broker reserves from this price, not a constant.
+        // Subscription billing freezes no price and reserves no money (plan usage).
+        const price = await admissionPrice(tx, snapshot, state.now());
         const retained = await tx
           .select({ id: schema.agentTasks.id })
           .from(schema.agentTasks)
@@ -66,6 +91,8 @@ export async function launchAgentTask(
           profileRevision: profile.revision,
           profileSnapshot: snapshot,
           toolGrant: input.toolGrant ?? null,
+          price,
+          billing: agentBilling(snapshot),
           runId: null,
           state: "queued",
           providerRunId: null,
@@ -119,10 +146,14 @@ export async function launchAgentTask(
           skillVersionId: profile.skillRef,
           inputRef: task.id,
           grantRef: profile.grantRef,
+          ...agentRunBilling(task.profileSnapshot),
         },
-        maxCostMicros: task.profileSnapshot.limits.maxCostMicros,
+        maxCostMicros: agentReservationMicros(task.profileSnapshot),
         tools: [AGENT_TOOL, ...(task.toolGrant?.policy.tools ?? [])],
-        destinations: [AGENT_DESTINATION, ...(task.toolGrant ? [AGENT_TOOL_DESTINATION] : [])],
+        destinations: [
+          agentDestination(task.profileSnapshot),
+          ...(task.toolGrant ? [AGENT_TOOL_DESTINATION] : []),
+        ],
       },
       `agent-plan:${task.id}`,
     );
