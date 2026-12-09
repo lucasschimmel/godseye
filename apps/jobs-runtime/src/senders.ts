@@ -1,11 +1,11 @@
 import type { OutboxSender } from "@godseye/core";
 import { z } from "zod";
-import type { LocalInngestCell } from "../../control-api/src/inngest-config.js";
+import type { LocalJobCell } from "../../control-api/src/job-cells-config.js";
 import type { createCellBroker } from "./broker.js";
 import type { WorkerChild } from "./child.js";
 
 interface SenderCell {
-  config: LocalInngestCell;
+  config: Pick<LocalJobCell, "projectId" | "environmentId">;
   worker?: WorkerChild;
   broker: Pick<ReturnType<typeof createCellBroker>, "outbox">;
 }

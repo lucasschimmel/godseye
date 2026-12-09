@@ -31,7 +31,8 @@ import {
 } from "./hermes-tool-executor.js";
 import { createOwnerIdentity } from "./identity/index.js";
 import { acquireInstance, loadIdentityMaterial, privateDirectory } from "./identity/runtime.js";
-import { prepareLocalInngest } from "./inngest-runtime.js";
+import { prepareLocalJobCells } from "./inngest-runtime.js";
+import { cellPorts, isNativeCell } from "./job-cells-config.js";
 import { jobsOptions } from "./jobs-fixtures.js";
 import { securityStartupOptions } from "./security-startup.js";
 
@@ -50,7 +51,7 @@ async function start() {
   let watchWorker: Promise<void> | undefined;
   let stopObservability: (() => Promise<void>) | undefined;
   let stopping: Promise<void> | undefined;
-  let inngest: Awaited<ReturnType<typeof prepareLocalInngest>> | undefined;
+  let inngest: Awaited<ReturnType<typeof prepareLocalJobCells>> | undefined;
   let composed: ReturnType<typeof configuredComposedCells>;
   let hermes: ManagedHermesProvider | undefined;
   let hermesTools: ManagedHermesToolExecutor | undefined;
@@ -128,11 +129,11 @@ async function start() {
       origin: config.ownerOrigin,
       signingKey,
     });
-    inngest = await prepareLocalInngest({
+    inngest = await prepareLocalJobCells({
       store,
       rootDirectory: config.rootDir,
       stateDirectory: config.stateDir,
-      cells: config.jobsDetached ? [] : config.inngestCells,
+      cells: config.jobsDetached ? [] : config.jobCells,
     });
     const fixtures = jobsOptions(config.jobsLocalFixtures);
     hermes = configuredHermesProvider();
@@ -145,14 +146,8 @@ async function start() {
       stateDirectory: config.stateDir,
       postgres: cells?.applicationPostgres,
       signal: abort.signal,
-      reservedEnvironments: new Set(config.inngestCells.map((cell) => cell.environmentId)),
-      reservedPorts: [
-        config.apiPort,
-        config.consolePort,
-        ...config.inngestCells.flatMap(
-          ({ projectId: _project, environmentId: _environment, ...ports }) => Object.values(ports),
-        ),
-      ],
+      reservedEnvironments: new Set(config.jobCells.map((cell) => cell.environmentId)),
+      reservedPorts: [config.apiPort, config.consolePort, ...config.jobCells.flatMap(cellPorts)],
     });
     if (composed && config.jobsDetached)
       throw new Error("Composed cells require the embedded application worker");
@@ -211,6 +206,7 @@ async function start() {
           ...(inngest.jobs.inngestEnvironmentIds ?? []),
           ...(composed?.jobs.inngestEnvironmentIds ?? []),
         ]),
+        nativeEnvironmentIds: new Set(inngest.jobs.nativeEnvironmentIds),
         applicationEventLoader: composed
           ? async (authority, id) =>
               (await composed?.jobs.applicationEventLoader(authority, id)) ??
@@ -219,8 +215,11 @@ async function start() {
         ...(config.jobsDetached
           ? {
               detached: true,
-              managedEnvironmentIds: new Set(config.inngestCells.map((cell) => cell.environmentId)),
+              managedEnvironmentIds: new Set(config.jobCells.map((cell) => cell.environmentId)),
               inngestEnvironmentIds: new Set(config.inngestCells.map((cell) => cell.environmentId)),
+              nativeEnvironmentIds: new Set(
+                config.jobCells.filter(isNativeCell).map((cell) => cell.environmentId),
+              ),
             }
           : {}),
       },
@@ -260,10 +259,7 @@ async function start() {
     deliveryWorker = runDeliveryScheduler(infrastructure.delivery, { signal: abort.signal });
     // The Foundation worker above also consumes the local.jobs adapter; the pump only schedules,
     // dispatches, settles and prunes, and starts solely when the engine is explicitly configured.
-    if (
-      !config.jobsDetached &&
-      (config.jobsLocalFixtures || config.inngestCells.length || composed)
-    )
+    if (!config.jobsDetached && (config.jobsLocalFixtures || config.jobCells.length || composed))
       jobsWorker = runJobScheduler(infrastructure.jobs, { signal: abort.signal });
     const app = createApp(
       new ControlPlane(store),

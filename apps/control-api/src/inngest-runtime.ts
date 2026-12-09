@@ -9,23 +9,39 @@ import {
 import {
   applicationLifecycleGuard,
   backendConfiguration,
+  type CellJobTransport,
   createInngestCell,
+  createNativeCell,
   type InfrastructureEngine,
   type JobOptions,
 } from "@godseye/core";
 import { type Store, schema } from "@godseye/store";
 import { serve } from "@hono/node-server";
 import { eq } from "drizzle-orm";
-import { type LocalInngestCell, parseInngestCells } from "./inngest-config.js";
+import type { LocalInngestCell } from "./inngest-config.js";
 import { openLocalInngestMaterial, startNativeInngest } from "./inngest-native.js";
+import {
+  isInngestCell,
+  isNativeCell,
+  type LocalJobCell,
+  parseJobCells,
+} from "./job-cells-config.js";
 
+type InngestMaterial = Awaited<ReturnType<typeof openLocalInngestMaterial>>;
 interface PreparedCell {
-  config: LocalInngestCell;
+  config: LocalJobCell;
   backend: Awaited<ReturnType<typeof openLocalApplication>>;
   directory: string;
-  material: Awaited<ReturnType<typeof openLocalInngestMaterial>>;
-  integration?: ReturnType<typeof createInngestCell>;
+  /** Present only for Inngest cells; native cells hold no engine keys. */
+  material?: InngestMaterial;
+  integration?: { transport: CellJobTransport };
+  /** Inngest cells are live only once their native engine started; native cells need none. */
+  engineReady: boolean;
 }
+const environmentIds = (cells: PreparedCell[], match: (cell: LocalJobCell) => boolean) => {
+  const ids = cells.filter(({ config }) => match(config)).map(({ config }) => config.environmentId);
+  return ids.length ? new Set(ids) : undefined;
+};
 export const applicationJobHandlers: NonNullable<JobOptions["handlers"]> = new Map([
   [
     "application.archive",
@@ -38,16 +54,28 @@ export const applicationJobHandlers: NonNullable<JobOptions["handlers"]> = new M
     },
   ],
 ]);
-/** Local composition attached to the real owner Store; it never creates owner accounts or projects. */
-export async function prepareLocalInngest(options: {
+interface LocalCellsOptions<Cell> {
   store: Store;
   rootDirectory: string;
   stateDirectory: string;
-  cells: LocalInngestCell[];
+  cells: Cell[];
   applicationRoutes?: LocalApplicationOptions["routes"];
   postgres?: LocalApplicationOptions["postgres"];
-}) {
-  const cells = parseInngestCells(JSON.stringify(options.cells));
+}
+/** Inngest-only composition kept for the composed-cell runtime and existing callers. */
+export function prepareLocalInngest(options: LocalCellsOptions<LocalInngestCell>) {
+  return prepareLocalJobCells({
+    ...options,
+    cells: options.cells.map((cell) => ({ ...cell, engine: "inngest" as const })),
+  });
+}
+/**
+ * Local composition attached to the real owner Store; it never creates owner accounts or projects.
+ * Each cell runs exactly one engine: `native` (Foundation cron claim + direct event admission) or
+ * `inngest` (private native Inngest server + signed SDK worker).
+ */
+export async function prepareLocalJobCells(options: LocalCellsOptions<LocalJobCell>) {
+  const cells = parseJobCells(JSON.stringify(options.cells));
   const rootDirectory = resolve(options.rootDirectory),
     stateDirectory = resolve(options.stateDirectory);
   const prepared: PreparedCell[] = [];
@@ -108,8 +136,15 @@ export async function prepareLocalInngest(options: {
         environmentId: config.environmentId,
         configurationRevision: configuration.revision,
       });
-      const directory = resolve(stateDirectory, "inngest", config.projectId, config.environmentId);
-      const material = await openLocalInngestMaterial(directory);
+      const directory = resolve(
+        stateDirectory,
+        isNativeCell(config) ? "jobs" : "inngest",
+        config.projectId,
+        config.environmentId,
+      );
+      const material = isInngestCell(config)
+        ? await openLocalInngestMaterial(directory)
+        : undefined;
       let cell: PreparedCell | undefined;
       const backend = await openLocalApplication({
         directory: resolve(rootDirectory, "applications", config.projectId, config.environmentId),
@@ -128,7 +163,7 @@ export async function prepareLocalInngest(options: {
         jobs: {
           transport: {
             send: (event, signal) => {
-              if (!cell?.integration) throw new Error("Local Inngest integration is not bound");
+              if (!cell?.integration) throw new Error("Local job cell integration is not bound");
               return cell.integration.transport.send(event, signal);
             },
             settled: (event, signal) =>
@@ -139,10 +174,12 @@ export async function prepareLocalInngest(options: {
         },
         routes: options.applicationRoutes,
       });
-      cell = { config, backend, directory, material };
+      cell = { config, backend, directory, material, engineReady: isNativeCell(config) };
       prepared.push(cell);
     }
-    const authorities = prepared.flatMap((cell) => [cell.material.event, cell.material.signing]);
+    const authorities = prepared.flatMap(({ material }) =>
+      material ? [material.event, material.signing] : [],
+    );
     if (new Set(authorities).size !== authorities.length)
       throw new Error("Local Inngest cells cannot reuse engine authority material");
   } catch (error) {
@@ -151,7 +188,8 @@ export async function prepareLocalInngest(options: {
   }
   const jobs: Partial<Omit<JobOptions, "now">> = prepared.length
     ? {
-        inngestEnvironmentIds: new Set(prepared.map((cell) => cell.config.environmentId)),
+        inngestEnvironmentIds: environmentIds(prepared, isInngestCell),
+        nativeEnvironmentIds: environmentIds(prepared, isNativeCell),
         applicationEventLoader: async (authority, id) => {
           const cell = prepared.find(
             ({ config, backend }) =>
@@ -173,12 +211,12 @@ export async function prepareLocalInngest(options: {
         closing ||
         !cell?.integration ||
         !cell.backend.state.store.healthy ||
-        !engines.length
+        !cell.engineReady
       )
-        throw new Error("Application identity or Inngest runtime is unavailable");
+        throw new Error("Application identity or job cell runtime is unavailable");
       return {
         identity: cell.backend.state.store.id,
-        jobs: `inngest:${cell.config.environmentId}`,
+        jobs: `${cell.config.engine}:${cell.config.environmentId}`,
       };
     },
     bind(engine: InfrastructureEngine) {
@@ -213,42 +251,51 @@ export async function prepareLocalInngest(options: {
             environmentId: cell.config.environmentId,
             producerId: cell.backend.state.store.id,
           };
-          const sdkUrl = `http://127.0.0.1:${cell.config.workerPort}/api/inngest`;
-          cell.integration = createInngestCell({
-            id: `ge-${cell.config.environmentId}`,
-            authority,
-            jobs: infrastructure.jobs,
-            baseUrl: `http://127.0.0.1:${cell.config.enginePort}`,
-            sdkUrl,
-            eventKey: cell.material.event,
-            signingKey: cell.material.signing,
-            cronDefinitions: definitions.filter(
-              (definition) =>
-                definition.environmentId === cell.config.environmentId &&
-                definition.trigger.kind === "cron",
-            ),
-          });
-          for (const [fetch, port] of [
-            [cell.integration.app.fetch, cell.config.workerPort],
-            [cell.backend.app.fetch, cell.config.applicationPort],
-          ] as const) {
+          const listen = async (fetch: Parameters<typeof serve>[0]["fetch"], port: number) => {
             const server = serve({ fetch, port, hostname: "127.0.0.1" });
             listeners.push(server);
             server.once("error", input.onFailure);
             if (!server.listening) await once(server, "listening");
+          };
+          const config = cell.config;
+          if (isNativeCell(config)) {
+            // Native: cron fires are claimed by the Foundation scheduler; events are admitted directly.
+            cell.integration = createNativeCell({ authority, jobs: infrastructure.jobs });
+            await listen(cell.backend.app.fetch, config.applicationPort);
+          } else {
+            if (!cell.material) throw new Error("Local Inngest material is missing");
+            const sdkUrl = `http://127.0.0.1:${config.workerPort}/api/inngest`;
+            const integration = createInngestCell({
+              id: `ge-${config.environmentId}`,
+              authority,
+              jobs: infrastructure.jobs,
+              baseUrl: `http://127.0.0.1:${config.enginePort}`,
+              sdkUrl,
+              eventKey: cell.material.event,
+              signingKey: cell.material.signing,
+              cronDefinitions: definitions.filter(
+                (definition) =>
+                  definition.environmentId === config.environmentId &&
+                  definition.trigger.kind === "cron",
+              ),
+            });
+            cell.integration = integration;
+            await listen(integration.app.fetch, config.workerPort);
+            await listen(cell.backend.app.fetch, config.applicationPort);
+            const native = await startNativeInngest({
+              cell: config,
+              directory: join(cell.directory, "engine"),
+              sdkUrl,
+              material: cell.material,
+              onFailure: input.onFailure,
+            });
+            if (abort.signal.aborted) {
+              await native.close();
+              throw new Error("Local Inngest startup was cancelled");
+            }
+            engines.push(native);
+            cell.engineReady = true;
           }
-          const native = await startNativeInngest({
-            cell: cell.config,
-            directory: join(cell.directory, "engine"),
-            sdkUrl,
-            material: cell.material,
-            onFailure: input.onFailure,
-          });
-          if (abort.signal.aborted) {
-            await native.close();
-            throw new Error("Local Inngest startup was cancelled");
-          }
-          engines.push(native);
           const pump = (async () => {
             while (!abort.signal.aborted) {
               try {

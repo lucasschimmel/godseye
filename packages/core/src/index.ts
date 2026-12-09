@@ -79,6 +79,7 @@ export * from "./incidents.js";
 export * from "./infrastructure.js";
 export * from "./inngest.js";
 export * from "./jobs.js";
+export * from "./jobs-native-cell.js";
 export { appendAudit, existingRequest, fingerprint, verifyAudit, write } from "./journal.js";
 export * from "./platform-builds.js";
 export {

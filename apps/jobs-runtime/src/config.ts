@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { LocalInngestCell, parseInngestCells } from "../../control-api/src/inngest-config.js";
+import { LocalInngestCell } from "../../control-api/src/inngest-config.js";
+import {
+  type LocalJobCell,
+  NativeJobCell,
+  parseJobCells,
+} from "../../control-api/src/job-cells-config.js";
 import { workflowEndpoint } from "../../control-api/src/workflow-endpoint.js";
 
 export const ExternalStorage = z
@@ -54,10 +59,63 @@ export function validateExternalStorage(raw: unknown, controlDatabaseUrl?: strin
 export function localStorageUri(raw: string, protocol: "postgresql:" | "redis:") {
   return workflowEndpoint(raw, protocol === "postgresql:" ? "postgresql" : "redis").url;
 }
-export function autonomousCells(raw: string | undefined, reservedPorts: number[] = []) {
-  return parseInngestCells(raw, reservedPorts);
+/** Legacy autonomous input omitted `engine`: such an entry is an Inngest cell, as it always was. */
+const AutonomousCellInput = z.union([
+  NativeJobCell,
+  LocalInngestCell.extend({ engine: z.literal("inngest").default("inngest") }).strict(),
+]);
+function parseJson(raw: string) {
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    throw new Error("Invalid autonomous job cell JSON");
+  }
 }
-export const WorkerSettings = z
+/** Strict per-cell engine selection with distinct ports and identities across every listed cell. */
+export function normalizeAutonomousCells(input: unknown, reservedPorts: number[] = []) {
+  const cells = z.array(AutonomousCellInput).max(20).parse(input);
+  return parseJobCells(JSON.stringify(cells), reservedPorts);
+}
+export function autonomousCells(raw: string | undefined, reservedPorts: number[] = []) {
+  return raw === undefined ? [] : normalizeAutonomousCells(parseJson(raw), reservedPorts);
+}
+/** An Inngest cell as its engine and SDK worker consume it: the engine selector is implied. */
+export function inngestCellConfig(cell: LocalJobCell): LocalInngestCell {
+  if (cell.engine !== "inngest")
+    throw new Error("Inngest engine configuration requires an Inngest cell");
+  const { engine: _engine, ...config } = cell;
+  return config;
+}
+
+const NativePlatform = z.object({ engine: z.literal("native") }).strict();
+const InngestPlatform = LocalInngestCell.extend({
+  engine: z.literal("inngest").optional(),
+}).strict();
+export type PlatformSelection =
+  | { engine: "native" }
+  | { engine: "inngest"; cell: LocalInngestCell };
+/**
+ * `{"engine":"native"}` runs Foundation maintenance on a supervisor timer; any other accepted value
+ * is the independent platform Inngest cell (legacy input carries no `engine`).
+ */
+export function parsePlatformSelection(raw: string): PlatformSelection {
+  const input = z.union([NativePlatform, InngestPlatform]).parse(parseJson(raw));
+  if (input.engine === "native") return { engine: "native" };
+  const { engine: _engine, ...cell } = input;
+  return { engine: "inngest", cell };
+}
+
+const CellSettings = z
+  .object({
+    allowedOrigins: z.array(z.string()),
+    registrationEnabled: z.boolean(),
+    maxFileMiB: z.number(),
+    storageMiB: z.number(),
+    maxFiles: z.number(),
+    eventRetention: z.number(),
+  })
+  .strict();
+export const InngestWorkerSettings = z
   .object({
     cell: LocalInngestCell,
     directory: z.string(),
@@ -65,19 +123,24 @@ export const WorkerSettings = z
     eventKey: z.string().regex(/^[a-f0-9]{64}$/),
     signingKey: z.string().regex(/^[a-f0-9]{64}$/),
     workerModule: z.string().optional(),
-    settings: z
-      .object({
-        allowedOrigins: z.array(z.string()),
-        registrationEnabled: z.boolean(),
-        maxFileMiB: z.number(),
-        storageMiB: z.number(),
-        maxFiles: z.number(),
-        eventRetention: z.number(),
-      })
-      .strict(),
+    settings: CellSettings,
   })
   .strict();
+export type InngestWorkerSettings = z.infer<typeof InngestWorkerSettings>;
+/** A native cell child holds no engine directory, keys or SDK listener: only its application. */
+export const NativeWorkerSettings = z
+  .object({
+    cell: NativeJobCell,
+    directory: z.string(),
+    workerModule: z.string().optional(),
+    settings: CellSettings,
+  })
+  .strict();
+export type NativeWorkerSettings = z.infer<typeof NativeWorkerSettings>;
+export const WorkerSettings = z.union([NativeWorkerSettings, InngestWorkerSettings]);
 export type WorkerSettings = z.infer<typeof WorkerSettings>;
+export const isNativeWorker = (settings: WorkerSettings): settings is NativeWorkerSettings =>
+  "engine" in settings.cell && settings.cell.engine === "native";
 
 /** No parent preloads, owner URLs, provider authority or arbitrary environment reaches a cell. */
 export function workerEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {

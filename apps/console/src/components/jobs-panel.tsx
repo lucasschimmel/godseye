@@ -15,6 +15,7 @@ const engineTitles = {
   unconfigured: "Moteur non configuré, aucune exécution",
   local_fixture: "Moteur de simulation : exécutions simulées",
   local_inngest: "Inngest configuré par cellule",
+  local_native: "Moteur natif configuré par cellule",
   unavailable: "Moteur indisponible, aucune exécution",
 } as const;
 const engineNotes = {
@@ -24,6 +25,8 @@ const engineNotes = {
     "Les exécutions sont simulées pour valider le parcours ; elles ne prouvent aucun effet réel.",
   local_inngest:
     "Foundation garde l’autorité d’exécution. Cette configuration ne prouve pas que chaque moteur répond.",
+  local_native:
+    "Foundation planifie les crons et admet les événements directement, sans serveur de workflow externe. Cette configuration ne prouve pas que chaque cellule répond.",
   unavailable:
     "Le moteur ne répond pas. Les exécutions en cours restent incertaines jusqu’à réconciliation.",
 } as const;
