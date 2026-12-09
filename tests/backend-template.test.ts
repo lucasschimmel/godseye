@@ -2,7 +2,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -192,6 +192,8 @@ describe("runnable backend template and standalone SDK artifact", () => {
     expect(report.browser).toBe(true);
     expect(report.serverImports).toEqual([]);
     expect(report.bytes).toBeGreaterThan(0);
+    // The Hermes readiness gates require the workspace .local tree to stay owner-only (POSIX modes only).
+    if (process.platform !== "win32") expect((await stat(resolve(".local"))).mode & 0o077).toBe(0);
     const built = (await import(
       pathToFileURL(join(output, "index.js")).href
     )) as typeof import("../packages/sdk/src/index.js");
