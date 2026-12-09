@@ -198,6 +198,15 @@ describe("ChatGPT subscription credential store", () => {
     ).toThrow("A ChatGPT sign-in is bound to more than one scope");
   });
 
+  it("serves a platform scope only from a sign-in bound as platform (ADR-028)", () => {
+    const credentials = store([{ ...binding(), scope: "platform" }]);
+
+    expect([
+      credentials.supports({ ...scope, scope: "platform" }),
+      credentials.supports(scope),
+    ]).toEqual([true, false]);
+  });
+
   it("validates binding documents strictly and refuses foreign fixtures", () => {
     const valid = binding();
     expect(parseSubscriptionBindings([valid])).toHaveLength(1);

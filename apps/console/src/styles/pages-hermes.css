@@ -54,6 +54,13 @@
   width: 100%;
   margin: 0 auto;
 }
+/* Sub-section bar (Sécurité: Constats / Archive CVE) sits directly above its view's padded body. */
+.hermes-pad.hermes-subnav {
+  padding-bottom: 0;
+}
+.hermes-subnav + .hermes-pad {
+  padding-top: 16px;
+}
 
 /* Conversations: the chat fills the workspace as three columns. */
 .hermes.view-conversations .chat-center {

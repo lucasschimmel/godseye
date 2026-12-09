@@ -2,6 +2,8 @@ import type {
   AgentBillingMode,
   AgentLimitsInput,
   AgentModelPriceView,
+  AgentProfileOrigin,
+  AgentProfileScope,
   AgentProfileView,
   AgentProviderName,
   AgentTaskToolSelection,
@@ -29,6 +31,10 @@ export const agentProfiles = pgTable(
     provider: text("provider").$type<AgentProviderName>().notNull().default("openai"),
     /** API key (metered) or owner subscription plan; existing profiles read as "api". */
     billing: text("billing").$type<AgentBillingMode>().notNull().default("api"),
+    /** One environment, or the platform through an explicitly platform-bound key (ADR-028). */
+    scope: text("scope").$type<AgentProfileScope>().notNull().default("environment"),
+    /** Created by the owner, or resolved by the server for a conversation (ADR-028). */
+    origin: text("origin").$type<AgentProfileOrigin>().notNull().default("owner"),
     model: text("model").notNull(),
     limits: jsonb("limits").$type<AgentLimitsInput>().notNull(),
     toolPolicy: jsonb("tool_policy").$type<AgentToolPolicy>(),
@@ -43,7 +49,17 @@ export const agentProfiles = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },
-  (t) => [unique("agent_profile_scope_role").on(t.projectId, t.environmentId, t.role)],
+  (t) => [
+    unique("agent_profile_scope_model").on(
+      t.projectId,
+      t.environmentId,
+      t.role,
+      t.scope,
+      t.provider,
+      t.billing,
+      t.model,
+    ),
+  ],
 );
 export const agentTasks = pgTable(
   "agent_tasks",
