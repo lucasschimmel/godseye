@@ -66,8 +66,17 @@ while true; do
   read -r -p "Project id (uuid): " PROJECT
   read -r -p "Environment id (uuid): " ENVIRONMENT
   read -r -p "Role (operations, security, research-marketing): " ROLE
+  # ADR-028: a platform key serves only "all projects" conversations; the ids above are its anchor.
+  read -r -p "Scope (environment, platform) [environment]: " SCOPE
+  SCOPE_ARGS=()
+  case "${SCOPE:-environment}" in
+    environment) ;;
+    platform) SCOPE_ARGS=(--platform) ;;
+    *) echo "[p19-admin] scope must be environment or platform; skipped" >&2; continue ;;
+  esac
+  # --append adds to the provider's existing document (create when absent); duplicates are refused.
   if bash "$DIR/p19-hermes-binding-write.sh" --provider "$PROVIDER" --project "$PROJECT" \
-    --environment "$ENVIRONMENT" --role "$ROLE"; then
+    --environment "$ENVIRONMENT" --role "$ROLE" "${SCOPE_ARGS[@]}" --append; then
     WRITTEN=$((WRITTEN + 1))
   else
     echo "[p19-admin] that binding was not written; the session goes on" >&2

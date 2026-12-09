@@ -1,25 +1,34 @@
-import {
-  type AgentChatGrounding,
-  AgentConversationDetail,
-  type AgentConversationDetailView,
-  type AgentConversationView,
-  type AgentProfileView,
-  type AgentTaskToolSelection,
-  type ProjectDTO,
+import type {
+  AgentChatGrounding,
+  AgentConversationDetailView,
+  AgentConversationView,
+  AgentProfileView,
+  AgentTaskToolSelection,
+  ProjectDTO,
 } from "@godseye/contracts";
 import { useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { api } from "@/lib/api";
+import { conversationModelLabel, conversationScopeLabel } from "@/lib/hermes-conversations";
 import { GroundingSelect } from "./agents-chat-grounding";
+import { AgentsChatModel } from "./agents-chat-model";
+import { AgentsChatNew } from "./agents-chat-new";
 import { AgentsChatOutputs } from "./agents-chat-outputs";
 import { useAgentChatStream } from "./agents-chat-stream";
 import { AgentsChatTranscript } from "./agents-chat-transcript";
-import { type AgentPost, agentProfileScope, agentRoleLabels } from "./agents-labels";
+import { type AgentPost, agentProfileScope } from "./agents-labels";
 import { AgentsToolsFields, toolGrantFromForm } from "./agents-tools-fields";
 import { Button } from "./ui/button";
-import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 
+/** Selection value of the "new conversation" panel in the sidebar. */
+const NEW = "new";
+
+/**
+ * Hermès chat (ADR-028): a conversation list with "Nouvelle conversation" on top; a new
+ * conversation picks its model and scope, an open one can switch model between turns.
+ */
 export function AgentsChat({
   profiles,
   projects,
@@ -41,10 +50,9 @@ export function AgentsChat({
   /** Seeds the composer context choice (deep link from another screen). */
   initialGrounding?: AgentChatGrounding;
 }) {
-  const [selected, select] = useState("");
+  // A deep link with a prefilled message opens the new-conversation panel.
+  const [selected, select] = useState(initialInput ? NEW : "");
   const formId = useId();
-  const [profileId, setProfile] = useState("");
-  const [title, setTitle] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [groundings, setGroundings] = useState<Record<string, AgentChatGrounding>>({});
   const [failure, setFailure] = useState("");
@@ -68,10 +76,18 @@ export function AgentsChat({
     refetchInterval: 5000,
     enabled: typeof window !== "undefined",
   });
-  const id = selected || list.data?.conversations[0]?.id || "";
-  const input = drafts[id] ?? initialInput ?? "";
+  const creating = selected === NEW || (list.isSuccess && !list.data.conversations.length);
+  const id = creating ? "" : selected || list.data?.conversations[0]?.id || "";
+  const input = drafts[id] ?? "";
   const setInput = (value: string) => setDrafts((old) => ({ ...old, [id]: value }));
-  const grounding = groundings[id] ?? initialGrounding ?? "none";
+  const detail = useQuery({
+    queryKey: ["agent-chat", id],
+    queryFn: () => api<AgentConversationDetailView>(`/agents/conversations/${id}`),
+    enabled: !!id,
+    refetchInterval: 5000,
+  });
+  const conversation = detail.data?.conversation;
+  const grounding = groundings[id] ?? (conversation?.scope === "platform" ? "platform" : "none");
   const setGrounding = (value: AgentChatGrounding) =>
     setGroundings((old) => ({ ...old, [id]: value }));
   const sendIntention = sendIntentions[id];
@@ -82,23 +98,16 @@ export function AgentsChat({
       delete next[id];
       return next;
     });
-  const detail = useQuery({
-    queryKey: ["agent-chat", id],
-    queryFn: () => api<AgentConversationDetailView>(`/agents/conversations/${id}`),
-    enabled: !!id,
-    refetchInterval: 5000,
-  });
   const stream = useAgentChatStream(id, !!detail.data);
-  const profile = profiles.find((p) => p.id === (detail.data?.conversation.profileId ?? ""));
+  const profile = profiles.find((p) => p.id === (conversation?.profileId ?? ""));
   const scope = profile ? agentProfileScope(profile, projects) : undefined;
   const readOnly =
     !profile ||
     profile.paused ||
-    profile.hash !== detail.data?.conversation.profileHash ||
-    profile.revision !== detail.data?.conversation.profileRevision ||
+    profile.hash !== conversation?.profileHash ||
+    profile.revision !== conversation?.profileRevision ||
     profile.projectRevision !== scope?.project?.revision ||
     profile.environmentRevision !== scope?.environment?.revision;
-  const choice = profiles.find((p) => p.id === profileId) ?? profiles[0];
   const busy =
     profile?.busy ||
     detail.data?.turns.some(
@@ -106,24 +115,6 @@ export function AgentsChat({
     );
   const stale = list.isError || detail.isError;
   const retryingSend = sendIntention?.id === id && sendIntention.body.input === input;
-  async function create(event: React.FormEvent) {
-    event.preventDefault();
-    if (!choice) return;
-    setFailure("");
-    try {
-      const value = AgentConversationDetail.parse(
-        await post("/agents/conversations", {
-          profileId: choice.id,
-          expectedRevision: choice.revision,
-          title,
-        }),
-      );
-      select(value.conversation.id);
-      setTitle("");
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : "La conversation n’a pas été créée.");
-    }
-  }
   async function send(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!detail.data) return;
@@ -159,82 +150,52 @@ export function AgentsChat({
       setFailure(error instanceof Error ? error.message : "Le message n’a pas été confirmé.");
     }
   }
+  const locked = disabled || !fresh || busy || readOnly;
   return (
-    <section className="panel chat-center" aria-label="Chat Hermès avancé">
-      <header className="panel-header">
-        <div>
-          <p className="eyebrow">AGENT CENTER</p>
-          <h2>Conversations Hermès</h2>
-        </div>
-        <span className="agents-badge">{list.data?.conversations.length ?? 0} conversation(s)</span>
-      </header>
+    <section className="panel chat-center" aria-label="Chat Hermès">
       <div className="chat-layout">
         <aside className="chat-sidebar">
+          <Button
+            variant={creating ? "default" : "outline"}
+            onClick={() => select(NEW)}
+            disabled={disabled || !fresh}
+          >
+            <Plus /> Nouvelle conversation
+          </Button>
           <nav aria-label="Conversations">
-            {list.data?.conversations.map((conversation) => (
+            {list.data?.conversations.map((item) => (
               <button
                 type="button"
-                aria-pressed={conversation.id === id}
-                key={conversation.id}
-                onClick={() => select(conversation.id)}
+                aria-pressed={!creating && item.id === id}
+                key={item.id}
+                onClick={() => select(item.id)}
               >
-                {conversation.title}
+                {item.title}
                 <small>
-                  {
-                    agentRoleLabels[
-                      profiles.find((p) => p.id === conversation.profileId)?.role ?? "operations"
-                    ]
-                  }
+                  {conversationModelLabel(item)} · {conversationScopeLabel(item, projects)}
                 </small>
               </button>
             ))}
           </nav>
-          <form
-            className="chat-create"
-            onSubmit={(event) => void create(event)}
-            aria-label="Créer une conversation"
-          >
-            <h3>Nouvelle conversation</h3>
-            <label>
-              Profil de conversation
-              <select
-                value={choice?.id ?? ""}
-                onChange={(event) => setProfile(event.target.value)}
-                disabled={disabled || !fresh}
-              >
-                {!profiles.length && <option value="">Créez d’abord un profil</option>}
-                {profiles.map((p) => (
-                  <option value={p.id} key={p.id}>
-                    {agentRoleLabels[p.role]} · {agentProfileScope(p, projects).label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label htmlFor={`${formId}-title`}>
-              Titre de la conversation
-              <Input
-                id={`${formId}-title`}
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                required
-                maxLength={120}
-                placeholder="Préparer la prochaine version"
-                disabled={disabled || !fresh}
-              />
-            </label>
-            <Button disabled={disabled || !fresh || stale || !choice || !title.trim()}>
-              Créer une conversation
-            </Button>
-          </form>
         </aside>
         <div className="chat-main">
-          {detail.data ? (
+          {creating ? (
+            <AgentsChatNew
+              projects={projects}
+              post={post}
+              disabled={disabled || !fresh || stale}
+              initialInput={initialInput}
+              initialGrounding={initialGrounding}
+              onCreated={select}
+            />
+          ) : detail.data && conversation ? (
             <>
               <div className="chat-heading">
                 <div>
-                  <h3>{detail.data.conversation.title}</h3>
+                  <h3>{conversation.title}</h3>
                   <p className="muted">
-                    {profile ? agentProfileScope(profile, projects).label : "Profil indisponible"}
+                    {conversationScopeLabel(conversation, projects)} ·{" "}
+                    {conversationModelLabel(conversation)}
                   </p>
                 </div>
                 <div>
@@ -246,6 +207,13 @@ export function AgentsChat({
                   </button>
                 </div>
               </div>
+              <AgentsChatModel
+                conversation={conversation}
+                profile={profile}
+                readOnly={readOnly}
+                post={post}
+                disabled={disabled || !fresh || stale || !!busy}
+              />
               <AgentsChatTranscript detail={detail.data} disabled={disabled} post={post} />
               <form
                 className="chat-compose"
@@ -260,24 +228,24 @@ export function AgentsChat({
                     onChange={(event) => setInput(event.target.value)}
                     required
                     maxLength={8192}
-                    disabled={
-                      disabled || !fresh || busy || readOnly || profile?.runtime !== "available"
-                    }
+                    disabled={locked || profile?.runtime !== "available"}
                     placeholder="Analyse, brouillon, question…"
                   />
                 </label>
-                <AgentsToolsFields
-                  key={`${id}:${detail.data.conversation.revision}`}
-                  profile={profile}
-                  mode="message"
-                  available={toolsAvailable}
-                  disabled={disabled || !fresh || busy || readOnly || retryingSend}
-                />
+                {conversation.scope !== "platform" && (
+                  <AgentsToolsFields
+                    key={`${id}:${conversation.revision}`}
+                    profile={profile}
+                    mode="message"
+                    available={toolsAvailable}
+                    disabled={locked || retryingSend}
+                  />
+                )}
                 <GroundingSelect
                   id={`${formId}-grounding`}
                   value={grounding}
                   onChange={setGrounding}
-                  disabled={disabled || !fresh || busy || readOnly || retryingSend}
+                  disabled={locked || retryingSend}
                 />
                 <div className="chat-compose-footer">
                   <p className="muted">
@@ -297,25 +265,17 @@ export function AgentsChat({
                     {retryingSend ? "Vérifier l’envoi" : "Envoyer le message"}
                   </Button>
                 </div>
-                {profile?.runtime !== "available" && (
+                {profile && profile.runtime !== "available" && (
                   <p className="agents-notice">
-                    Connectez le runtime privé de ce profil pour envoyer un message.
-                  </p>
-                )}
-                {readOnly && (
-                  <p className="agents-notice">
-                    Ce profil a changé ou est en pause. L’historique reste disponible ; créez une
-                    conversation avec un profil à jour.
+                    Aucune clé utilisable pour ce modèle et ce périmètre : changez de modèle ou liez
+                    une clé.
                   </p>
                 )}
               </form>
             </>
           ) : (
             <div className="chat-empty">
-              <h3>Ouvrez une conversation</h3>
-              <p>
-                Choisissez un profil lié à votre projet et à votre environnement pour commencer.
-              </p>
+              <h3>Chargement de la conversation…</h3>
             </div>
           )}
           {(failure || stale) && (
@@ -325,7 +285,7 @@ export function AgentsChat({
             </p>
           )}
         </div>
-        {detail.data && (
+        {!creating && detail.data && (
           <AgentsChatOutputs
             detail={detail.data}
             post={post}

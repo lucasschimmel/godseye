@@ -40,6 +40,16 @@ export const AGENT_SUBSCRIPTION_MODELS = {
   mistral: [],
   openrouter: [],
 } as const satisfies Record<AgentProviderName, readonly string[]>;
+/**
+ * What a profile serves (ADR-028): one environment, or the whole platform through a key bound
+ * explicitly as `platform` (read-only concierge: no tools, its plans recorded in the key's
+ * anchor environment). Absent on a profile means "environment".
+ */
+export const AGENT_PROFILE_SCOPES = ["environment", "platform"] as const;
+export type AgentProfileScope = (typeof AGENT_PROFILE_SCOPES)[number];
+/** Who created a profile: the owner, or the server when a conversation picked its model. */
+export const AGENT_PROFILE_ORIGINS = ["owner", "conversation"] as const;
+export type AgentProfileOrigin = (typeof AGENT_PROFILE_ORIGINS)[number];
 export const agentBillingAllowed = (provider: AgentProviderName, billing: AgentBillingMode) =>
   (AGENT_PROVIDER_BILLING[provider] as readonly AgentBillingMode[]).includes(billing);
 export const agentSubscriptionModelAllowed = (provider: AgentProviderName, model: string) =>
@@ -188,6 +198,10 @@ export const AgentProfile = z
     provider: z.enum(AGENT_PROVIDERS).default("openai"),
     /** Absent means "api": profiles and task snapshots written before billing modes stay valid. */
     billing: z.enum(AGENT_BILLING_MODES).optional(),
+    /** Absent means "environment" (every profile written before ADR-028). */
+    scope: z.enum(AGENT_PROFILE_SCOPES).optional(),
+    /** Absent means "owner" (every profile written before ADR-028). */
+    origin: z.enum(AGENT_PROFILE_ORIGINS).optional(),
     model: ModelLabel,
     limits: AgentLimits,
     toolPolicy: AgentToolPolicy.optional(),

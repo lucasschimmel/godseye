@@ -5,7 +5,15 @@
 ### Hermes navigation
 
 - The CVE archive moves from the main Hermes bar to a sub-section of _Sécurité_ (_Constats_ / _Archive CVE_). `/hermes?vue=archive` links and CVE dossier links keep working.
-- Proposed design for conversation-first Hermes (model and scope chosen per conversation): [ADR-028](docs/adr/ADR-028-hermes-conversations.md), awaiting owner approval.
+
+### Conversation-first Hermes (ADR-028)
+
+- _Nouvelle conversation_: pick the model, then the scope (one environment, a whole project, or all projects), then write; the conversation is created on the first send. No profile has to exist first: the server reuses a matching profile or creates a server-owned one with default limits and no tools. Every provider is listed, and every model or scope that cannot run says why (no reviewed price, no key for this scope, runtime, pause, price ceiling, platform budget).
+- _Changer de modèle_ between turns within the same scope; _Reprendre la conversation_ re-pins a stale server-owned profile.
+- _Tous les projets_ runs only on a key written with `p19-hermes-binding-write.sh --platform`, read-only (no tools, no proposals), with platform grounding by default, and requires a usage budget for API billing. Environment and platform keys never serve each other.
+- `p19-hermes-binding-write.sh --append` adds an entry to an existing provider document under check-and-set and refuses duplicates; the admin session asks for the scope and always appends.
+- Control API `1.26.0`: `GET /agents/conversations/options`, `POST /agents/conversations/:id/model`, new body for `POST /agents/conversations` (legacy body accepted). Migration `0035_conversation_profiles`.
+- Deploy before writing any platform binding entry: older APIs reject the new `scope` field.
 
 ### Reviewed prices and subscription billing (ADR-027)
 

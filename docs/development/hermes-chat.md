@@ -8,9 +8,12 @@ for the local tests. Private runtime activation still follows the existing guide
 
 ## Start a conversation
 
-Create or select a current project/environment-bound profile, confirm the owner
-identity and choose **Créer une conversation**. The profile fixes the project,
-environment, role, model and limits. Send a message with **Envoyer le message**.
+Choose **Nouvelle conversation**, pick a model and a scope (one environment, a whole
+project, or all projects), confirm the owner identity and send the first message: the
+conversation is created then ([ADR-028](../adr/ADR-028-hermes-conversations.md)). The
+server reuses a matching profile or creates a server-owned one with default limits and
+no tools; that profile fixes the project, environment, role, model and limits. Every
+model or scope that cannot run says why. Later messages use **Envoyer le message**.
 Each response is a separate real Foundation task, with its own positive reservation,
 lease/grant, heavy-task admission and original deadline. Without an explicit tool
 grant it has one physical model attempt; the [tools continuation](hermes-tools.md)
@@ -52,8 +55,10 @@ Stop acknowledgement and model transport settlement remain distinct.
 Pausing or reconfiguring a profile does not erase its old transcript, events or
 artifacts. Authenticated owner history reads and protective rejection remain available.
 New turns and approvals require the current exact profile, resource scope and authority.
-Create a fresh conversation after a profile revision changes; old conversations are
-not rebound to another policy or project.
+After a profile revision changes, a conversation on a server-owned profile resumes with
+**Reprendre la conversation** (same model, re-pinned revisions); one on an owner profile
+needs a fresh conversation. **Changer de modèle** switches to another profile of the
+same scope and role between turns; a conversation never changes scope.
 
 ## Artifacts
 

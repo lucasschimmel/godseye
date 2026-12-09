@@ -88,6 +88,11 @@ describe("migration forward-compatibility guard", () => {
   it("restores suspension when a previous version validated a suspended project", async () => {
     const client = await migrated();
     await client.exec(`
+      ALTER TABLE agent_profiles DROP CONSTRAINT agent_profile_scope_model;
+      ALTER TABLE agent_profiles DROP CONSTRAINT agent_profiles_platform_no_tools;
+      ALTER TABLE agent_profiles DROP COLUMN scope, DROP COLUMN origin;
+      ALTER TABLE agent_profiles ADD CONSTRAINT agent_profile_scope_role
+        UNIQUE(project_id, environment_id, role);
       ALTER TABLE agent_profiles DROP COLUMN billing;
       ALTER TABLE agent_tasks DROP COLUMN billing;
       ALTER TABLE agent_profiles DROP COLUMN provider;
@@ -99,7 +104,7 @@ describe("migration forward-compatibility guard", () => {
       DROP TABLE cell_provisioning;
       DROP INDEX notification_channels_project_idx;
       ALTER TABLE notification_channels DROP COLUMN project_id, DROP COLUMN hint;
-      DELETE FROM control_migrations WHERE name IN ('0028_project_lifecycle_consistency.sql', '0029_cell_provisioning.sql', '0030_notification_adapters.sql', '0031_security_knowledge.sql', '0032_watches.sql', '0033_agent_providers.sql', '0034_agent_billing.sql');
+      DELETE FROM control_migrations WHERE name IN ('0028_project_lifecycle_consistency.sql', '0029_cell_provisioning.sql', '0030_notification_adapters.sql', '0031_security_knowledge.sql', '0032_watches.sql', '0033_agent_providers.sql', '0034_agent_billing.sql', '0035_conversation_profiles.sql');
       INSERT INTO projects(id, name, slug, kind, status, revision, created_at, updated_at)
       VALUES ('11111111-1111-4111-8111-111111111111', 'Suspended', 'suspended', 'web',
                'validated', 3, now(), now());

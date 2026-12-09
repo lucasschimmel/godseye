@@ -165,6 +165,36 @@ describe("Hermes provider bindings by provider", () => {
     expect(provider.supports(profile("gemini"))).toBe(false);
   });
 
+  it("serves a platform profile only from a key bound as platform (ADR-028)", () => {
+    const platform: ReturnType<typeof profile> = { ...profile("openai"), scope: "platform" };
+    const environmentKeyOnly = createHermesProvider({
+      bindings: [{ ...scope, apiKey: apiKey("environment") }],
+    });
+    const platformKeyOnly = createHermesProvider({
+      bindings: [{ ...scope, scope: "platform", apiKey: apiKey("platform") }],
+    });
+
+    expect([
+      environmentKeyOnly.supports(platform),
+      environmentKeyOnly.supports(profile("openai")),
+    ]).toEqual([false, true]);
+    expect([
+      platformKeyOnly.supports(platform),
+      platformKeyOnly.supports(profile("openai")),
+    ]).toEqual([true, false]);
+  });
+
+  it("accepts one environment key and one platform key on the same anchor", () => {
+    expect(() =>
+      createHermesProvider({
+        bindings: [
+          { ...scope, apiKey: apiKey("environment") },
+          { ...scope, scope: "platform", apiKey: apiKey("platform") },
+        ],
+      }),
+    ).not.toThrow();
+  });
+
   it("refuses a duplicate binding only within one provider", () => {
     expect(() =>
       createHermesProvider({

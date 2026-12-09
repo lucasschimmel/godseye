@@ -215,17 +215,6 @@ export function AgentsPanel({
           </span>
         </p>
       )}
-      {view === "conversations" && data.profiles.length === 0 && (
-        <p className="callout hermes-notice">
-          <span>
-            <b>Aucun profil Hermes.</b> Une conversation s’ouvre toujours dans le périmètre d’un
-            profil lié à un projet et à un environnement.
-          </span>
-          <Link className="link" to="/hermes" search={{ vue: "profils" }}>
-            Créer un profil
-          </Link>
-        </p>
-      )}
       {view === "conversations" && (
         <AgentsChat
           profiles={data.profiles}
