@@ -156,6 +156,7 @@ export function AgentsChat({
       <div className="chat-layout">
         <aside className="chat-sidebar">
           <Button
+            className="chat-new-button"
             variant={creating ? "default" : "outline"}
             onClick={() => select(NEW)}
             disabled={disabled || !fresh}
