@@ -102,7 +102,7 @@ if [ "$BILLING" = subscription ]; then
     | curl -fsS -o /dev/null --cacert "$BAO_CACERT" -K <(bao_auth) -X POST --data @- \
       "${BAO_ADDR}/v1/godseye/data/${BINDING}" \
     || fail "the credential was refused or OpenBao refused the write"
-  echo "[p19-binding] HERMES_BINDING_WRITTEN for openai subscription at ${BINDING} (value not printed). Next: shred -u the copied credential file, sudo p19-activate-hermes.sh, then revoke the admin token."
+  echo "[p19-binding] HERMES_BINDING_WRITTEN for openai subscription at ${BINDING} (value not printed). Next: shred -u the copied credential file, sudo p19-activate-hermes.sh --reload-bindings, then revoke the admin token."
   exit 0
 fi
 
@@ -116,4 +116,4 @@ printf '%s' "$API_KEY" | jq -Rs --arg p "$PROJECT" --arg e "$ENVIRONMENT" --arg 
     "${BAO_ADDR}/v1/godseye/data/${BINDING}" \
   || fail "OpenBao refused the write"
 unset API_KEY
-echo "[p19-binding] HERMES_BINDING_WRITTEN for ${PROVIDER} at ${BINDING} (value not printed). Next: sudo p19-activate-hermes.sh, then revoke the admin token."
+echo "[p19-binding] HERMES_BINDING_WRITTEN for ${PROVIDER} at ${BINDING} (value not printed). Next: sudo p19-activate-hermes.sh --reload-bindings, then revoke the admin token."
