@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AgentsPanel, HERMES_VIEWS, type HermesView } from "@/components/agents-panel";
+import { AgentsPanel } from "@/components/agents-panel";
 import { type HermesSearch, parseHermesSearch } from "@/lib/hermes-search";
+import { HERMES_VIEWS, type HermesView } from "@/lib/hermes-views";
 
 export const Route = createFileRoute("/hermes")({
   validateSearch: (search: Record<string, unknown>): HermesSearch<HermesView> =>

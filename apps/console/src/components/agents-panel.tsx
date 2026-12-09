@@ -6,6 +6,14 @@ import { useRef, useState } from "react";
 import { api, isStepUpRequired, resource } from "@/lib/api";
 import { runtimeHeading } from "@/lib/deployment";
 import type { HermesGrounding } from "@/lib/hermes-search";
+import {
+  HERMES_NAV_VIEWS,
+  HERMES_SUBVIEW_LABELS,
+  HERMES_SUBVIEWS,
+  HERMES_VIEWS,
+  type HermesView,
+  hermesParentView,
+} from "@/lib/hermes-views";
 import { confirmIdentity, MANUAL_STEP_UP } from "@/lib/step-up";
 import { useDeployment } from "@/lib/use-deployment";
 import "@/styles/hermes-platform.css";
@@ -25,18 +33,6 @@ import { HermesSecurity } from "./hermes-security";
 import { HermesWatches } from "./hermes-watches";
 import { Failure, Loading } from "./shared";
 import { Button } from "./ui/button";
-
-export const HERMES_VIEWS = {
-  conversations: "Conversations",
-  veilles: "Veilles",
-  securite: "Sécurité",
-  archive: "Archive CVE",
-  taches: "Tâches",
-  plans: "Plans",
-  code: "Code",
-  profils: "Profils",
-} as const;
-export type HermesView = keyof typeof HERMES_VIEWS;
 
 const ACTIVE_TASKS = new Set(["queued", "running", "cancel_requested"]);
 
@@ -145,6 +141,8 @@ export function AgentsPanel({
   const pendingPlans = (plans.data?.plans ?? []).filter(
     (plan) => plan.state === "pending" || plan.state === "waiting_clarification",
   ).length;
+  const parentView = hermesParentView(view);
+  const subviews = HERMES_SUBVIEWS[parentView];
   const counts: Partial<Record<HermesView, number>> = {
     plans: pendingPlans,
     taches: running,
@@ -169,12 +167,12 @@ export function AgentsPanel({
           </StatusPill>
         </div>
         <nav className="seg" aria-label="Vues Hermes">
-          {(Object.keys(HERMES_VIEWS) as HermesView[]).map((key) => (
+          {HERMES_NAV_VIEWS.map((key) => (
             <Link
               key={key}
               to="/hermes"
               search={{ vue: key }}
-              aria-current={view === key ? "page" : undefined}
+              aria-current={parentView === key ? "page" : undefined}
             >
               {HERMES_VIEWS[key]}
               {counts[key] ? (
@@ -248,6 +246,22 @@ export function AgentsPanel({
             post={post}
             disabled={disabled}
           />
+        </div>
+      )}
+      {subviews && (
+        <div className="hermes-pad hermes-subnav">
+          <nav className="seg" aria-label={`Sections ${HERMES_VIEWS[parentView]}`}>
+            {subviews.map((key) => (
+              <Link
+                key={key}
+                to="/hermes"
+                search={{ vue: key }}
+                aria-current={view === key ? "page" : undefined}
+              >
+                {HERMES_SUBVIEW_LABELS[key] ?? HERMES_VIEWS[key]}
+              </Link>
+            ))}
+          </nav>
         </div>
       )}
       {view === "securite" && (

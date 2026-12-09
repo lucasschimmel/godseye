@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Hermes navigation
+
+- The CVE archive moves from the main Hermes bar to a sub-section of _Sécurité_ (_Constats_ / _Archive CVE_). `/hermes?vue=archive` links and CVE dossier links keep working.
+- Proposed design for conversation-first Hermes (model and scope chosen per conversation): [ADR-028](docs/adr/ADR-028-hermes-conversations.md), awaiting owner approval.
+
 ### Reviewed prices and subscription billing (ADR-027)
 
 - Reviewed price catalog shipped with the release: 23 models across OpenAI, Anthropic, Gemini, Mistral and OpenRouter, list prices read on the official pages on 2026-12-07 (expiry 2027-03-07; Gemini 3.8 Flash 2027-01-01). The owner applies it once with `POST /usage/prices/catalog` or the console _Appliquer les tarifs revus_; entries are immutable revisions and re-applying is a no-op.
