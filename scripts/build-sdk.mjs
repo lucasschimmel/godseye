@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { build } from "esbuild";
@@ -22,6 +22,11 @@ const forbidden = Object.keys(result.metafile.inputs).filter(
     /(?:node:|better-auth|node_modules\/pg\/)/.test(path),
 );
 if (forbidden.length) throw new Error("SDK browser bundle contains controller or server code");
+// The workspace .local tree also holds private state (bindings, services). The Hermes readiness
+// gates refuse it unless it is owner-only, and tsc would create it with the default umask (0755).
+const privateState = resolve(".local");
+await mkdir(privateState, { recursive: true, mode: 0o700 });
+await chmod(privateState, 0o700);
 await promisify(execFile)(
   process.execPath,
   ["node_modules/typescript/bin/tsc", "--project", "packages/sdk/tsconfig.build.json"],
