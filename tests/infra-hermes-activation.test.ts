@@ -174,6 +174,17 @@ describe("Hermes admin session", () => {
     expect(bindingWriter).toContain('read -rs -p "${PROVIDER_LABEL} API key');
   });
 
+  it("forces a renderer restart after writing a binding so the control API sees the new key", () => {
+    // Without the flag the renderer only restarts when its own files or credentials change (2026-12-09).
+    const reload = session.slice(session.indexOf("== 3/3 reload the bindings"));
+    expect(reload).toContain('bash "$DIR/p19-activate-hermes.sh" --reload-bindings');
+    expect(activation).toContain("--reload-bindings) RENDER_CHANGED=1 ;;");
+    expect(activation).toContain(
+      'if [ "$RENDER_CHANGED" = 1 ] || ! systemctl is-active --quiet "$RENDERER"; then',
+    );
+    expect(bindingWriter).toContain("Next: sudo p19-activate-hermes.sh --reload-bindings");
+  });
+
   it("is reachable from the admin recovery, which closes the legacy endpoint afterwards", () => {
     expect(recovery).toContain("--then-hermes) NEXT=hermes");
     expect(recovery).toContain('bash "$DIR/p19-hermes-admin-session.sh" "${HERMES_ARGS[@]}"');

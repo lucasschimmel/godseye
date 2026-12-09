@@ -93,8 +93,8 @@ It asks for two unseal shares at silent prompts, then:
    --refresh-policy` (with `--enable-tools` / `--disable-tools` passed through), then asks which
    provider bindings to write (provider, project id, environment id, role; empty provider to
    finish) and calls `p19-hermes-binding-write.sh` for each, whose key prompt stays silent. When a
-   binding was written it re-runs `p19-activate-hermes.sh` so the renderer and the control API pick
-   it up. The token is revoked and checked at the end, even after a failure;
+   binding was written it re-runs `p19-activate-hermes.sh --reload-bindings`, which always restarts
+   the renderer, so the renderer and the control API pick it up. The token is revoked and checked at the end, even after a failure;
 3. restarts OpenBao once more and unseals it with the same shares, so the running process no longer
    serves the legacy endpoint (checked), then forgets the shares.
 
@@ -121,7 +121,9 @@ token, then the key. The key never appears in argv, the environment
 of another process, history, logs or disk; the document is created with check-and-set `0`, so an
 existing `bindings/hermes` is never overwritten (edit it with your own OpenBao session). Today a
 binding is per project, environment and role; the concierge's platform-scope binding is a later
-change (plan section 10). Re-run `p19-activate-hermes.sh` afterwards, then revoke the admin token.
+change (plan section 10). Re-run `p19-activate-hermes.sh --reload-bindings` afterwards, then revoke
+the admin token. Without `--reload-bindings` the renderer restarts only when its own files or
+credentials changed, so a new binding stays unrendered (seen on 2026-12-09).
 
 ### 3.2 Model and price review
 

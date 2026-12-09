@@ -70,7 +70,7 @@ and the broker reserves money from it. Subscription billing uses OpenAI's sancti
    The credential must name this server's host id. It is stored at OpenBao
    `godseye/bindings/hermes-openai-subscription` as
    `[{projectId, environmentId, role, credential: {clientId, extAgentHostId, refreshToken, subject, scopes}}]`.
-   Then delete both copies of the file (`shred -u`), run `sudo p19-activate-hermes.sh`
+   Then delete both copies of the file (`shred -u`), run `sudo p19-activate-hermes.sh --reload-bindings`
    (add `--refresh-policy` once so the renderer may read the new path) and revoke the admin token.
 
 4. **Choose the billing mode on the profile.** In the console (Agents → profile), pick OpenAI, then
