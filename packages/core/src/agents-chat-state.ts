@@ -8,14 +8,30 @@ import {
 import { type DatabaseAccess, schema } from "@godseye/store";
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { parseGroundedInput } from "./agents-grounding-pack.js";
-import { type AgentState, currentProfile, profileFor, taskFor } from "./agents-state.js";
+import {
+  type AgentState,
+  currentProfile,
+  type ProfileRow,
+  profileFor,
+  taskFor,
+} from "./agents-state.js";
 import { DomainError } from "./errors.js";
 import { write } from "./journal.js";
 import { type Actor, assertOwner } from "./policy.js";
 export type ConversationRow = typeof schema.agentConversations.$inferSelect;
-export function conversationView(row: ConversationRow) {
+/** The execution profile's choices shown with a conversation (absent when the profile is gone). */
+export function conversationView(row: ConversationRow, profile?: ProfileRow) {
   return AgentConversation.parse({
     ...row,
+    ...(profile
+      ? {
+          scope: profile.scope,
+          provider: profile.provider,
+          billing: profile.billing,
+          model: profile.model,
+          role: profile.role,
+        }
+      : {}),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   });

@@ -9,7 +9,7 @@
 #   1. runs p19-activate-hermes.sh --refresh-policy (dedicated read-only renderer AppRole), passing
 #      --enable-tools / --disable-tools through;
 #   2. offers to write provider bindings (p19-hermes-binding-write.sh, the key at its own silent prompt),
-#      as many as wanted, then re-runs p19-activate-hermes.sh so the renderer and the control API pick them up;
+#      as many as wanted, then re-runs p19-activate-hermes.sh --reload-bindings so the renderer and the control API pick them up;
 #   3. revokes the admin token and proves OpenBao now refuses it, even when a step fails.
 # It never creates the older broad renderer AppRole (p12-openbao-owner-setup.sh): use it instead of
 # p13-openbao-owner-session.sh for Hermes. Nothing secret is printed, logged or passed as an argument.
@@ -66,8 +66,17 @@ while true; do
   read -r -p "Project id (uuid): " PROJECT
   read -r -p "Environment id (uuid): " ENVIRONMENT
   read -r -p "Role (operations, security, research-marketing): " ROLE
+  # ADR-028: a platform key serves only "all projects" conversations; the ids above are its anchor.
+  read -r -p "Scope (environment, platform) [environment]: " SCOPE
+  SCOPE_ARGS=()
+  case "${SCOPE:-environment}" in
+    environment) ;;
+    platform) SCOPE_ARGS=(--platform) ;;
+    *) echo "[p19-admin] scope must be environment or platform; skipped" >&2; continue ;;
+  esac
+  # --append adds to the provider's existing document (create when absent); duplicates are refused.
   if bash "$DIR/p19-hermes-binding-write.sh" --provider "$PROVIDER" --project "$PROJECT" \
-    --environment "$ENVIRONMENT" --role "$ROLE"; then
+    --environment "$ENVIRONMENT" --role "$ROLE" "${SCOPE_ARGS[@]}" --append; then
     WRITTEN=$((WRITTEN + 1))
   else
     echo "[p19-admin] that binding was not written; the session goes on" >&2
@@ -76,7 +85,7 @@ done
 
 if [ "$WRITTEN" -gt 0 ]; then
   echo "== 3/3 reload the bindings ($WRITTEN written) =="
-  bash "$DIR/p19-activate-hermes.sh"
+  bash "$DIR/p19-activate-hermes.sh" --reload-bindings
 else
   echo "== 3/3 no binding written; nothing to reload =="
 fi

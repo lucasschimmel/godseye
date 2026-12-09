@@ -8,9 +8,10 @@ import {
 import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { desc, eq, sql } from "drizzle-orm";
 import { agentReservationMicros, agentRunBilling, subscriptionCatalog } from "./agents-billing.js";
-import { chatCreate, chatDetail, chatList, chatSend } from "./agents-chat.js";
+import { chatChangeModel, chatCreate, chatDetail, chatList, chatSend } from "./agents-chat.js";
 import { chatArtifact, chatOutputs, chatResolve } from "./agents-chat-outputs.js";
 import { readChatEvents } from "./agents-chat-state.js";
+import { conversationOptions } from "./agents-conversation-options.js";
 import {
   executeAgent,
   reconcileAgent,
@@ -109,6 +110,12 @@ export class AgentEngine {
   }
   chatCreate(actor: Actor, input: unknown, key: string) {
     return chatCreate(this.state, actor, input, key);
+  }
+  chatOptions(actor: Actor, role?: string) {
+    return conversationOptions(this.state, actor, role);
+  }
+  chatChangeModel(actor: Actor, id: string, input: unknown, key: string) {
+    return chatChangeModel(this.state, actor, id, input, key);
   }
   chatDetail(actor: Actor, id: string) {
     return chatDetail(this.state, actor, id);

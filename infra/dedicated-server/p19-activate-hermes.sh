@@ -2,6 +2,7 @@
 # P19 - root on godseye-pro, idempotent: activates Hermes on the server (plan section 10, milestone M0).
 #   sudo /opt/godseye/infra/dedicated-server/p19-activate-hermes.sh --check          report only, change nothing
 #   ssh -t godseye-pro sudo /opt/godseye/infra/dedicated-server/p19-activate-hermes.sh [--enable-tools|--disable-tools] [--refresh-policy]
+#   sudo /opt/godseye/infra/dedicated-server/p19-activate-hermes.sh --reload-bindings   after writing a binding
 #
 # Every step checks the current state first, acts only when needed and prints what it did:
 #   1. guard: pro VM, root, deployed checkout is `main` at origin/main with no tracked change;
@@ -52,7 +53,10 @@ for arg in "$@"; do
     --enable-tools) TOOLS=enable ;;
     --disable-tools) TOOLS=disable ;;
     --refresh-policy) REFRESH_POLICY=1 ;;
-    *) echo "usage: $0 [--check] [--enable-tools|--disable-tools] [--refresh-policy]" >&2; exit 2 ;;
+    # A binding written since the last render is only picked up by a renderer restart, and the renderer
+    # restarts on its own only when its files or credentials change.
+    --reload-bindings) RENDER_CHANGED=1 ;;
+    *) echo "usage: $0 [--check] [--enable-tools|--disable-tools] [--refresh-policy] [--reload-bindings]" >&2; exit 2 ;;
   esac
 done
 

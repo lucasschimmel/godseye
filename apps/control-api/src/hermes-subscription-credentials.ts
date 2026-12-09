@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { AGENT_ROLES } from "@godseye/contracts";
+import { AGENT_PROFILE_SCOPES, AGENT_ROLES, type AgentProfileScope } from "@godseye/contracts";
 import { z } from "zod";
 import { readPrivateState } from "./hermes-subscription-state.js";
 
@@ -72,6 +72,8 @@ export const SubscriptionBinding = z
     projectId: z.string().uuid(),
     environmentId: z.string().uuid(),
     role: z.enum(AGENT_ROLES),
+    /** Absent means "environment"; "platform" serves only platform profiles (ADR-028). */
+    scope: z.enum(AGENT_PROFILE_SCOPES).optional(),
     credential: SubscriptionCredential,
   })
   .strict();
@@ -80,7 +82,11 @@ export interface SubscriptionScope {
   projectId: string;
   environmentId: string;
   role: string;
+  scope?: AgentProfileScope;
 }
+/** A binding or profile without a scope serves one environment (all written before ADR-028). */
+export const scopeOf = (value: { scope?: AgentProfileScope }): AgentProfileScope =>
+  value.scope ?? "environment";
 /** The owner must sign in to ChatGPT again: the stored credential can no longer be refreshed. */
 export class SubscriptionSigninRequired extends Error {
   readonly code = "AGENT_SUBSCRIPTION_SIGNIN_REQUIRED";
@@ -118,8 +124,13 @@ const TokenReply = z.object({
 /** Only the rotated refresh token, read before anything else in the reply is validated. */
 const RotatedToken = z.object({ refresh_token: Material.optional() });
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+// Environment identities keep their historical form, so existing state files stay valid.
 const identityOf = (scope: SubscriptionScope) =>
-  digest(`${scope.projectId}:${scope.environmentId}:${scope.role}:openai-subscription`);
+  digest(
+    `${scope.projectId}:${scope.environmentId}:${scope.role}:openai-subscription${
+      scopeOf(scope) === "platform" ? ":platform" : ""
+    }`,
+  );
 
 export interface SubscriptionCredentialOptions {
   bindings: HermesSubscriptionBinding[];
@@ -218,7 +229,8 @@ export function createSubscriptionCredentials(
       (binding) =>
         binding.projectId === scope.projectId &&
         binding.environmentId === scope.environmentId &&
-        binding.role === scope.role,
+        binding.role === scope.role &&
+        scopeOf(binding) === scopeOf(scope),
     );
   const serialized = <T>(identity: string, work: () => Promise<T>): Promise<T> => {
     const previous = queues.get(identity) ?? Promise.resolve();

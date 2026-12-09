@@ -97,8 +97,26 @@ describe("p19 Hermes activation script", () => {
     expect(activation).not.toMatch(/-H "X-Vault-Token/);
     expect(bindingWriter).toContain('read -rs -p "${PROVIDER_LABEL} API key');
     expect(bindingWriter).toContain("unknown argument (keys are never accepted as arguments)");
-    expect(bindingWriter).toContain("cas: 0");
+    // Check-and-set: 0 for a new document, the version read for an explicit --append.
+    expect(bindingWriter).toContain("VERSION=0");
+    expect(bindingWriter).toContain("{options: {cas: $cas}");
     expect(bindingWriter).not.toMatch(/--arg k|apiKey: \$/);
+  });
+
+  it("appends to an existing document only on request, through pipes, refusing duplicates", () => {
+    expect(bindingWriter).toContain("(add --append to add this entry to it)");
+    // Existing secret data is never captured in a variable: curl pipes it into jq --slurpfile.
+    expect(bindingWriter).not.toMatch(/=\s*"\$\(curl[^\n]*\/v1\/godseye\/data\//);
+    expect(bindingWriter).toContain("--slurpfile current <(current_data)");
+    expect(bindingWriter).toContain(
+      "an entry for this project, environment, role and scope already exists",
+    );
+  });
+
+  it("marks a platform key explicitly and never by default (ADR-028)", () => {
+    expect(bindingWriter).toContain("--platform) PLATFORM=1; shift ;;");
+    expect(bindingWriter).toContain("PLATFORM=0");
+    expect(bindingWriter).toContain('(if $s == "platform" then {scope: $s} else {} end)');
   });
 
   it("writes one create-only binding per provider, OpenAI on the historical path", () => {
@@ -172,6 +190,17 @@ describe("Hermes admin session", () => {
     expect(session).not.toMatch(/read -r[^\n]*(API_KEY|apiKey)/);
     expect(bindingWriter).toContain('if [ -z "${BAO_ADMIN_TOKEN:-}" ]; then');
     expect(bindingWriter).toContain('read -rs -p "${PROVIDER_LABEL} API key');
+  });
+
+  it("forces a renderer restart after writing a binding so the control API sees the new key", () => {
+    // Without the flag the renderer only restarts when its own files or credentials change (2026-12-09).
+    const reload = session.slice(session.indexOf("== 3/3 reload the bindings"));
+    expect(reload).toContain('bash "$DIR/p19-activate-hermes.sh" --reload-bindings');
+    expect(activation).toContain("--reload-bindings) RENDER_CHANGED=1 ;;");
+    expect(activation).toContain(
+      'if [ "$RENDER_CHANGED" = 1 ] || ! systemctl is-active --quiet "$RENDERER"; then',
+    );
+    expect(bindingWriter).toContain("Next: sudo p19-activate-hermes.sh --reload-bindings");
   });
 
   it("is reachable from the admin recovery, which closes the legacy endpoint afterwards", () => {

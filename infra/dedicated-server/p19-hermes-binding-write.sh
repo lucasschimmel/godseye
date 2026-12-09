@@ -3,13 +3,21 @@
 #   ssh -t godseye-pro sudo /opt/godseye/infra/dedicated-server/p19-hermes-binding-write.sh \
 #     --project <project uuid> --environment <environment uuid> --role operations|security|research-marketing \
 #     [--provider openai|anthropic|gemini|mistral|openrouter] \
-#     [--billing api|subscription --credential-file <path>]
+#     [--billing api|subscription --credential-file <path>] [--platform] [--append]
 #
 # Creates field `document` = [{projectId, environmentId, role, apiKey}] (the array render-bindings.sh
 # validates and the control API reads) at `godseye/bindings/hermes` for OpenAI (the default) or
-# `godseye/bindings/hermes-<provider>` for the other providers (ADR-026). Create-only (KV v2
-# check-and-set 0): an existing document is never overwritten or read; to change it, the owner edits it
-# with their own OpenBao session.
+# `godseye/bindings/hermes-<provider>` for the other providers (ADR-026). Without --append it is
+# create-only (KV v2 check-and-set 0): an existing document is never overwritten or read.
+#
+# --platform marks the entry `"scope": "platform"` (ADR-028): the key then serves only "all projects"
+# conversations (read-only concierge, no tools), whose plans and audit are recorded in the given
+# project/environment (the anchor). It never serves that environment's own conversations, and an
+# environment key never serves the platform. Use a dedicated key.
+#
+# --append adds the entry to an existing document: the document is read through a pipe into jq only
+# (never into a variable, argv or the terminal), an entry for the same project, environment, role and
+# scope is refused, and the write uses check-and-set on the version read, so a concurrent edit fails.
 #
 # --billing subscription (OpenAI only) writes `godseye/bindings/hermes-openai-subscription` instead:
 # [{projectId, environmentId, role, credential}] where `credential` is the file produced on the owner's
@@ -31,7 +39,7 @@ BAO_CACERT="${GODSEYE_BAO_CACERT:-/etc/openbao/bao.crt}"
 UUID='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 
 fail() { echo "[p19-binding] $*" >&2; exit 1; }
-PROJECT="" ENVIRONMENT="" ROLE="" PROVIDER=openai BILLING=api CREDENTIAL_FILE=""
+PROJECT="" ENVIRONMENT="" ROLE="" PROVIDER=openai BILLING=api CREDENTIAL_FILE="" PLATFORM=0 APPEND=0
 HOST_ID_FILE="${GODSEYE_HERMES_HOST_ID_FILE:-/var/lib/godseye/state/hermes-ext-agent-host-id}"
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -41,6 +49,8 @@ while [ "$#" -gt 0 ]; do
     --provider) PROVIDER="${2:-}"; shift 2 ;;
     --billing) BILLING="${2:-}"; shift 2 ;;
     --credential-file) CREDENTIAL_FILE="${2:-}"; shift 2 ;;
+    --platform) PLATFORM=1; shift ;;
+    --append) APPEND=1; shift ;;
     *) fail "unknown argument (keys are never accepted as arguments)" ;;
   esac
 done
@@ -83,26 +93,57 @@ if [ -z "${BAO_ADMIN_TOKEN:-}" ]; then
 fi
 [ -n "$BAO_ADMIN_TOKEN" ] || fail "empty value refused"
 STATUS="$(curl -s -o /dev/null -w '%{http_code}' --cacert "$BAO_CACERT" -K <(bao_auth) "${BAO_ADDR}/v1/godseye/metadata/${BINDING}")"
+VERSION=0
 case "$STATUS" in
-  200) fail "${BINDING} already exists; it is not overwritten (edit it with your own OpenBao session)" ;;
+  200)
+    [ "$APPEND" = 1 ] \
+      || fail "${BINDING} already exists; it is not overwritten (add --append to add this entry to it)"
+    VERSION="$(curl -fsS --cacert "$BAO_CACERT" -K <(bao_auth) "${BAO_ADDR}/v1/godseye/metadata/${BINDING}" \
+      | jq -er '.data.current_version | select(type == "number" and . > 0)')" \
+      || fail "cannot read the current version of ${BINDING}"
+    ;;
   404) ;;
   *) fail "cannot check ${BINDING} (HTTP ${STATUS}); is the token valid?" ;;
 esac
+SCOPE=environment
+[ "$PLATFORM" = 0 ] || SCOPE=platform
+
+# The current secret data (other entries' keys included) flows from curl into jq through a pipe only;
+# with VERSION=0 there is nothing to read and the document starts empty.
+current_data() {
+  [ "$VERSION" -gt 0 ] || return 0
+  curl -fsS --cacert "$BAO_CACERT" -K <(bao_auth) "${BAO_ADDR}/v1/godseye/data/${BINDING}" | jq -c '.data.data'
+}
+# Reads the new entry on stdin; refuses a second entry for the same project, environment, role and
+# scope; keeps the document's other fields; writes with check-and-set on the version read.
+APPEND_FILTER='. as $entry
+  | (($current[0] // {}) | .document // "[]" | fromjson) as $cur
+  | if ($cur | type) != "array" then error("the existing document is not an array") else . end
+  | if ([$cur[] | select(.projectId == $entry.projectId and .environmentId == $entry.environmentId
+        and .role == $entry.role and ((.scope // "environment") == ($entry.scope // "environment")))]
+        | length) > 0
+    then error("an entry for this project, environment, role and scope already exists") else . end
+  | {options: {cas: $cas}, data: (($current[0] // {}) + {document: (($cur + [$entry]) | tojson)})}'
+write_entry() { # stdin: the entry object
+  jq -ce --argjson cas "$VERSION" --slurpfile current <(current_data) "$APPEND_FILTER" \
+    | curl -fsS -o /dev/null --cacert "$BAO_CACERT" -K <(bao_auth) -X POST --data @- \
+      "${BAO_ADDR}/v1/godseye/data/${BINDING}"
+}
 
 if [ "$BILLING" = subscription ]; then
-  # jq reads the credential file itself; the document goes to curl on stdin. The filter refuses extra
-  # or missing fields, a foreign host id and a credential without the plan-usage scope.
-  jq -ce --arg p "$PROJECT" --arg e "$ENVIRONMENT" --arg r "$ROLE" --arg host "$(cat "$HOST_ID_FILE")" '
+  # jq reads the credential file itself; the entry goes on to write_entry on stdin. The filter refuses
+  # extra or missing fields, a foreign host id and a credential without the plan-usage scope.
+  jq -ce --arg p "$PROJECT" --arg e "$ENVIRONMENT" --arg r "$ROLE" --arg s "$SCOPE" --arg host "$(cat "$HOST_ID_FILE")" '
     if (type == "object") and (keys == ["clientId", "extAgentHostId", "refreshToken", "scopes", "subject"])
        and (.extAgentHostId == $host) and (.scopes | type == "array")
        and (.scopes | index("chatgpt.tokens.use.direct") != null)
        and (.refreshToken | type == "string" and test("^[!-~]{16,8192}$"))
-    then {options: {cas: 0}, data: {document: ([{projectId: $p, environmentId: $e, role: $r, credential: .}] | tojson)}}
+    then {projectId: $p, environmentId: $e, role: $r, credential: .}
+      + (if $s == "platform" then {scope: $s} else {} end)
     else error("credential file refused: wrong fields, host id or scope") end' "$CREDENTIAL_FILE" \
-    | curl -fsS -o /dev/null --cacert "$BAO_CACERT" -K <(bao_auth) -X POST --data @- \
-      "${BAO_ADDR}/v1/godseye/data/${BINDING}" \
+    | write_entry \
     || fail "the credential was refused or OpenBao refused the write"
-  echo "[p19-binding] HERMES_BINDING_WRITTEN for openai subscription at ${BINDING} (value not printed). Next: shred -u the copied credential file, sudo p19-activate-hermes.sh, then revoke the admin token."
+  echo "[p19-binding] HERMES_BINDING_WRITTEN for openai subscription (${SCOPE}) at ${BINDING} (value not printed). Next: shred -u the copied credential file, sudo p19-activate-hermes.sh --reload-bindings, then revoke the admin token."
   exit 0
 fi
 
@@ -110,10 +151,9 @@ read -rs -p "${PROVIDER_LABEL} API key (input hidden): " API_KEY; echo >&2
 [[ "$API_KEY" =~ ^[[:graph:]]{16,1024}$ ]] || fail "the key must be 16-1024 printable characters without spaces"
 
 # The key enters jq on stdin (printf is a shell builtin: no argv), and the request body on curl's stdin.
-printf '%s' "$API_KEY" | jq -Rs --arg p "$PROJECT" --arg e "$ENVIRONMENT" --arg r "$ROLE" \
-  '{options: {cas: 0}, data: {document: ([{projectId: $p, environmentId: $e, role: $r, apiKey: .}] | tojson)}}' \
-  | curl -fsS -o /dev/null --cacert "$BAO_CACERT" -K <(bao_auth) -X POST --data @- \
-    "${BAO_ADDR}/v1/godseye/data/${BINDING}" \
-  || fail "OpenBao refused the write"
+printf '%s' "$API_KEY" | jq -Rs --arg p "$PROJECT" --arg e "$ENVIRONMENT" --arg r "$ROLE" --arg s "$SCOPE" \
+  '{projectId: $p, environmentId: $e, role: $r, apiKey: .} + (if $s == "platform" then {scope: $s} else {} end)' \
+  | write_entry \
+  || fail "OpenBao refused the write (an existing entry for this scope, or a concurrent edit)"
 unset API_KEY
-echo "[p19-binding] HERMES_BINDING_WRITTEN for ${PROVIDER} at ${BINDING} (value not printed). Next: sudo p19-activate-hermes.sh, then revoke the admin token."
+echo "[p19-binding] HERMES_BINDING_WRITTEN for ${PROVIDER} (${SCOPE}) at ${BINDING} (value not printed). Next: sudo p19-activate-hermes.sh --reload-bindings, then revoke the admin token."
