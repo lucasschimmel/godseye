@@ -110,7 +110,7 @@ the older broad renderer AppRole.
 ```sh
 ssh -t godseye-pro sudo bash /opt/godseye/infra/dedicated-server/p19-hermes-binding-write.sh \
   --project <project uuid> --environment <environment uuid> --role operations \
-  [--provider openai|anthropic|gemini|mistral|openrouter]
+  [--provider openai|anthropic|gemini|mistral|openrouter] [--platform] [--append]
 ```
 
 `--provider` defaults to `openai` (path `bindings/hermes`); the others write
@@ -118,10 +118,20 @@ ssh -t godseye-pro sudo bash /opt/godseye/infra/dedicated-server/p19-hermes-bind
 optional and independent. OpenRouter routes prompts to third parties: bind it only deliberately.
 The admin session of section 2.1 runs this for you. Alone, it has two silent prompts: the admin
 token, then the key. The key never appears in argv, the environment
-of another process, history, logs or disk; the document is created with check-and-set `0`, so an
-existing `bindings/hermes` is never overwritten (edit it with your own OpenBao session). Today a
-binding is per project, environment and role; the concierge's platform-scope binding is a later
-change (plan section 10). Re-run `p19-activate-hermes.sh --reload-bindings` afterwards, then revoke
+of another process, history, logs or disk. A new document is created with check-and-set `0`; when
+the provider's document already exists the script refuses unless `--append` is given, then adds the
+entry under check-and-set on the version it read, refusing a second entry for the same project,
+environment, role and scope. Existing entries are piped through `jq`, never held in a shell variable
+or printed. The admin session always appends.
+
+`--platform` marks the key for *Tous les projets* conversations
+([ADR-028](../adr/ADR-028-hermes-conversations.md)): the project and environment you give become the
+anchor that carries those conversations' plans, reservations and audit, and they run read-only.
+A platform key never serves an environment conversation and an environment key never serves the
+platform. API billing on the platform also needs a usage budget on the anchor project (*Usage →
+Budgets*). A ChatGPT subscription needs its own sign-in for the platform scope. **Deploy the release
+with control API 1.26.0 before writing a platform entry**: older APIs reject the unknown `scope`
+field and stop serving that provider's bindings. Re-run `p19-activate-hermes.sh --reload-bindings` afterwards, then revoke
 the admin token. Without `--reload-bindings` the renderer restarts only when its own files or
 credentials changed, so a new binding stays unrendered (seen on 2026-12-09).
 
