@@ -12,6 +12,8 @@ pipeline {
   environment {
     CI = 'true'
     PLAYWRIGHT_BROWSERS_PATH = '0'
+    // Sized for the 6 vCPU agent; the other parallel branches share its 6 GiB.
+    GODSEYE_VITEST_WORKERS = '4'
   }
   stages {
     stage('Checkout trusted source') {

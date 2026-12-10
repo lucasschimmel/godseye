@@ -562,3 +562,11 @@ Update 2026-11-16 (entry 023): items 2 (interim, shared key) and 3 are done; onl
 - **Result:** `/opt/godseye` at `882f467`; control API and console restarted at 18:37 UTC; public `/api/v1/health` ok, console HTTP 200; tables of migrations `0036` and `0037` present. Boards is not installed, so it was skipped.
 - **Jenkins insights (owner approval in the session):** no build was running. `p22-install-jenkins-insight-plugins.sh` installed `pipeline-graph-analysis` and `pipeline-rest-api` after checksum verification. `p22-platform-jenkins-trigger.sh` applied the `main` JCasC, created the start-only identity `godseye-platform-trigger` and reported platform read 200, application build read 404, manage 403. The control API was restarted and both build agents reconnected.
 - **Not verified:** the new console screens and _Lancer un build_ with an owner session.
+
+### Entry 042 — 2026-12-10 — Work VM raised to 6 vCPU (ADR-031, step A)
+
+- **Why:** the first parallel platform build (`godseye-platform-candidate` #27) took about 25.5 minutes on 2 vCPU, close to the 26 minutes of the sequential pipeline.
+- **Before:** VM 300 had 2 vCPU, `cpulimit` 2 (not the 0.5 of the provisioning script) and 6 GiB. No Jenkins build was running.
+- **Change (owner request):** `qm set 300 --cores 6 --cpulimit 6`, then shutdown and start of VM 300. Memory unchanged.
+- **After:** the guest reports 6 CPUs, systemd is `running` and both Jenkins agents reconnected. vCPU committed across guests: 16 of 20 threads; `cpulimit` total 11 of 14 cores.
+- **Not verified:** no build has run on the new size yet.

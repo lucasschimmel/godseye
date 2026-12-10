@@ -89,7 +89,7 @@ create_vm() {
 
 create_vm 100 "godseye-pro"   32768 6 3   "200G" "vmbr1" "ip=10.20.1.10/24,gw=10.20.1.1,ip6=2a01:4f9:3080:344e::100/128,gw6=fe80::1" 1 "order=1,up=10"
 create_vm 200 "godseye-games" 16384 4 2   "80G"  "vmbr2" "ip=10.20.2.10/24,gw=10.20.2.1,ip6=2a01:4f9:3080:344e::200/128,gw6=fe80::1" 1 "order=2,up=10"
-create_vm 300 "godseye-work"  6144  2 0.5 "20G"  "vmbr3" "ip=10.20.3.10/24,gw=10.20.3.1,ip6=fd47:6f64:7365:3::10/64,gw6=fd47:6f64:7365:3::1" 0 "order=3,up=10"
+create_vm 300 "godseye-work"  6144  6 6   "20G"  "vmbr3" "ip=10.20.3.10/24,gw=10.20.3.1,ip6=fd47:6f64:7365:3::10/64,gw6=fd47:6f64:7365:3::1" 0 "order=3,up=10"
 
 rm -f /tmp/godseye-authorized.pub
 
