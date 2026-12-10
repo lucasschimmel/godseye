@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Boards hosting (prepared, not executed)
+
+- `p21-install-boards.sh` hosts `apps/boards` on the pro guest: its own system user and sandboxed unit (`vite preview`, `NODE_ENV=production`, loopback only), a `godseye_boards` database on the backed-up control cluster with a nightly logical dump, a root-only env file for the auth secret and database URL, and a Caddy site with unbuffered server-sent events on `/api/boards/*/events`. Defaults: `boards.godseye.lucasschimmel.fr`, WireGuard-only with a DNS-01 certificate, self-registration closed.
+- `p21-boards-signup-window.sh` opens a self-closing sign-up window; `p21-check-boards.sh` checks TLS, exposure, sign-up policy, sign-in and the live stream through the edge; `bun run test:e2e:boards-hosted` runs the browser journey against the hosted instance.
+- The edge Caddyfile imports root-owned static sites from `sites.d/`; the pro guest firewall lets the edge reach Boards on `172.30.0.1:4500`; platform deploys rebuild and restart Boards where it is installed. Procedure: [Boards hosting](docs/operations/boards-hosting.md).
+
 ### Console accounts and per-project access (ADR-029)
 
 - Roles: _Propriétaire_ (unique, local recovery), _Administrateur_ (whole platform, manages members) and _Membre_ (granted projects only, as _Lecture_ or _Contribution_).

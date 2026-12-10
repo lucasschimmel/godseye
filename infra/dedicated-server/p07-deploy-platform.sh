@@ -20,6 +20,8 @@ fi
 cd /opt/godseye
 bun install --frozen-lockfile
 bun run build
+# Boards is built only where p21-install-boards.sh installed it; a deploy rebuilds it from the same ref.
+if systemctl is-enabled godseye-boards >/dev/null 2>&1; then bun run build:boards; fi
 chown -R godseye:godseye /opt/godseye
 
 # Rebuild control-api.env from validated server-mode settings without printing secrets.
@@ -96,6 +98,7 @@ systemctl enable godseye-control-api
 # `enable --now` does not restart a running service: restart so the freshly built bundle is the one running.
 systemctl restart godseye-control-api
 if systemctl is-enabled godseye-console >/dev/null 2>&1; then systemctl restart godseye-console; fi
+if systemctl is-enabled godseye-boards >/dev/null 2>&1; then systemctl restart godseye-boards; fi
 sleep 4
 systemctl is-active godseye-control-api
 # The OpenAPI document needs an owner session in server mode; the public health endpoint does not.
