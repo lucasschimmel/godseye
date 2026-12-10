@@ -142,7 +142,7 @@ TTL/verified PR closure authorizes owned ephemeral preview stop/unpublish, not p
 
 Static checks, the dependency audit and the build run first, one after the other. Then three branches run in parallel in the same workspace and on the same executor: vitest, the browser journeys and the `runsc` laboratory. Each branch runs to completion, so one build reports every failure. The build comes first because some tests rebuild parts of `dist/`.
 
-Vitest uses 2 workers unless `GODSEYE_VITEST_WORKERS` says otherwise. The branches compete for the agent's CPU and memory: on 2 vCPU and 6 GiB, expect little time gain and watch for timeouts until the agent is resized ([ADR-031](../adr/ADR-031-ci-cd-test-once-deploy-the-artifact.md), step A).
+Vitest uses 2 workers unless `GODSEYE_VITEST_WORKERS` says otherwise; the `Jenkinsfile` sets 4 for the 6 vCPU agent ([ADR-031](../adr/ADR-031-ci-cd-test-once-deploy-the-artifact.md), step A). The branches share 6 GiB, so watch memory and timeouts.
 
 ## Browser journeys on the CI agent
 

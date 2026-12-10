@@ -115,4 +115,5 @@ release.
 - Durations of the mutation scripts (never measured here).
 - The configuration advertises an `ubuntu2604` label on `godseye-work`, while
   `Jenkinsfile.ubuntu-labs` says the agent is Debian 13. Correct the label or provide that agent.
-- The live work VM has `cpulimit: 2`; the ledger and `p04-provision-guests.sh` say 0.5.
+- Step A was applied on 2026-12-10 (ledger entry 042). The first parallel build on 2 vCPU took about
+  25.5 minutes, against 26 before; measure again on 6 vCPU with 4 workers.
