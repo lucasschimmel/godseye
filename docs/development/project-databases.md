@@ -58,7 +58,7 @@ The French owner UI exposes project metadata/environment forms on the project de
 
 ## Explicit native PostgreSQL laboratory
 
-Use the pinned Node 24/Bun 1.4.4 workspace. This separate lab requires an existing non-root Ubuntu amd64 environment, Python 3, `gpgv`, the Ubuntu archive keyring, `dpkg-deb` and OpenSSL. Windows uses the existing WSL `Ubuntu` distribution by default; set `GODSEYE_PG_WSL_DISTRO` to select another compatible installed distribution. Unsupported prerequisites fail explicitly.
+Use the pinned Node 24/Bun 1.4.5 workspace. This separate lab requires an existing non-root Ubuntu amd64 environment, Python 3, `gpgv`, the Ubuntu archive keyring, `dpkg-deb` and OpenSSL. Windows uses the existing WSL `Ubuntu` distribution by default; set `GODSEYE_PG_WSL_DISTRO` to select another compatible installed distribution. Unsupported prerequisites fail explicitly.
 
 ```sh
 bun run postgres:install

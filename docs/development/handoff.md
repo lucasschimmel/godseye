@@ -63,7 +63,7 @@ The plan and verification records are more current than some historical README c
 | --- | --- |
 | Product | Private owner-only control panel; own backend platform, TypeScript SDK and deployment management. Target the complete V1, not a reduced MVP or a percentage that waives security/recovery gates. |
 | UI/API | React, TanStack, TypeScript, Tailwind, shadcn/ui, Hono and typed contracts; PostgreSQL/Drizzle, Better Auth, Biome, Husky, Vitest and Playwright. |
-| Toolchain | Bun 1.4.4 for workspaces, dependencies and scripts; Node.js 24 for the current application/test runtime. Use `bun run test`, not Bun's separate `bun test` runner. |
+| Toolchain | Bun 1.4.5 for workspaces, dependencies and scripts; Node.js 24 for the current application/test runtime. Use `bun run test`, not Bun's separate `bun test` runner. |
 | Physical machine | Hetzner AX41 in Finland. Owner reported a reset to Ubuntu 26.04 and allowed eventual reinstallation; actual hardware, OS, disks, current data and assigned routes must be inspected before destructive execution. |
 | Hypervisor | Proxmox installed once on bare metal. One professional G.O.D.S.E.Y.E VM, one personal games/Discord-bots VM, and an optional disposable sibling work VM for builds/agent tools. No nested Proxmox. |
 | Project isolation | Docker/Compose with qualified gVisor systrap application profiles inside the professional VM. Separate project AND environment cells, networks, volumes, material and workflow authority. Ordinary containers do not establish an independent kernel per project. |

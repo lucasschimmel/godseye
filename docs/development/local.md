@@ -4,7 +4,7 @@ Status: local foundations, owner/service access, infrastructure/data/recovery, a
 
 ## Startup and owner access
 
-Use Node.js 24 and Bun 1.4.4 from the repository root:
+Use Node.js 24 and Bun 1.4.5 from the repository root:
 
 ```sh
 bun install --frozen-lockfile

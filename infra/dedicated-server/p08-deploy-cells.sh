@@ -7,7 +7,7 @@ docker network inspect godseye_prod_net >/dev/null 2>&1 || \
 docker network inspect godseye_dev_net >/dev/null 2>&1 || \
   docker network create --driver bridge --internal godseye_dev_net
 
-docker pull -q alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+docker pull -q alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
 for CELL in prod dev; do
   NAME="godseye-cell-${CELL}-app"
@@ -25,7 +25,7 @@ for CELL in prod dev; do
     --pids-limit=64 \
     --memory=128m \
     --cpus=0.25 \
-    alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab \
+    alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc \
     sh -c "while true; do sleep 30; done"
 done
 

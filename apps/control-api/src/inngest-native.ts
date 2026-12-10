@@ -68,7 +68,7 @@ export async function startNativeInngest(options: {
   const binary = resolve(
     "artifacts",
     "tools",
-    "inngest-1.52.0",
+    "inngest-1.53.0",
     process.platform === "win32" ? "inngest.exe" : "inngest",
   );
   const args = [

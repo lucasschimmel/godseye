@@ -18,7 +18,7 @@ Install the pinned local laboratory executable without a global installation:
 bun run bao:install
 ```
 
-The installer downloads the official OpenBao 2.7.2 archive, verifies its published SHA-256 checksum and places the executable under ignored `artifacts/tools/openbao/2.7.2/bin`. Release signatures were not verified. The installer has Windows/Linux/macOS x64/arm64 paths; only Windows was executed in this qualification. This installs tooling; it does not initialize a personal store, start a server, unseal it or create controller authority.
+The installer downloads the official OpenBao 2.7.3 archive, verifies its published SHA-256 checksum and places the executable under ignored `artifacts/tools/openbao/2.7.3/bin`. Release signatures were not verified. The installer has Windows/Linux/macOS x64/arm64 paths; only Windows was executed in this qualification. This installs tooling; it does not initialize a personal store, start a server, unseal it or create controller authority.
 
 An operator must separately run and initialize/unseal a local OpenBao store, enable KV v2 at the selected mount, install the compiled limited broker policy and issue authority with that policy alone. Root, default/extra policies, inherited identity policies and altered policy text are refused by the broker's readiness check. Do not give the controller authority to edit its own policy or mint broader provider identities.
 

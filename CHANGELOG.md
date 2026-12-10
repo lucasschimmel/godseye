@@ -17,6 +17,13 @@
 - API: members are checked against an explicit route allowlist (403 elsewhere); suspended accounts cannot sign in and lose their sessions.
 - Control API `1.27.0`: `GET/POST /accounts`, `PUT /accounts/:id`, `POST /accounts/:id/{invitation,suspend,reactivate,remove}`, `PUT /owner/profile`; authenticated `/owner/status` adds `account` and `access`. Migration `0036_console_accounts`.
 
+### Server component versions (2026-12-10)
+
+- Pins follow the servers upgraded on 2026-12-10: OpenBao 2.7.3 (security fixes), Zot 2.1.24, Trivy 0.77.0, Inngest CLI 1.53.0 (installed to `artifacts/tools/inngest-1.53.0`) and SDK `inngest` 4.27.0, Bun 1.4.5, guest Node.js 24.24.0 (security release), gVisor `runsc` 20261207.2, pgBackRest 2.60.1 for cells (`/opt/pgbackrest-2.60.1`), the Luanti image `5.18.1-ls56`, and the local Jenkins image 2.580.3 with plugins fixed for the 2026-11-25 and 2026-12-09 advisories.
+- Cell and isolation fixtures move from `alpine:3.21` (end of life 2026-11-01) to `alpine:3.25`, pinned by digest.
+- The work VM egress allowlist turns APT SRV lookups off: they sent APT to a mirror name outside the allowlist, so Debian indexes on `godseye-work` had silently stayed stale since 2026-11-16. The work VM installer accepts `GVISOR_KEY_FILE` because `gvisor.dev` is not on that allowlist.
+- Fix: an application store pool no longer crashes its process when the cell PostgreSQL restarts and closes idle connections (SQLSTATE 57P01).
+
 ### Hermes navigation
 
 - The CVE archive moves from the main Hermes bar to a sub-section of _Sécurité_ (_Constats_ / _Archive CVE_). `/hermes?vue=archive` links and CVE dossier links keep working.

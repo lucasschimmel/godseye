@@ -18,7 +18,7 @@ pipeline {
       steps {
         deleteDir()
         checkout scm
-        sh 'node --version && test "$(bun --version)" = "1.4.4"'
+        sh 'node --version && test "$(bun --version)" = "1.4.5"'
       }
     }
     stage('Install locked dependencies') {
@@ -43,7 +43,7 @@ pipeline {
       agent { label 'godseye-linux-userns-node24-bun144' }
       steps {
         checkout scm
-        sh 'test "$(uname -s)" = "Linux" && node --version && test "$(bun --version)" = "1.4.4"'
+        sh 'test "$(uname -s)" = "Linux" && node --version && test "$(bun --version)" = "1.4.5"'
         sh 'bun install --frozen-lockfile && bun run runsc:install && bun run test:infra:lab'
       }
       post {

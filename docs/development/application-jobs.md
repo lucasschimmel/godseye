@@ -32,8 +32,8 @@ versioned owner-contract change, not evidence that saving configuration started 
 ## Run the independent local demonstration
 
 Use the existing pinned Bun/Node workspace. The project-local installer currently supports Windows
-x64 and verifies the pinned Inngest 1.52.0 archive SHA-256 before extraction; it installs no system
-service. SDK `inngest` 4.26.2 is a separately pinned workspace dependency.
+x64 and verifies the pinned Inngest 1.53.0 archive SHA-256 before extraction; it installs no system
+service. SDK `inngest` 4.27.0 is a separately pinned workspace dependency.
 
 ```sh
 node scripts/install-inngest.mjs

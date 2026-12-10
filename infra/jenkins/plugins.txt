@@ -1,8 +1,12 @@
-configuration-as-code:2147.v8a_8d38668c72
-job-dsl:3732.v9a_c49a_61a_313
+configuration-as-code:2158.v19094c26f825
+job-dsl:3759.v91c1108cc4dd
 matrix-auth:3.3
 workflow-aggregator:608.v67378e9d3db_1
-git:5.11.0
+git:5.11.1
 credentials-binding:728.v902a_273b_8947
-junit:1458.v38661c0638e2
-timestamper:1.30
+junit:1458.1460.vd53b_087eeb_2c
+timestamper:1.32
+git-client:6.7.2
+workflow-cps:4403.4405.va_b_cdb_b_d0b_89f
+script-security:1436.1438.v3dc5ef7d16f2
+pipeline-input-step:569.v0f8e151653c2

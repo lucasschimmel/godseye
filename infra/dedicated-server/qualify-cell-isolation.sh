@@ -4,7 +4,7 @@ set -euo pipefail
 # Exercise disposable runsc cells on the professional VM. Existing containers, rules and quota
 # registrations are not modified. Requires the previously pinned Alpine image in the local cache.
 mount=/srv/godseye/pg
-image='alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab'
+image='alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc'   # alpine:3.25, pulled by p08-deploy-cells.sh
 [[ $EUID == 0 && $(findmnt -n -o TARGET,FSTYPE --target "$mount") == "$mount xfs" ]]
 xfs_quota -x -c 'state -p' "$mount" | grep -q 'Enforcement: ON'
 docker image inspect "$image" >/dev/null

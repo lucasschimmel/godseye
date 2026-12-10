@@ -2,7 +2,7 @@
 # TEMPLATE - reviewed but NOT executed. Installs Trivy on the isolated BUILD agent (not on the controller).
 set -euo pipefail
 
-TRIVY_VERSION="${TRIVY_VERSION:-0.76.2}"            # verified latest on 2026-11-15; re-check before running
+TRIVY_VERSION="${TRIVY_VERSION:-0.77.0}"            # verified latest on 2026-12-10; re-check before running
 ARCHIVE="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
 BASE_URL="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
 CACHE_DIR="${TRIVY_CACHE_DIR:-/var/cache/godseye-trivy}"

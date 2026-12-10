@@ -4,8 +4,8 @@ import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 
-const version = "1.52.0";
-const sha256 = "92c67bfcbad2fd142f7d7248884c9f4dc06127527208c0dccfdb43e0b84a343b";
+const version = "1.53.0";
+const sha256 = "dd8103f4d3719bfd58f12e3486366b41142e9e90cebb89cb4c8123a6ba5ddfb0";
 if (process.platform !== "win32" || process.arch !== "x64")
   throw new Error("This pinned local installer currently supports Windows x64 only");
 const directory = resolve("artifacts", "tools", `inngest-${version}`);

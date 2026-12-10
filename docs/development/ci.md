@@ -16,8 +16,8 @@ release reaches `main`, the automatic job has nothing to build.
 | Artifact | Purpose |
 | --- | --- |
 | `Jenkinsfile` | Trusted platform pipeline: locked install, lint/types, all-scope dependency audit, tests, build/built-API smoke and browser journeys |
-| `infra/jenkins/Dockerfile` | Pinned Jenkins 2.580.2 / Java 21 controller image and declared plugin installation |
-| `infra/jenkins/plugins.txt` | Explicit top-level plugin versions; transitive compatibility still requires a real image build |
+| `infra/jenkins/Dockerfile` | Pinned Jenkins 2.580.3 / Java 21 controller image and declared plugin installation |
+| `infra/jenkins/plugins.txt` | Explicit top-level plugin versions, plus the transitive plugins with security fixes (`git-client`, `workflow-cps`, `script-security`, `pipeline-input-step`): `--latest=false` would otherwise resolve them to the minimum versions the top-level plugins declare. Transitive compatibility still requires a real image build |
 | `infra/jenkins/jenkins.yaml` | Configuration as Code: owner account, authorization, zero controller executors and a trusted-main platform job |
 | `compose.ci.yaml` | Private local Jenkins controller with a loopback-published port |
 | `compose.local.yaml` | Optional `postgres` development profile with a loopback-published port |
@@ -29,7 +29,7 @@ release reaches `main`, the automatic job has nothing to build.
 | `scripts/install-pgbackrest.mjs` | Project-local signed PGDG pgBackRest extraction with signed Ubuntu dependencies |
 | `vitest.recovery-lab.config.ts` | Explicit actual PostgreSQL/pgBackRest paused-recovery suite, separate from default tests |
 
-The controller has no Docker socket mount and no built-in executor. The pipeline requires an externally provisioned agent with the label `godseye-isolated-node24-bun144`. That label alone does not provide isolation. The agent must be deployed and qualified in the disposable work VM or another explicitly qualified runner, with Node.js 24, Bun 1.4.4, Git and the Linux libraries required by Chromium. Bun installs the frozen workspace and runs scripts; Node.js remains the application/test runtime. Project code must not execute on the controller or on the professional VM's production Docker daemon. Follow [Jenkins controller isolation guidance](https://www.jenkins.io/doc/book/security/controller-isolation/).
+The controller has no Docker socket mount and no built-in executor. The pipeline requires an externally provisioned agent with the label `godseye-isolated-node24-bun144`. That label alone does not provide isolation. The agent must be deployed and qualified in the disposable work VM or another explicitly qualified runner, with Node.js 24, Bun 1.4.5, Git and the Linux libraries required by Chromium. Bun installs the frozen workspace and runs scripts; Node.js remains the application/test runtime. Project code must not execute on the controller or on the professional VM's production Docker daemon. Follow [Jenkins controller isolation guidance](https://www.jenkins.io/doc/book/security/controller-isolation/).
 
 The complete test suite also needs `bun run bao:install` before `bun run test` or `bun run check`. Ignored local tooling is not present after a clean checkout. The provider tests launch a disposable local non-dev OpenBao instance with private Raft storage and in-memory initialization/recovery material; installing that tool does not connect CI to the owner's store. Native Windows laboratory results do not qualify the future Linux agent or Jenkins runtime.
 
