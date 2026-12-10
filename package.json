@@ -47,6 +47,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:boards": "playwright test -c playwright.boards.config.ts",
+    "test:e2e:boards-hosted": "playwright test -c playwright.boards-hosted.config.ts",
     "test:e2e:sequential": "node scripts/e2e-sequential.mjs",
     "check": "bun run lint && bun run contracts:check && bun run typecheck && bun run test",
     "prepare": "husky",
@@ -62,6 +63,7 @@
     "backend:dev": "node --import tsx apps/backend-template/src/server.ts",
     "build:sdk": "node scripts/build-sdk.mjs",
     "build:backend": "node scripts/build-backend.mjs",
+    "build:boards": "bun run --filter @godseye/boards build",
     "test:mutation:backend": "node scripts/mutation-backend-check.mjs",
     "test:mutation:jobs": "node scripts/mutation-jobs-check.mjs"
   },

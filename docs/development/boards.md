@@ -1,6 +1,7 @@
 # Boards (Excalidraw)
 
-Status: local software with live co-editing, 2026-12-10. Not deployed on the dedicated server.
+Status: local software with live co-editing, 2026-12-10. Not deployed on the dedicated server; the
+hosting scripts are prepared ([Boards hosting](../operations/boards-hosting.md)).
 
 Boards is a separate TanStack Start application, `apps/boards`, built on the upstream
 `@excalidraw/excalidraw` editor (MIT). Excalidraw is a dependency, not a fork: updating it is a version
@@ -109,10 +110,12 @@ need a shared bus.
   the last version (there is no character-level merge).
 - The application does not use `@godseye/app-backend`: its custom routes are fixed-path GET/POST with a
   16 KiB body, too small for scenes. It needs a database and a persistent volume, which the delivery
-  runtime does not provide yet, so it cannot be deployed by the platform today. Hosting needs a
-  hostname and TLS on the edge, persistent storage, a signup policy and a live sign-in and sharing
-  check.
+  runtime does not provide yet, so it cannot be deployed by the platform today. It is hosted instead
+  as a dedicated service behind the edge: [Boards hosting](../operations/boards-hosting.md) (prepared,
+  not executed).
 - The reverse proxy in front of a hosted instance must not buffer `text/event-stream` responses (the
-  stream sends `X-Accel-Buffering: no`; Caddy streams them by default).
+  stream sends `X-Accel-Buffering: no`; the hosted Caddy site sets `flush_interval -1` on
+  `/api/boards/*/events`).
+- With `BOARDS_BASE_URL` set, `vite preview` answers only that hostname and loopback.
 - `apps/boards` is excluded from the root TypeScript project (two TanStack routers cannot share one
   `Register` declaration) and is checked by its own `tsc -p apps/boards/tsconfig.json` in `bun run typecheck`.
