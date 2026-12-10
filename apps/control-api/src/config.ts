@@ -1,7 +1,7 @@
 import { LOCAL_DEFAULTS } from "@godseye/contracts";
 import { z } from "zod";
 import { identityPaths } from "./identity/runtime.js";
-import { parseInngestCells } from "./inngest-config.js";
+import { isInngestCell, jobCellsFromEnvironment } from "./job-cells-config.js";
 import { readPrivateJson, readPrivateText } from "./private-json.js";
 import { hostPort, serverSettings } from "./server-config.js";
 
@@ -40,14 +40,13 @@ export function loadConfiguration(
   const ownerOrigin = server?.ownerOrigin ?? `http://localhost:${consolePort}`;
   // Recovery and private administration never start cell engines. Broken unrelated job settings
   // must not disable those paths; runtime listeners retain the full strict validation below.
-  const inngestCells =
+  const jobCells =
     options.purpose === "administration"
       ? []
-      : parseInngestCells(env.GODSEYE_INNGEST_CELLS, [apiPort, consolePort]);
-  if (inngestCells.length && env.GODSEYE_JOBS_LOCAL_FIXTURES === "enabled")
-    throw new Error(
-      "Fixture jobs and real local Inngest cells cannot share a runtime configuration",
-    );
+      : jobCellsFromEnvironment(env, [apiPort, consolePort]);
+  const inngestCells = jobCells.filter(isInngestCell);
+  if (jobCells.length && env.GODSEYE_JOBS_LOCAL_FIXTURES === "enabled")
+    throw new Error("Fixture jobs and real local job cells cannot share a runtime configuration");
   const jobsDetached =
     options.purpose !== "administration" && env.GODSEYE_JOBS_RUNTIME === "autonomous";
   if (
@@ -56,7 +55,7 @@ export function loadConfiguration(
     !["embedded", "autonomous"].includes(env.GODSEYE_JOBS_RUNTIME)
   )
     throw new Error("Invalid local jobs runtime mode");
-  if (jobsDetached && (!databaseUrl || !inngestCells.length))
+  if (jobsDetached && (!databaseUrl || !jobCells.length))
     throw new Error("Detached jobs require PostgreSQL and explicit existing cell bindings");
   const webhookKeyPath = env.GODSEYE_GITHUB_WEBHOOK_KEY_FILE;
   if (webhookKeyPath !== undefined && env.GODSEYE_GITHUB_WEBHOOK_KEY !== undefined)
@@ -87,6 +86,9 @@ export function loadConfiguration(
     databaseUrl,
     /** Opt-in only: GODSEYE_JOBS_LOCAL_FIXTURES=enabled registers the simulated local handlers. */
     jobsLocalFixtures: env.GODSEYE_JOBS_LOCAL_FIXTURES === "enabled",
+    /** Every configured cell, each with exactly one engine (`native` or `inngest`). */
+    jobCells,
+    /** The Inngest subset of `jobCells`, kept for the Inngest-only composition paths. */
     inngestCells,
     jobsDetached,
     githubWebhookKey,

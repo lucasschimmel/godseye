@@ -4,11 +4,12 @@ import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { ApplicationError, openLocalApplication } from "@godseye/app-backend";
 import { ApplicationJobEnvelope, JobDefinition, JobRun } from "@godseye/contracts";
-import { createInngestCell, type JobHandlerContext } from "@godseye/core";
+import type { JobHandlerContext } from "@godseye/core";
 import { serve } from "@hono/node-server";
 import { z } from "zod";
 import { startNativeInngest } from "../../control-api/src/inngest-native.js";
-import { localStorageUri, WorkerSettings } from "./config.js";
+import { buildCellIntegration, type CellIntegration } from "./cell-integration.js";
+import { isNativeWorker, localStorageUri, WorkerSettings } from "./config.js";
 import { createRpcPeer, processRpcTransport, RpcError } from "./ipc.js";
 import {
   type ApplicationWorkerModule,
@@ -40,7 +41,7 @@ const Delivery = z
   .strict();
 let settings: WorkerSettings | undefined;
 let backend: Awaited<ReturnType<typeof openLocalApplication>> | undefined;
-let integration: ReturnType<typeof createInngestCell> | undefined;
+let integration: CellIntegration | undefined;
 let engine: Awaited<ReturnType<typeof startNativeInngest>> | undefined;
 let module: ApplicationWorkerModule = builtinWorker;
 const listeners: ReturnType<typeof serve>[] = [];
@@ -79,28 +80,17 @@ const peer = createRpcPeer(processRpcTransport(process), {
     if (method === "read-event")
       return (await backend.readJobEvent(z.string().uuid().parse(payload))) ?? null;
     if (method === "catalog") {
+      // Native cells have no external calendar: Foundation claims their cron fires itself.
+      if (isNativeWorker(settings)) throw new RpcError("METHOD_NOT_ALLOWED");
       const definitions = z.array(JobDefinition).max(500).parse(payload);
-      integration = buildIntegration(settings, backend.state.store.id, definitions);
+      integration = buildCellIntegration(settings, backend.state.store.id, definitions, call);
       return null;
     }
-    if (method === "engine-start") {
-      if (engine) throw new RpcError("ALREADY_STARTED");
-      const persistence = z
-        .object({ postgresUri: z.string(), redisUri: z.string() })
-        .strict()
-        .parse(payload);
-      localStorageUri(persistence.postgresUri, "postgresql:");
-      localStorageUri(persistence.redisUri, "redis:");
-      engine = await startNativeInngest({
-        cell: settings.cell,
-        directory: settings.engineDirectory,
-        sdkUrl: `http://127.0.0.1:${settings.cell.workerPort}/api/inngest`,
-        material: { event: settings.eventKey, signing: settings.signingKey },
-        persistence,
-        onFailure: fail,
-      });
-      pump = runBridge();
-      void pump.catch(fail);
+    if (method === "engine-start") return startEngine(settings, payload);
+    if (method === "bridge-start") {
+      if (!isNativeWorker(settings)) throw new RpcError("METHOD_NOT_ALLOWED");
+      z.null().parse(payload);
+      startBridge();
       return null;
     }
     if (method === "execute") return execute(Execution.parse(payload));
@@ -211,22 +201,14 @@ async function initialize(input: WorkerSettings) {
       },
     },
   });
-  integration = buildIntegration(input, backend.state.store.id, []);
-  for (const [fetch, port] of [
-    [
-      (request: Request) => {
-        if (!integration) throw new RpcError("NOT_READY");
-        return integration.app.fetch(request);
-      },
-      input.cell.workerPort,
-    ],
-    [backend.app.fetch, input.cell.applicationPort],
-  ] as const) {
-    const server = serve({ fetch, port, hostname: "127.0.0.1" });
-    listeners.push(server);
-    server.once("error", fail);
-    if (!server.listening) await once(server, "listening");
-  }
+  integration = buildCellIntegration(input, backend.state.store.id, [], call);
+  // A native cell serves only its application; an Inngest cell also serves its signed SDK worker.
+  if (!isNativeWorker(input))
+    await listen((request: Request) => {
+      if (!integration?.app) throw new RpcError("NOT_READY");
+      return integration.app.fetch(request);
+    }, input.cell.workerPort);
+  await listen(backend.app.fetch, input.cell.applicationPort);
   return {
     producerId: backend.state.store.id,
     handlers: [...module.handlers.keys()],
@@ -238,37 +220,40 @@ async function initialize(input: WorkerSettings) {
     })),
   };
 }
-function buildIntegration(
-  input: WorkerSettings,
-  producerId: string,
-  definitions: z.infer<typeof JobDefinition>[],
-) {
-  const call = (method: string, value: unknown) => peer.request(method, value);
-  const runs = (method: string, value: unknown) =>
-    call(method, value).then((raw) => z.array(JobRun).parse(raw));
-  return createInngestCell({
-    id: `ge-${input.cell.environmentId}`,
-    authority: {
-      projectId: input.cell.projectId,
-      environmentId: input.cell.environmentId,
-      producerId,
-    },
-    baseUrl: `http://127.0.0.1:${input.cell.enginePort}`,
-    sdkUrl: `http://127.0.0.1:${input.cell.workerPort}/api/inngest`,
-    eventKey: input.eventKey,
-    signingKey: input.signingKey,
-    cronDefinitions: definitions,
-    jobs: {
-      ingestApplicationEvent: (_authority, event) => runs("ingest", event),
-      applicationEventRuns: (_authority, event) => runs("runs", event),
-      applicationEventAccepted: (_authority, event) =>
-        call("accepted", event).then((raw) => z.boolean().parse(raw)),
-      applicationEventSettled: (_authority, event) =>
-        call("settled", event).then((raw) => z.boolean().parse(raw)),
-      triggerInngestCron: (_authority, definitionId, hash, eventId) =>
-        call("cron", { definitionId, hash, eventId }).then((raw) => JobRun.parse(raw)),
-    },
+function call(method: string, value: unknown) {
+  return peer.request(method, value);
+}
+async function listen(fetch: Parameters<typeof serve>[0]["fetch"], port: number) {
+  const server = serve({ fetch, port, hostname: "127.0.0.1" });
+  listeners.push(server);
+  server.once("error", fail);
+  if (!server.listening) await once(server, "listening");
+}
+function startBridge() {
+  if (pump) throw new RpcError("ALREADY_STARTED");
+  pump = runBridge();
+  void pump.catch(fail);
+}
+/** Inngest cells only: start the private engine on the supervisor-bound storage, then the bridge. */
+async function startEngine(current: WorkerSettings, payload: unknown) {
+  if (isNativeWorker(current)) throw new RpcError("METHOD_NOT_ALLOWED");
+  if (engine) throw new RpcError("ALREADY_STARTED");
+  const persistence = z
+    .object({ postgresUri: z.string(), redisUri: z.string() })
+    .strict()
+    .parse(payload);
+  localStorageUri(persistence.postgresUri, "postgresql:");
+  localStorageUri(persistence.redisUri, "redis:");
+  engine = await startNativeInngest({
+    cell: current.cell,
+    directory: current.engineDirectory,
+    sdkUrl: `http://127.0.0.1:${current.cell.workerPort}/api/inngest`,
+    material: { event: current.eventKey, signing: current.signingKey },
+    persistence,
+    onFailure: fail,
   });
+  startBridge();
+  return null;
 }
 async function execute(input: z.infer<typeof Execution>) {
   if (

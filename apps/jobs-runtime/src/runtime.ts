@@ -14,44 +14,78 @@ import {
 import { type Store, schema } from "@godseye/store";
 import { eq, sql } from "drizzle-orm";
 import { acquireInstance, privateDirectory } from "../../control-api/src/identity/runtime.js";
-import { type LocalInngestCell, parseInngestCells } from "../../control-api/src/inngest-config.js";
+import type { LocalInngestCell } from "../../control-api/src/inngest-config.js";
 import { openLocalInngestMaterial } from "../../control-api/src/inngest-native.js";
+import {
+  isInngestCell,
+  isNativeCell,
+  type LocalJobCell,
+} from "../../control-api/src/job-cells-config.js";
 import { createCellBroker } from "./broker.js";
 import { readCellDefinitions, reconcileCellCatalog } from "./catalog.js";
 import { startWorkerChild, type WorkerChild } from "./child.js";
-import { type ExternalStorage, validateExternalStorage } from "./config.js";
+import {
+  type ExternalStorage,
+  normalizeAutonomousCells,
+  validateExternalStorage,
+} from "./config.js";
+import { runNativeMaintenance } from "./maintenance.js";
+import {
+  type CellMaterial,
+  cellWorkerSettings,
+  type PreparedCell,
+  registerProxiedHandlers,
+  startCellEngine,
+} from "./runtime-cells.js";
 import { registerWorkerSenders } from "./senders.js";
 import { inspectWorkflowStorage } from "./storage.js";
 
+/** Platform maintenance: an independent Inngest cell (legacy shape) or the supervisor's own timer. */
+export type AutonomousPlatform =
+  | { engine?: "inngest"; cell: LocalInngestCell; storage: ExternalStorage }
+  | { engine: "native"; intervalMs?: number };
+const isInngestPlatform = (
+  platform: AutonomousPlatform | undefined,
+): platform is Extract<AutonomousPlatform, { cell: LocalInngestCell }> =>
+  !!platform && platform.engine !== "native";
 const reader = { id: "autonomous-job-supervisor", kind: "owner" as const, projectIds: [] };
+const environmentIds = (cells: LocalJobCell[], match: (cell: LocalJobCell) => boolean) =>
+  new Set(cells.filter(match).map((cell) => cell.environmentId));
 /** Independent trusted supervisor; application code and private payloads execute in cell children. */
 export async function prepareAutonomousJobs(options: {
   store: Store;
   rootDirectory: string;
   stateDirectory: string;
-  cells: LocalInngestCell[];
+  /** Cells without `engine` are legacy Inngest cells. */
+  cells: (LocalJobCell | LocalInngestCell)[];
+  /** Exactly one binding per Inngest cell (and Inngest platform); native cells take none. */
   storage: ExternalStorage[];
   workerModule?: string;
   controlDatabaseUrl?: string;
-  platform?: { cell: LocalInngestCell; storage: ExternalStorage };
+  platform?: AutonomousPlatform;
 }) {
   if (options.store.driver !== "postgres" || !options.store.lockRuntime)
     throw new Error("Autonomous workers require the shared PostgreSQL control journal");
-  const allCells = parseInngestCells(
-    JSON.stringify([...options.cells, ...(options.platform ? [options.platform.cell] : [])]),
-  );
+  const inngestPlatform = isInngestPlatform(options.platform) ? options.platform : undefined;
+  const allCells = normalizeAutonomousCells([
+    ...options.cells,
+    ...(inngestPlatform ? [inngestPlatform.cell] : []),
+  ]);
   const cells = allCells.slice(0, options.cells.length);
   if (!cells.length || (options.workerModule && !isAbsolute(options.workerModule)))
     throw new Error(
       "Explicit application cells and an absolute trusted worker module are required",
     );
-  const storage = validateExternalStorage(
-    [...options.storage, ...(options.platform ? [options.platform.storage] : [])],
-    options.controlDatabaseUrl,
-  );
+  const bindings = [...options.storage, ...(inngestPlatform ? [inngestPlatform.storage] : [])];
+  const storage = bindings.length
+    ? validateExternalStorage(bindings, options.controlDatabaseUrl)
+    : [];
+  const workflowCells = allCells.filter(isInngestCell);
+  /** Application cells whose cron catalog is mirrored into an Inngest SDK worker. */
+  const catalogCells = cells.filter(isInngestCell);
   if (
-    storage.length !== allCells.length ||
-    allCells.some(
+    storage.length !== workflowCells.length ||
+    workflowCells.some(
       (cell) =>
         !storage.some(
           (binding) =>
@@ -79,24 +113,12 @@ export async function prepareAutonomousJobs(options: {
     throw error;
   }
   const pumps: Promise<void>[] = [];
+  // Shared by reference with the job engine: child-reported handlers become schedulable here.
   const handlers = new Map<string, JobHandler>();
   const senders = new Map<string, OutboxSender>();
-  const prepared: {
-    config: LocalInngestCell;
-    settings: NonNullable<Awaited<ReturnType<typeof backendConfiguration>>["configuration"]>;
-    directory: string;
-    material: Awaited<ReturnType<typeof openLocalInngestMaterial>>;
-    broker: ReturnType<typeof createCellBroker>;
-    worker?: WorkerChild;
-    catalog?: string;
-  }[] = [];
+  const prepared: PreparedCell[] = [];
   let platform:
-    | {
-        config: LocalInngestCell;
-        directory: string;
-        material: Awaited<ReturnType<typeof openLocalInngestMaterial>>;
-        worker?: WorkerChild;
-      }
+    | { config: LocalInngestCell; directory: string; material: CellMaterial; worker?: WorkerChild }
     | undefined;
   let started = false,
     closing: Promise<void> | undefined;
@@ -109,7 +131,9 @@ export async function prepareAutonomousJobs(options: {
       handlers,
       senders,
       managedEnvironmentIds: new Set(cells.map((cell) => cell.environmentId)),
-      inngestEnvironmentIds: new Set(cells.map((cell) => cell.environmentId)),
+      // Each cell has exactly one calendar: Inngest cron functions, or the Foundation cron claim.
+      inngestEnvironmentIds: environmentIds(cells, isInngestCell),
+      nativeEnvironmentIds: environmentIds(cells, isNativeCell),
       applicationEventLoader: async (authority, id) => {
         const cell = prepared.find(
           ({ config, worker }) =>
@@ -159,18 +183,15 @@ export async function prepareAutonomousJobs(options: {
       );
       if (configuration.state !== "prepared" || !configuration.configuration?.enabled)
         throw new Error("Enable and confirm current backend settings before autonomous connection");
-      const directory = resolve(
-        options.stateDirectory,
-        "inngest",
-        config.projectId,
-        config.environmentId,
-      );
-      const material = await openLocalInngestMaterial(directory);
+      // Native cells hold no engine state or keys; only Inngest cells open private material.
+      const directory = isInngestCell(config)
+        ? resolve(options.stateDirectory, "inngest", config.projectId, config.environmentId)
+        : undefined;
+      const material = directory ? await openLocalInngestMaterial(directory) : undefined;
       prepared.push({
         config,
         settings: configuration.configuration,
-        directory,
-        material,
+        ...(directory && material ? { directory, material } : {}),
         broker: createCellBroker(
           options.store,
           config,
@@ -179,9 +200,11 @@ export async function prepareAutonomousJobs(options: {
         ),
       });
     }
-    const material = prepared.flatMap((cell) => [cell.material.event, cell.material.signing]);
-    if (options.platform) {
-      const config = options.platform.cell;
+    const material = prepared.flatMap((cell) =>
+      cell.material ? [cell.material.event, cell.material.signing] : [],
+    );
+    if (inngestPlatform) {
+      const config = inngestPlatform.cell;
       const [existing] = await options.store.db
         .select()
         .from(schema.projects)
@@ -202,6 +225,12 @@ export async function prepareAutonomousJobs(options: {
     infrastructure,
     cells: prepared.map((cell) => ({ ...cell.config })),
     platform: platform ? { ...platform.config } : null,
+    /** Who reconciles expired Foundation leases: the platform Inngest cron, the supervisor, or none. */
+    maintenance: inngestPlatform
+      ? ("inngest" as const)
+      : options.platform
+        ? ("native" as const)
+        : ("none" as const),
     async start(input: { signal: AbortSignal; onFailure(): void }) {
       if (started || closing) throw new Error("Autonomous runtime may start exactly once");
       started = true;
@@ -244,30 +273,10 @@ export async function prepareAutonomousJobs(options: {
             throw new Error("Independent cell Redis bindings resolve to the same instance");
           identities.add(proof.redisInstanceId);
         }
-        const definitions = await readCellDefinitions(options.store, cells);
+        const definitions = await readCellDefinitions(options.store, catalogCells);
         for (const cell of prepared) {
           cell.worker = await startWorkerChild(
-            {
-              cell: cell.config,
-              directory: resolve(
-                options.rootDirectory,
-                "applications",
-                cell.config.projectId,
-                cell.config.environmentId,
-              ),
-              engineDirectory: join(cell.directory, "engine"),
-              eventKey: cell.material.event,
-              signingKey: cell.material.signing,
-              ...(options.workerModule ? { workerModule: options.workerModule } : {}),
-              settings: {
-                allowedOrigins: cell.settings.allowedOrigins,
-                registrationEnabled: cell.settings.registrationEnabled,
-                maxFileMiB: cell.settings.maxFileMiB,
-                storageMiB: cell.settings.storageMiB,
-                maxFiles: cell.settings.maxFiles,
-                eventRetention: cell.settings.eventRetention,
-              },
-            },
+            cellWorkerSettings(cell, options.rootDirectory, options.workerModule),
             { onRequest: cell.broker.onRequest, onFailure: fail },
           );
           cell.broker.bind(infrastructure, cell.worker);
@@ -283,41 +292,13 @@ export async function prepareAutonomousJobs(options: {
               set: descriptor,
             });
           });
-          for (const name of cell.worker.handlers)
-            if (!handlers.has(name))
-              handlers.set(name, {
-                execute: (context) => {
-                  const target = prepared.find(
-                    ({ config }) =>
-                      config.projectId === context.projectId &&
-                      config.environmentId === context.environmentId,
-                  );
-                  if (!target) throw new Error("Handler does not belong to a managed cell");
-                  return target.broker.execute(context);
-                },
-                reconcile: (context) => {
-                  const target = prepared.find(
-                    ({ config }) =>
-                      config.projectId === context.projectId &&
-                      config.environmentId === context.environmentId,
-                  );
-                  if (!target) throw new Error("Probe does not belong to a managed cell");
-                  return target.broker.execute(context, true);
-                },
-              });
+          registerProxiedHandlers(cell.worker.handlers, prepared, handlers);
           registerWorkerSenders(cell, prepared, senders);
           await reconcileCellCatalog(cell, definitions, false);
-          const binding = storage.find(
-            (entry) => entry.environmentId === cell.config.environmentId,
-          );
-          if (!binding) throw new Error("Private workflow storage binding disappeared");
-          await cell.worker.peer.request("engine-start", {
-            postgresUri: binding.postgresUri,
-            redisUri: binding.redisUri,
-          });
+          await startCellEngine(cell, storage);
           if (abort.signal.aborted || failed) throw new Error("Autonomous startup was cancelled");
         }
-        if (platform && options.platform) {
+        if (platform && inngestPlatform) {
           const target = platform;
           target.worker = await startWorkerChild(
             {
@@ -350,10 +331,18 @@ export async function prepareAutonomousJobs(options: {
             },
           );
           await target.worker.peer.request("engine-start", {
-            postgresUri: options.platform.storage.postgresUri,
-            redisUri: options.platform.storage.redisUri,
+            postgresUri: inngestPlatform.storage.postgresUri,
+            redisUri: inngestPlatform.storage.redisUri,
           });
         }
+        if (options.platform?.engine === "native")
+          pumps.push(
+            runNativeMaintenance({
+              signal: abort.signal,
+              intervalMs: options.platform.intervalMs,
+              reconcile: () => infrastructure.foundation.reconcileExpired(),
+            }),
+          );
         pumps.push(
           runFoundationWorker(infrastructure.foundation, {
             workerId: `jobs-supervisor-${process.pid}`,
@@ -361,19 +350,20 @@ export async function prepareAutonomousJobs(options: {
           }),
         );
         pumps.push(runJobScheduler(infrastructure.jobs, { signal: abort.signal }));
-        pumps.push(
-          (async () => {
-            while (!abort.signal.aborted) {
-              const definitions = await readCellDefinitions(options.store, cells);
-              for (const cell of prepared) await reconcileCellCatalog(cell, definitions, true);
-              try {
-                await wait(1000, undefined, { signal: abort.signal });
-              } catch (error) {
-                if (!(error instanceof Error && error.name === "AbortError")) throw error;
+        if (catalogCells.length)
+          pumps.push(
+            (async () => {
+              while (!abort.signal.aborted) {
+                const definitions = await readCellDefinitions(options.store, catalogCells);
+                for (const cell of prepared) await reconcileCellCatalog(cell, definitions, true);
+                try {
+                  await wait(1000, undefined, { signal: abort.signal });
+                } catch (error) {
+                  if (!(error instanceof Error && error.name === "AbortError")) throw error;
+                }
               }
-            }
-          })(),
-        );
+            })(),
+          );
         for (const pump of pumps) void pump.catch(fail);
       } catch (error) {
         await close();

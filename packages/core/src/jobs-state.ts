@@ -90,6 +90,7 @@ export interface JobState {
   aborts: Map<string, AbortController>;
   outboxCalls: Set<string>;
   inngestEnvironmentIds: ReadonlySet<string>;
+  nativeEnvironmentIds: ReadonlySet<string>;
   applicationEventLoader?: import("./jobs.js").JobOptions["applicationEventLoader"];
   applicationPayloadLoads: Map<string, Promise<unknown>>;
 }

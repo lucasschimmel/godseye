@@ -2,11 +2,12 @@ import type { JobDefinitionView } from "@godseye/contracts";
 import { definitionView } from "@godseye/core";
 import { type Store, schema } from "@godseye/store";
 import { and, eq } from "drizzle-orm";
-import type { LocalInngestCell } from "../../control-api/src/inngest-config.js";
+import { isNativeCell, type LocalJobCell } from "../../control-api/src/job-cells-config.js";
 import type { WorkerChild } from "./child.js";
 
+type CellScope = Pick<LocalJobCell, "projectId" | "environmentId">;
 /** Scoped finite catalog; overflow refuses registration instead of silently omitting accepted jobs. */
-export async function readCellDefinitions(store: Store, cells: LocalInngestCell[]) {
+export async function readCellDefinitions(store: Store, cells: CellScope[]) {
   const definitions: JobDefinitionView[] = [];
   for (const cell of cells) {
     const rows = await store.db
@@ -26,11 +27,16 @@ export async function readCellDefinitions(store: Store, cells: LocalInngestCell[
   }
   return definitions;
 }
+/**
+ * Mirrors an Inngest cell's cron catalog into its signed SDK worker. Native cells have no external
+ * calendar (the Foundation scheduler claims their fires), so nothing is sent or registered.
+ */
 export async function reconcileCellCatalog(
-  cell: { config: LocalInngestCell; worker?: WorkerChild; catalog?: string },
+  cell: { config: LocalJobCell; worker?: WorkerChild; catalog?: string },
   definitions: JobDefinitionView[],
   register: boolean,
 ) {
+  if (isNativeCell(cell.config)) return false;
   const catalog = definitions.filter(
     (definition) =>
       definition.projectId === cell.config.projectId &&

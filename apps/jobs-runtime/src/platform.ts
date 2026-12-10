@@ -5,10 +5,10 @@ import { Inngest, NonRetriableError } from "inngest";
 import { serve } from "inngest/hono";
 import { z } from "zod";
 import { startNativeInngest } from "../../control-api/src/inngest-native.js";
-import { localStorageUri, WorkerSettings } from "./config.js";
+import { InngestWorkerSettings, localStorageUri } from "./config.js";
 import { createRpcPeer, processRpcTransport, RpcError } from "./ipc.js";
 
-let settings: WorkerSettings | undefined;
+let settings: InngestWorkerSettings | undefined;
 let listener: ReturnType<typeof listen> | undefined;
 let native: Awaited<ReturnType<typeof startNativeInngest>> | undefined;
 let closing: Promise<void> | undefined;
@@ -37,7 +37,7 @@ const peer = createRpcPeer(processRpcTransport(process), {
   async onRequest(method, raw) {
     if (method === "initialize") {
       if (settings || closing) throw new RpcError("ALREADY_STARTED");
-      settings = WorkerSettings.parse(raw);
+      settings = InngestWorkerSettings.parse(raw);
       const sdkUrl = `http://127.0.0.1:${settings.cell.workerPort}/api/inngest`;
       const client = new Inngest({
         id: "godseye-platform",

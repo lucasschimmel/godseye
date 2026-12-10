@@ -49,7 +49,7 @@ import { SECURITY_HTTP_ENDPOINTS } from "./security-endpoints.js";
 import { USAGE_HTTP_ENDPOINTS } from "./usage-endpoints.js";
 import { WATCH_HTTP_ENDPOINTS } from "./watches-endpoints.js";
 
-export const CONTROL_API_VERSION = "1.27.0" as const;
+export const CONTROL_API_VERSION = "1.28.0" as const;
 export const CONTROL_API_HEADER = "x-godseye-api-version" as const;
 export interface ControlEndpoint {
   method: "GET" | "POST" | "PUT";

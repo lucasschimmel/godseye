@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Native job engine (ADR-030)
+
+- Each job cell selects an engine: `native` or `inngest`. Native cells need no workflow server, keys, Redis or workflow database. Foundation claims their cron fires and the cell's bridge admits application events directly, acknowledging the source only against the durable admission receipt.
+- `GODSEYE_JOB_CELLS` configures cells per engine. The legacy `GODSEYE_INNGEST_CELLS` still means Inngest for every entry. Setting both is refused.
+- Control API `1.28.0` adds the engine state `local_native`. The console labels native cells and keeps manual triggers enabled for them.
+
 ### Boards hosting (prepared, not executed)
 
 - `p21-install-boards.sh` hosts `apps/boards` on the pro guest: its own system user and sandboxed unit (`vite preview`, `NODE_ENV=production`, loopback only), a `godseye_boards` database on the backed-up control cluster with a nightly logical dump, a root-only env file for the auth secret and database URL, and a Caddy site with unbuffered server-sent events on `/api/boards/*/events`. Defaults: `boards.godseye.lucasschimmel.fr`, WireGuard-only with a DNS-01 certificate, self-registration closed.
