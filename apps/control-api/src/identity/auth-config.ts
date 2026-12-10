@@ -4,7 +4,15 @@ import { passkey } from "@better-auth/passkey";
 import { schema } from "@godseye/store";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { type IdentityState, OWNER_DEFAULTS, requireFresh, ticketIdentifier } from "./shared.js";
+import { eq } from "drizzle-orm";
+import { activePrincipal } from "./principals.js";
+import {
+  type IdentityState,
+  invitationIdentifier,
+  OWNER_DEFAULTS,
+  requireFresh,
+  ticketIdentifier,
+} from "./shared.js";
 
 /**
  * Everything browser-facing derives from the single owner origin: the WebAuthn relying party and the
@@ -22,10 +30,46 @@ export function ownerOriginSettings(origin: string) {
   };
 }
 
-/** Built once per store. The pre-created fixed identity is the only authentication principal. */
+/** A session-bound actor for the fresh-authentication check of an active console account. */
+function freshnessActor(userId: string, session: { id: string; createdAt: Date }) {
+  return {
+    id: userId,
+    kind: "owner" as const,
+    projectIds: [],
+    sessionId: session.id,
+    authenticatedAt: session.createdAt.toISOString(),
+  };
+}
+
+/**
+ * Built once per store. Accounts are never created through Better Auth: the owner is pre-created
+ * locally and other accounts by an administrator. A ticket (owner enrollment or account invitation)
+ * or a fresh session of the same active account is the only registration authority.
+ */
 export function buildOwnerAuth(state: IdentityState) {
   const settings = ownerOriginSettings(state.options.origin);
-  const fixedOwner = { id: state.ownerId, kind: "owner" as const, projectIds: [] };
+  const active = (userId: string) => activePrincipal(state.store.fullDb, state, userId);
+  const enrolled = async (userId: string) =>
+    (
+      await state.store.fullDb
+        .select({ id: schema.ownerPasskey.id })
+        .from(schema.ownerPasskey)
+        .where(eq(schema.ownerPasskey.userId, userId))
+        .limit(1)
+    ).length > 0;
+  /** The ticket for `context`: the owner enrollment first, then an account invitation. */
+  async function findTicket(
+    adapter: {
+      findVerificationValue: (id: string) => Promise<{ value: string; expiresAt: Date } | null>;
+    },
+    context: string,
+  ) {
+    for (const identifier of [ticketIdentifier(context), invitationIdentifier(context)]) {
+      const ticket = await adapter.findVerificationValue(identifier);
+      if (ticket) return { identifier, ticket };
+    }
+    return null;
+  }
   return betterAuth({
     baseURL: state.options.origin,
     basePath: OWNER_DEFAULTS.authPath,
@@ -59,11 +103,11 @@ export function buildOwnerAuth(state: IdentityState) {
       user: { create: { before: async () => false } },
       session: {
         create: {
-          before: async (session) => {
-            if (session.userId !== state.ownerId)
-              throw new APIError("FORBIDDEN", { message: "Owner identity is required" });
-            return { data: session };
-          },
+          // No database read here: registration creates its session inside Better Auth's
+          // transaction. Account state is checked before each ceremony instead (sign-in
+          // verification, registration options, the registration session hook below) and again
+          // on every API request.
+          before: async (session) => ({ data: session }),
         },
       },
     },
@@ -76,16 +120,9 @@ export function buildOwnerAuth(state: IdentityState) {
         );
         const session = signed ? await ctx.context.internalAdapter.findSession(signed) : null;
         if (session) {
-          if (session.user.id !== state.ownerId || session.session.expiresAt <= state.now())
+          if (session.session.expiresAt <= state.now() || !(await active(session.user.id)))
             throw new APIError("UNAUTHORIZED");
-          requireFresh(
-            {
-              ...fixedOwner,
-              sessionId: session.session.id,
-              authenticatedAt: session.session.createdAt.toISOString(),
-            },
-            state.now(),
-          );
+          requireFresh(freshnessActor(session.user.id, session.session), state.now());
         }
         if (ctx.path === "/passkey/verify-registration" && ctx.body?.createSession !== true) {
           throw new APIError("BAD_REQUEST", {
@@ -105,23 +142,35 @@ export function buildOwnerAuth(state: IdentityState) {
           resolveUser: async ({ ctx, context }) => {
             if (!context || !/^[A-Za-z0-9_-]{43}$/.test(context))
               throw new APIError("UNAUTHORIZED", { message: "Enrollment authority is required" });
-            const ticket = await ctx.context.internalAdapter.findVerificationValue(
-              ticketIdentifier(context),
-            );
-            if (!ticket || ticket.value !== state.ownerId || ticket.expiresAt <= state.now())
+            const found = await findTicket(ctx.context.internalAdapter, context);
+            const principal = found ? await active(found.ticket.value) : null;
+            if (!found || !principal || found.ticket.expiresAt <= state.now())
               throw new APIError("UNAUTHORIZED", {
                 message: "Enrollment authority is invalid or expired",
               });
-            return { id: state.ownerId, name: "Propriétaire" };
+            // An owner-enrollment ticket can only ever enroll the owner, an invitation never can.
+            if ((principal.role === "owner") !== found.identifier.startsWith("owner-enrollment:"))
+              throw new APIError("UNAUTHORIZED", {
+                message: "Enrollment authority is invalid or expired",
+              });
+            // An invitation activates a new account; it never adds a key to an enrolled one.
+            if (principal.role !== "owner" && (await enrolled(principal.id)))
+              throw new APIError("UNAUTHORIZED", {
+                message: "Enrollment authority is invalid or expired",
+              });
+            return { id: principal.id, name: principal.name };
           },
+          // Runs inside the registration transaction: only transaction-bound adapter reads here.
+          // Suspension and removal delete the account's tickets and sessions, so a stale ceremony
+          // cannot complete for a disabled account.
           afterVerification: async ({ ctx, context, user }) => {
-            if (user.id !== state.ownerId) throw new APIError("FORBIDDEN");
             if (context) {
               // This consumption joins Better Auth's registration transaction; failure rolls back the passkey and session too.
-              const ticket = await ctx.context.internalAdapter.consumeVerificationValue(
-                ticketIdentifier(context),
-              );
-              if (!ticket || ticket.value !== state.ownerId || ticket.expiresAt <= state.now())
+              const found = await findTicket(ctx.context.internalAdapter, context);
+              const ticket = found
+                ? await ctx.context.internalAdapter.consumeVerificationValue(found.identifier)
+                : null;
+              if (!ticket || ticket.value !== user.id || ticket.expiresAt <= state.now())
                 throw new APIError("UNAUTHORIZED", {
                   message: "Enrollment authority is invalid or expired",
                 });
@@ -132,17 +181,24 @@ export function buildOwnerAuth(state: IdentityState) {
               );
               const session = signed ? await ctx.context.internalAdapter.findSession(signed) : null;
               requireFresh(
-                session?.user.id === state.ownerId
-                  ? {
-                      ...fixedOwner,
-                      sessionId: session.session.id,
-                      authenticatedAt: session.session.createdAt.toISOString(),
-                    }
-                  : null,
+                session?.user.id === user.id ? freshnessActor(user.id, session.session) : null,
                 state.now(),
               );
             }
-            return { userId: state.ownerId };
+            return { userId: user.id };
+          },
+        },
+        authentication: {
+          // Outside any transaction, before the session exists: suspended accounts cannot sign in.
+          afterVerification: async ({ clientData }) => {
+            const [key] = await state.store.fullDb
+              .select({ userId: schema.ownerPasskey.userId })
+              .from(schema.ownerPasskey)
+              .where(eq(schema.ownerPasskey.credentialID, String(clientData.id)));
+            if (!key || !(await active(key.userId)))
+              throw new APIError("FORBIDDEN", {
+                message: "An active console account is required",
+              });
           },
         },
       }),

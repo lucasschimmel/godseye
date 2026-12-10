@@ -25,6 +25,7 @@ import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { registerAccessRoutes } from "./access-routes.js";
+import { registerAccountRoutes } from "./account-routes.js";
 import { assertLoopbackAdministration } from "./admin-guard.js";
 import { registerAgentChatRoutes } from "./agent-chat-routes.js";
 import { registerAgentChatTransport } from "./agent-chat-transport.js";
@@ -37,6 +38,7 @@ import { registerDatabaseRoutes } from "./database-routes.js";
 import { registerDeliveryRoutes } from "./delivery-routes.js";
 import { DOMAIN_ASK_PATH, registerDomainRoutes } from "./domain-routes.js";
 import { registerFoundationRoutes } from "./foundation-routes.js";
+import { authorizeRequest } from "./identity/authorization.js";
 import type { OwnerIdentity } from "./identity/index.js";
 import { registerInfrastructureRoutes } from "./infra-routes.js";
 import { registerJobsRoutes } from "./jobs-routes.js";
@@ -163,6 +165,8 @@ export function createApp(
     return identity.exclusive(async () => {
       const actor = await identity.actor(c.req.raw.headers);
       if (!actor) throw new DomainError("UNAUTHENTICATED", "Owner authentication is required", 401);
+      // Members reach only their allowlisted project endpoints; everything else is refused here.
+      authorizeRequest(actor, c.req.method, c.req.path);
       c.set("actor", actor);
       const endpoint = findControlEndpoint(c.req.method, c.req.path);
       if (
@@ -294,6 +298,7 @@ export function createApp(
   );
   registerFoundationRoutes(app, engine);
   registerAccessRoutes(app, broker);
+  registerAccountRoutes(app, identity);
   registerInfrastructureRoutes(app, infrastructure);
   registerServerObservationRoutes(app, serverObserver);
   registerPlatformBuildsRoutes(app, platformBuilds);

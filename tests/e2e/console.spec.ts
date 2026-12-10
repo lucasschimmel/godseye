@@ -15,9 +15,7 @@ test("T-AC-01 manages owner passkeys and signs out of the private console", asyn
     .getByRole("link", { name: "Réglages", exact: true })
     .click();
   await expect(page.getByRole("heading", { name: "Réglages", level: 1 })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Accès propriétaire", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mon compte", exact: true })).toBeVisible();
   const keyPanel = page
     .getByRole("heading", { name: "Clés d’accès", exact: true })
     .locator("xpath=ancestor::section[1]");

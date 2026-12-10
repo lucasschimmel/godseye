@@ -4,13 +4,14 @@ import type {
   OwnerAuthenticatedView,
   ServerObservationView,
 } from "@godseye/contracts";
+import { ACCOUNT_ROLE_LABEL } from "@godseye/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Fingerprint, PenTool, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { resource } from "@/lib/api";
 import { boardsUrl } from "@/lib/boards-link";
-import { NAV_GROUPS, type NavItem, type NavKey, SETTINGS_ITEM } from "@/lib/navigation";
+import { type NavItem, type NavKey, navGroupsFor, SETTINGS_ITEM } from "@/lib/navigation";
 import {
   cpuLoadPercent,
   memoryUsedPercent,
@@ -106,16 +107,21 @@ export function Rail({
   open: boolean;
   onSearch: () => void;
 }) {
+  // Member accounts have no platform authority: no platform polling, no host or Hermes widgets.
+  const platform = owner.access.platform;
   const server = useQuery({
     ...resource<ServerObservationView>("server-observation", "/infrastructure/server"),
+    enabled: platform,
     refetchInterval: 60_000,
   });
   const operational = useQuery({
     ...resource<OperationalOverviewView>("operational-overview", "/overview/operational"),
+    enabled: platform,
     refetchInterval: 30_000,
   });
   const agents = useQuery({
     ...resource<AgentOverviewView>("agents", "/agents"),
+    enabled: platform,
     refetchInterval: 15_000,
   });
   const running = (agents.data?.tasks ?? []).filter((task) => ACTIVE_TASK_STATES.has(task.state));
@@ -149,14 +155,14 @@ export function Rail({
           G.O.D.S.E.Y.E<small>plan de contrôle privé</small>
         </span>
       </Link>
-      <HostCard server={server.data} />
+      {platform && <HostCard server={server.data} />}
       <button type="button" className="rail-search" onClick={onSearch}>
         <Search size={14} />
         <span>Rechercher, agir…</span>
         <kbd>Ctrl K</kbd>
       </button>
       <nav className="rail-nav" aria-label="Navigation principale">
-        {NAV_GROUPS.map((group) => (
+        {navGroupsFor(platform).map((group) => (
           <div key={group.label}>
             <p className="nav-group">{group.label}</p>
             {group.items.map((item) => (
@@ -188,10 +194,11 @@ export function Rail({
         <NavLink item={SETTINGS_ITEM} badge={null} />
         <div className="owner-card">
           <Ring pct={sessionPct} size={34} hot={sessionPct < 15} label="Session restante">
-            {owner.owner.name.slice(0, 2).toLocaleUpperCase("fr")}
+            {owner.account.name.slice(0, 2).toLocaleUpperCase("fr")}
           </Ring>
           <div>
-            <b>{owner.owner.name}</b>
+            <b>{owner.account.name}</b>
+            <small className="owner-role">{ACCOUNT_ROLE_LABEL[owner.account.role]}</small>
             <small>
               <Fingerprint size={11} />
               session ouverte {relativeTime(owner.session.createdAt)}

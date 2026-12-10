@@ -130,8 +130,9 @@ export class ProjectDomainEngine {
   }
 
   async list(actor: Actor, projectId: string): Promise<ProjectDomainListView> {
-    assertOwner(actor);
-    await loadProject(this.store.db, actor, projectId);
+    // Service identities never read domains; members read only their granted projects.
+    if (actor.kind === "service") assertOwner(actor);
+    await loadProject(this.store.db, actor, projectId, "read");
     const rows = await this.store.db
       .select()
       .from(schema.projectDomains)

@@ -81,7 +81,15 @@ export * from "./inngest.js";
 export * from "./jobs.js";
 export { appendAudit, existingRequest, fingerprint, verifyAudit, write } from "./journal.js";
 export * from "./platform-builds.js";
-export { type Actor, assertProjectAccess, assertTransition } from "./policy.js";
+export {
+  type Actor,
+  assertProjectAccess,
+  assertProjectRead,
+  assertProjectWrite,
+  assertTransition,
+  type ConsoleRole,
+  type ProjectRole,
+} from "./policy.js";
 export * from "./recovery.js";
 export * from "./recovery-server-transport.js";
 export * from "./server-observer.js";

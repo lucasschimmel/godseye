@@ -2,10 +2,17 @@ import { write } from "@godseye/core";
 import { type Store, schema } from "@godseye/store";
 import { eq } from "drizzle-orm";
 import { parsePublicOrigin } from "../server-config.js";
+import { createAccountAdministration } from "./accounts.js";
 import { buildOwnerAuth } from "./auth-config.js";
 import { flushIdentityEvents, prepareEnrollment, reserveOwner } from "./enrollment.js";
 import { consumeLocalProof } from "./local-admin.js";
-import { ownerActor, ownerSession, revokeIdentityObject, securityOverview } from "./security.js";
+import { principalAccess } from "./principals.js";
+import {
+  consoleActor,
+  consoleSession,
+  revokeIdentityObject,
+  securityOverview,
+} from "./security.js";
 import {
   type IdentityOptions,
   type IdentityState,
@@ -57,21 +64,28 @@ export async function createOwnerIdentity(store: Store, options: IdentityOptions
     auth,
     ownerId: state.ownerId,
     exclusive,
-    actor: (headers: Headers) => ownerActor(auth, state, headers),
+    actor: (headers: Headers) => consoleActor(auth, state, headers),
+    accounts: createAccountAdministration(state),
     async status(headers: Headers): Promise<OwnerStatus> {
       const [passkey] = await store.db
         .select()
         .from(schema.ownerPasskey)
         .where(eq(schema.ownerPasskey.userId, state.ownerId))
         .limit(1);
-      const session = await ownerSession(auth, state, headers);
+      const session = await consoleSession(auth, state, headers);
       return {
         authenticated: !!session,
         configured: !!passkey,
         origin: options.origin,
         ...(session
           ? {
-              owner: { id: state.ownerId, name: session.user.name },
+              owner: { id: session.principal.id, name: session.principal.name },
+              account: {
+                id: session.principal.id,
+                name: session.principal.name,
+                role: session.principal.role,
+              },
+              access: principalAccess(session.principal),
               session: {
                 id: session.session.id,
                 createdAt: session.session.createdAt.toISOString(),

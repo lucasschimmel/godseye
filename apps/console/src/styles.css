@@ -13,6 +13,7 @@
 @import "./styles/environments.css";
 @import "./styles/features.css";
 @import "./styles/owner.css";
+@import "./styles/accounts.css";
 @import "./styles/responsive-desktop.css";
 @import "./styles/responsive-tablet.css";
 @import "./styles/responsive-mobile.css";

@@ -1,8 +1,13 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { appendAudit, DomainError, write } from "@godseye/core";
 import { schema } from "@godseye/store";
-import { eq, like } from "drizzle-orm";
-import { type IdentityState, OWNER_DEFAULTS, ticketIdentifier } from "./shared.js";
+import { eq, like, notLike } from "drizzle-orm";
+import {
+  type IdentityState,
+  INVITATION_PREFIX,
+  OWNER_DEFAULTS,
+  ticketIdentifier,
+} from "./shared.js";
 
 export async function reserveOwner(store: IdentityState["store"]) {
   return write(store, async (tx) => {
@@ -36,8 +41,11 @@ export async function prepareEnrollment(state: IdentityState, intent: "setup" | 
     if (intent === "recover") {
       await tx.delete(schema.ownerSession).where(eq(schema.ownerSession.userId, state.ownerId));
       await tx.delete(schema.ownerPasskey).where(eq(schema.ownerPasskey.userId, state.ownerId));
-      // Outstanding challenges from the old authority cannot complete after recovery.
-      await tx.delete(schema.ownerVerification);
+      // Outstanding challenges from the old authority cannot complete after recovery. Pending
+      // invitations of other accounts are not owner authority and stay valid.
+      await tx
+        .delete(schema.ownerVerification)
+        .where(notLike(schema.ownerVerification.identifier, `${INVITATION_PREFIX}%`));
     } else
       await tx
         .delete(schema.ownerVerification)

@@ -8,6 +8,15 @@
 - `p21-boards-signup-window.sh` opens a self-closing sign-up window; `p21-check-boards.sh` checks TLS, exposure, sign-up policy, sign-in and the live stream through the edge; `bun run test:e2e:boards-hosted` runs the browser journey against the hosted instance.
 - The edge Caddyfile imports root-owned static sites from `sites.d/`; the pro guest firewall lets the edge reach Boards on `172.30.0.1:4500`; platform deploys rebuild and restart Boards where it is installed. Procedure: [Boards hosting](docs/operations/boards-hosting.md).
 
+### Console accounts and per-project access (ADR-029)
+
+- Roles: _Propriétaire_ (unique, local recovery), _Administrateur_ (whole platform, manages members) and _Membre_ (granted projects only, as _Lecture_ or _Contribution_).
+- _Réglages › Comptes et accès_: invite a person, choose role and projects, copy the one-time activation link (72 h, registers their own passkey), edit, reissue or reset access after a lost key, suspend, reactivate, delete. Every action needs a fresh passkey confirmation and is audited (`account.*`).
+- Each project has an _Accès_ tab to grant or remove members. Members get a reduced console (projects and their own account); project tabs, the rail, the command palette and shortcuts follow the role.
+- _Réglages › Mon compte_ replaces _Accès propriétaire_ and adds the display name.
+- API: members are checked against an explicit route allowlist (403 elsewhere); suspended accounts cannot sign in and lose their sessions.
+- Control API `1.27.0`: `GET/POST /accounts`, `PUT /accounts/:id`, `POST /accounts/:id/{invitation,suspend,reactivate,remove}`, `PUT /owner/profile`; authenticated `/owner/status` adds `account` and `access`. Migration `0036_console_accounts`.
+
 ### Hermes navigation
 
 - The CVE archive moves from the main Hermes bar to a sub-section of _Sécurité_ (_Constats_ / _Archive CVE_). `/hermes?vue=archive` links and CVE dossier links keep working.
