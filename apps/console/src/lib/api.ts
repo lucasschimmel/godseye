@@ -103,6 +103,7 @@ const messages: Record<string, string> = {
   ACCOUNT_SUSPENDED: "Ce compte est suspendu. Réactivez-le d’abord.",
   PROJECT_NOT_FOUND: "Un des projets attribués n’existe plus. Actualisez la liste.",
   IDEMPOTENCY_CONFLICT: "Cette demande a déjà été utilisée avec d’autres paramètres.",
+  JENKINS_REFUSED: "Jenkins n’a pas accepté la demande de build. Consultez Jenkins puis réessayez.",
 };
 
 /** A refused API call; `code` is the stable server error code (for example STEP_UP_REQUIRED). */

@@ -124,7 +124,10 @@ import {
   type OverviewResponse,
   type OwnerSecurityView,
   type OwnerStatusView,
+  type PlatformBuildDetailView,
+  type PlatformBuildInsightsView,
   type PlatformBuildsView,
+  type PlatformBuildTriggerView,
   type PrepareDatabaseInput,
   type PrepareInfrastructureInput,
   type ProjectDTO,
@@ -138,6 +141,7 @@ import {
   type ServiceIdentity,
   type SetAdmissionInput,
   type SubmitInventoryInput,
+  type TriggerPlatformBuildInput,
   type UpdateAgentControls,
   type UpdateEnvironmentInput,
   type UpdateFindingInput,
@@ -459,6 +463,20 @@ export function createControlClient(options: ControlClientOptions = {}) {
       request<InfrastructureHeadroomView>("GET", "/infrastructure/headroom"),
     serverObservation: () => request<ServerObservationView>("GET", "/infrastructure/server"),
     platformBuilds: () => request<PlatformBuildsView>("GET", "/infrastructure/jenkins"),
+    platformBuildInsights: () =>
+      request<PlatformBuildInsightsView>("GET", "/infrastructure/jenkins/insights"),
+    platformBuildDetail: (job: string, number: number) =>
+      request<PlatformBuildDetailView>(
+        "GET",
+        `/infrastructure/jenkins/jobs/${encodeURIComponent(job)}/builds/${number}`,
+      ),
+    triggerPlatformBuild: (job: string, input: TriggerPlatformBuildInput, key: string) =>
+      request<PlatformBuildTriggerView>(
+        "POST",
+        `/infrastructure/jenkins/jobs/${encodeURIComponent(job)}/builds`,
+        input,
+        key,
+      ),
     setInfrastructureAdmission: (input: SetAdmissionInput, key: string) =>
       request<AdmissionControlView>("PUT", "/infrastructure/admission", input, key),
     declareInfrastructure: (input: DeclareInventoryInput, key: string) =>

@@ -129,6 +129,31 @@ for (const viewport of POPULATED_VIEWPORTS) {
       await expectAccessible(page);
     });
 
+    test("build drill-down, start form and build trends have no violations", async ({ page }) => {
+      const project = await createProject(page, `A11y tendances ${randomUUID().slice(0, 8)}`);
+      await mockReleaseData(page, project);
+      await page.goto("/platform/delivery");
+      const platform = page.getByRole("region", { name: "Builds de la plateforme" });
+      const failed = platform.getByRole("row").filter({ hasText: "#41" });
+      await failed.getByRole("button", { name: "Étapes et tests" }).click();
+      await expect(platform.getByText("Security and integration")).toBeVisible();
+      await expect(platform.getByText("expected 'TIMEOUT' to be 'UNREACHABLE'")).toBeVisible();
+      await platform.getByRole("button", { name: "Lancer un build" }).first().click();
+      await expect(platform.getByRole("button", { name: "Confirmer le lancement" })).toBeVisible();
+      const trends = page.getByRole("region", { name: "Tendances des builds" });
+      await expect(trends.getByText("Réussite 7 j").first()).toBeVisible();
+      await expect(trends.getByRole("img", { name: /Durée des derniers builds/ })).toBeVisible();
+      await settle(page);
+      await expectAccessible(page);
+      // Visual evidence for review; the artifacts directory is not committed.
+      await trends.screenshot({
+        path: `artifacts/a11y-playwright-results/platform-build-trends-${viewport.label}.png`,
+      });
+      await platform.screenshot({
+        path: `artifacts/a11y-playwright-results/platform-build-detail-${viewport.label}.png`,
+      });
+    });
+
     test("redeploy confirmation dialog is named, operable by keyboard and has no violations", async ({
       page,
     }) => {

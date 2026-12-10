@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "G.O.D.S.E.Y.E private owner control API",
-    "version": "1.28.0",
+    "version": "1.29.0",
     "description": "Local owner administration contract. Infrastructure execution remains gated by qualified adapters. This client is not the application-project SDK (F19)."
   },
   "paths": {
@@ -17,7 +17,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -34,7 +34,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -309,7 +309,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -326,7 +326,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -1475,7 +1475,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -1501,7 +1501,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -2031,7 +2031,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -2057,7 +2057,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -2399,7 +2399,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -2425,7 +2425,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -2645,7 +2645,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -2671,7 +2671,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -3009,7 +3009,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -3035,7 +3035,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -3271,7 +3271,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -3288,7 +3288,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -3537,7 +3537,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -3554,7 +3554,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -3835,7 +3835,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -3852,7 +3852,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -4133,7 +4133,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -4150,7 +4150,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -4322,7 +4322,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -4339,7 +4339,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -5096,7 +5096,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -5122,7 +5122,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -5372,7 +5372,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -5398,7 +5398,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -5780,7 +5780,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -5816,7 +5816,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -5959,7 +5959,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -5976,7 +5976,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -6035,7 +6035,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -6052,7 +6052,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -6420,7 +6420,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -6446,7 +6446,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -6783,7 +6783,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -6809,7 +6809,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -6970,7 +6970,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -6996,7 +6996,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -7188,7 +7188,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -7214,7 +7214,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -7382,7 +7382,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -7408,7 +7408,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -7551,7 +7551,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -7568,7 +7568,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -7762,7 +7762,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -7788,7 +7788,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -8079,7 +8079,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -8105,7 +8105,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -8373,7 +8373,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -8399,7 +8399,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -8645,7 +8645,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -8671,7 +8671,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -8884,7 +8884,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -8910,7 +8910,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -9123,7 +9123,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -9149,7 +9149,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -9239,7 +9239,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -9256,7 +9256,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -9460,7 +9460,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -9477,7 +9477,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -10032,7 +10032,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -10058,7 +10058,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -10383,7 +10383,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -10400,7 +10400,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -10611,7 +10611,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -10637,7 +10637,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -10992,7 +10992,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -11009,7 +11009,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -11768,7 +11768,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -11794,7 +11794,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -12135,7 +12135,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -12161,7 +12161,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -12502,7 +12502,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -12528,7 +12528,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -12876,7 +12876,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -12893,7 +12893,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -13367,7 +13367,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -13393,7 +13393,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -14050,7 +14050,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -14076,7 +14076,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -14568,7 +14568,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -14585,7 +14585,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -15056,7 +15056,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -15082,7 +15082,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -15573,7 +15573,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -15599,7 +15599,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -16090,7 +16090,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -16116,7 +16116,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -16599,7 +16599,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -16625,7 +16625,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -17108,7 +17108,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -17134,7 +17134,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -17626,7 +17626,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -17643,7 +17643,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -18530,7 +18530,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -18556,7 +18556,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -19169,7 +19169,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -19195,7 +19195,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -19793,7 +19793,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -19819,7 +19819,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -20220,7 +20220,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -20246,7 +20246,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -20637,7 +20637,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -20663,7 +20663,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -21232,7 +21232,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -21249,7 +21249,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -21699,7 +21699,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -21725,7 +21725,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -22127,7 +22127,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -22153,7 +22153,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -22555,7 +22555,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -22572,7 +22572,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -22973,7 +22973,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -22990,7 +22990,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -23165,7 +23165,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -23191,7 +23191,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -24143,7 +24143,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -24160,7 +24160,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -24470,7 +24470,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -24496,7 +24496,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -25358,7 +25358,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -25375,7 +25375,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -26192,7 +26192,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -26218,7 +26218,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -27216,7 +27216,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -27242,7 +27242,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -27459,7 +27459,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -27476,7 +27476,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -27673,7 +27673,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -27699,7 +27699,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -27963,7 +27963,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -27980,7 +27980,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -28295,7 +28295,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -28321,7 +28321,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -28586,7 +28586,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -28612,7 +28612,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -28795,7 +28795,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -28821,7 +28821,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -29144,7 +29144,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -29161,7 +29161,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -29454,7 +29454,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -29480,7 +29480,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -29838,7 +29838,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -29864,7 +29864,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -30210,7 +30210,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -30227,7 +30227,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -31225,7 +31225,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -31251,7 +31251,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -31666,7 +31666,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -31692,7 +31692,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -31976,7 +31976,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -32002,7 +32002,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -32103,7 +32103,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -32129,7 +32129,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -32354,7 +32354,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -32380,7 +32380,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -32585,7 +32585,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -32611,7 +32611,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -32804,7 +32804,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -32830,7 +32830,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -32922,7 +32922,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -32939,7 +32939,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -33262,7 +33262,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -33279,7 +33279,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -33554,7 +33554,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -33580,7 +33580,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -33855,7 +33855,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -33881,7 +33881,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -34144,7 +34144,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -34170,7 +34170,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -34423,7 +34423,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -34436,7 +34436,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -34505,7 +34505,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -34522,7 +34522,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -34848,7 +34848,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -34874,7 +34874,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -35217,7 +35217,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -35243,7 +35243,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -35563,7 +35563,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -35589,7 +35589,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -35899,7 +35899,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -35916,7 +35916,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -36430,7 +36430,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -36456,7 +36456,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -36829,7 +36829,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -36855,7 +36855,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -37109,7 +37109,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -37135,7 +37135,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -37389,7 +37389,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -37415,7 +37415,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -37642,7 +37642,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -37668,7 +37668,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -37884,7 +37884,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -37910,7 +37910,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -38139,7 +38139,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -38165,7 +38165,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -38375,7 +38375,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -38392,7 +38392,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -38706,7 +38706,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -38732,7 +38732,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -39073,7 +39073,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -39099,7 +39099,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -39434,7 +39434,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -39460,7 +39460,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -39807,7 +39807,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -39833,7 +39833,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -40168,7 +40168,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -40194,7 +40194,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -40535,7 +40535,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -40561,7 +40561,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -40703,7 +40703,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -40720,7 +40720,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -40821,7 +40821,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -40847,7 +40847,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -41108,7 +41108,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -41125,7 +41125,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -41663,7 +41663,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -41689,7 +41689,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -42003,7 +42003,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -42029,7 +42029,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -42301,7 +42301,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -42327,7 +42327,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -42507,7 +42507,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -42524,7 +42524,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -42700,7 +42700,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -42726,7 +42726,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -42921,7 +42921,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -42938,7 +42938,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -43229,7 +43229,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -43246,7 +43246,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -43656,7 +43656,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -43682,7 +43682,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -43957,7 +43957,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -43983,7 +43983,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -44194,7 +44194,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -44211,7 +44211,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -44521,7 +44521,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -44547,7 +44547,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -44879,7 +44879,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -44905,7 +44905,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -45225,7 +45225,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -45251,7 +45251,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -45577,7 +45577,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -45603,7 +45603,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -45913,7 +45913,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -45939,7 +45939,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -46275,7 +46275,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -46292,7 +46292,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -46408,7 +46408,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -46434,7 +46434,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -46575,7 +46575,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -46592,7 +46592,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -47613,7 +47613,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -47639,7 +47639,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -48914,7 +48914,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -48940,7 +48940,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -49982,7 +49982,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -50008,7 +50008,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -50464,7 +50464,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -50490,7 +50490,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -50662,7 +50662,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -50688,7 +50688,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -50857,7 +50857,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -50874,7 +50874,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -51191,7 +51191,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -51217,7 +51217,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -51349,7 +51349,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -51366,7 +51366,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -52113,7 +52113,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -52130,7 +52130,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -52440,6 +52440,9 @@
                               "additionalProperties": false
                             }
                           ]
+                        },
+                        "triggers": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -52490,9 +52493,9 @@
         }
       }
     },
-    "/api/v1/security": {
+    "/api/v1/infrastructure/jenkins/insights": {
       "get": {
-        "operationId": "securityOverview",
+        "operationId": "platformBuildInsights",
         "description": "Private owner control operation. Requires the server-verified owner session; this is not an application project SDK endpoint.",
         "parameters": [
           {
@@ -52501,7 +52504,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -52518,7 +52521,779 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "const": "not_connected"
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "LOCAL_MODE",
+                            "NOT_CONFIGURED"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "const": "observed"
+                        },
+                        "computedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "recordedSince": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "jobs": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              },
+                              "builds": {
+                                "maxItems": 60,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "number": {
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "result": {
+                                      "type": "string",
+                                      "enum": [
+                                        "SUCCESS",
+                                        "FAILURE",
+                                        "UNSTABLE",
+                                        "ABORTED",
+                                        "NOT_BUILT"
+                                      ]
+                                    },
+                                    "startedAt": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    "durationMs": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "failedStage": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "number",
+                                    "result",
+                                    "startedAt",
+                                    "durationMs",
+                                    "failedStage"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "successRate7d": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "successRate30d": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "medianDurationMs": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "meanTimeToRecoveryMs": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "builds",
+                              "successRate7d",
+                              "successRate30d",
+                              "medianDurationMs",
+                              "meanTimeToRecoveryMs"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "flakyTests": {
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "test": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 601
+                              },
+                              "failures": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "lastFailedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              }
+                            },
+                            "required": [
+                              "test",
+                              "failures",
+                              "lastFailedAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "failingTests": {
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "test": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 601
+                              },
+                              "failures": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "lastFailedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              }
+                            },
+                            "required": [
+                              "test",
+                              "failures",
+                              "lastFailedAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "computedAt",
+                        "recordedSince",
+                        "jobs",
+                        "flakyTests",
+                        "failingTests"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ControlError"
+          }
+        }
+      }
+    },
+    "/api/v1/infrastructure/jenkins/jobs/{job}/builds/{number}": {
+      "get": {
+        "operationId": "platformBuildDetail",
+        "description": "Private owner control operation. Requires the server-verified owner session; this is not an application project SDK endpoint.",
+        "parameters": [
+          {
+            "name": "job",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          },
+          {
+            "name": "x-godseye-api-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1.29.0"
+            },
+            "description": "When supplied, must match the supported control API version."
+          }
+        ],
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful owner control response",
+            "headers": {
+              "x-godseye-api-version": {
+                "schema": {
+                  "type": "string",
+                  "const": "1.29.0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "number": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "stages": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "const": "observed"
+                            },
+                            "stages": {
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "SUCCESS",
+                                      "FAILED",
+                                      "UNSTABLE",
+                                      "ABORTED",
+                                      "IN_PROGRESS",
+                                      "PAUSED_PENDING_INPUT",
+                                      "NOT_EXECUTED"
+                                    ]
+                                  },
+                                  "startedAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "durationMs": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "status",
+                                  "startedAt",
+                                  "durationMs"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "stages"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "const": "unavailable"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "UNREACHABLE",
+                                "TIMEOUT",
+                                "UNAUTHORIZED",
+                                "NOT_FOUND",
+                                "INVALID",
+                                "ERROR"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "tests": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "const": "observed"
+                            },
+                            "passed": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "failed": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "skipped": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "failures": {
+                              "maxItems": 25,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "className": {
+                                    "type": "string",
+                                    "maxLength": 300
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 300
+                                  },
+                                  "message": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 2000
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "className",
+                                  "name",
+                                  "message"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "passed",
+                            "failed",
+                            "skipped",
+                            "failures"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "const": "none"
+                            }
+                          },
+                          "required": [
+                            "state"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "const": "unavailable"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "UNREACHABLE",
+                                "TIMEOUT",
+                                "UNAUTHORIZED",
+                                "NOT_FOUND",
+                                "INVALID",
+                                "ERROR"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "job",
+                    "number",
+                    "stages",
+                    "tests"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ControlError"
+          }
+        }
+      }
+    },
+    "/api/v1/infrastructure/jenkins/jobs/{job}/builds": {
+      "post": {
+        "operationId": "triggerPlatformBuild",
+        "description": "Private owner control operation. Requires the server-verified owner session; this is not an application project SDK endpoint.",
+        "parameters": [
+          {
+            "name": "job",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          },
+          {
+            "name": "x-godseye-api-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1.29.0"
+            },
+            "description": "When supplied, must match the supported control API version."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{16,128}$"
+            }
+          }
+        ],
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful owner control response",
+            "headers": {
+              "x-godseye-api-version": {
+                "schema": {
+                  "type": "string",
+                  "const": "1.29.0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "branch": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "requestedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "job",
+                    "branch",
+                    "requestedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ControlError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ControlError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "branch": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9._/-]{1,200}$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/security": {
+      "get": {
+        "operationId": "securityOverview",
+        "description": "Private owner control operation. Requires the server-verified owner session; this is not an application project SDK endpoint.",
+        "parameters": [
+          {
+            "name": "x-godseye-api-version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1.29.0"
+            },
+            "description": "When supplied, must match the supported control API version."
+          }
+        ],
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful owner control response",
+            "headers": {
+              "x-godseye-api-version": {
+                "schema": {
+                  "type": "string",
+                  "const": "1.29.0"
                 }
               }
             },
@@ -53259,7 +54034,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -53285,7 +54060,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -53703,7 +54478,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -53720,7 +54495,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -54166,7 +54941,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -54183,7 +54958,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -54608,7 +55383,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -54634,7 +55409,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -55122,7 +55897,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -55139,7 +55914,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -55306,7 +56081,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -55332,7 +56107,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -55777,7 +56552,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -55794,7 +56569,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -56219,7 +56994,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -56245,7 +57020,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -56688,7 +57463,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -56705,7 +57480,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -57422,7 +58197,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -57448,7 +58223,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -58066,7 +58841,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -58092,7 +58867,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -58704,7 +59479,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -58730,7 +59505,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -59012,7 +59787,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -59029,7 +59804,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -59290,7 +60065,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -59316,7 +60091,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -59444,7 +60219,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -59457,7 +60232,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -59538,7 +60313,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -59551,7 +60326,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -59792,7 +60567,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -59809,7 +60584,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -59950,7 +60725,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -59985,7 +60760,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -60092,7 +60867,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -60118,7 +60893,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -60208,7 +60983,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -60234,7 +61009,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -60315,7 +61090,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -60332,7 +61107,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -60554,7 +61329,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -60571,7 +61346,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -60856,7 +61631,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -60882,7 +61657,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -61215,7 +61990,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -61241,7 +62016,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -61590,7 +62365,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -61616,7 +62391,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -61782,7 +62557,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -61799,7 +62574,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -61948,7 +62723,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -61965,7 +62740,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -62100,7 +62875,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -62117,7 +62892,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -62355,7 +63130,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -62372,7 +63147,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -62488,7 +63263,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -62514,7 +63289,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -62687,7 +63462,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -62704,7 +63479,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -62806,7 +63581,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -62832,7 +63607,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -62953,7 +63728,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -62979,7 +63754,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -64233,7 +65008,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -64250,7 +65025,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -64917,7 +65692,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -64943,7 +65718,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -65630,7 +66405,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -65656,7 +66431,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -65902,7 +66677,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -65919,7 +66694,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -66167,7 +66942,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -66184,7 +66959,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -66428,7 +67203,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -66454,7 +67229,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -66710,7 +67485,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -66736,7 +67511,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -66982,7 +67757,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -67021,7 +67796,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -67217,7 +67992,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           }
@@ -67234,7 +68009,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -67317,7 +68092,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             },
             "description": "When supplied, must match the supported control API version."
           },
@@ -67353,7 +68128,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -67450,7 +68225,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -67468,7 +68243,7 @@
               "x-godseye-api-version": {
                 "schema": {
                   "type": "string",
-                  "const": "1.28.0"
+                  "const": "1.29.0"
                 }
               }
             },
@@ -67522,7 +68297,7 @@
           "x-godseye-api-version": {
             "schema": {
               "type": "string",
-              "const": "1.28.0"
+              "const": "1.29.0"
             }
           }
         },

@@ -21,6 +21,7 @@ export * from "./notifications.js";
 export * from "./observability.js";
 export * from "./orchestration.js";
 export * from "./owner.js";
+export * from "./platform-build-insights.js";
 export * from "./platform-builds.js";
 export * from "./protection.js";
 export * from "./recovery.js";

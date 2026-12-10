@@ -58,7 +58,8 @@ jenkins-plugin-cli --plugins \
   ws-cleanup \
   timestamper \
   credentials-binding \
-  ansicolor
+  ansicolor \
+  pipeline-rest-api:2.41
 
 # 5. Prepare Jenkins SSH keypair for godseye-work agent
 install -d -m 0700 -o jenkins -g jenkins /var/lib/jenkins/.ssh

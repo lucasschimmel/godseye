@@ -1,0 +1,245 @@
+/* Platform builds: drill-down, start form and trends. Health colors (ok / danger / accent) mark
+   build state only and always sit beside a text label. */
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--link);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.link-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.build-trigger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.build-trigger label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.build-trigger input {
+  width: 220px;
+}
+
+.build-detail {
+  padding: 6px 2px 10px;
+}
+.build-detail h4 {
+  margin: 8px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.build-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.build-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  border-radius: var(--r-xs);
+  background: var(--surface-subtle);
+  font-size: 12.5px;
+}
+.build-stage-meta {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+.build-stage.tone-ok {
+  border-left-color: var(--ok);
+}
+.build-stage.tone-danger {
+  border-left-color: var(--danger);
+}
+.build-stage.tone-attention {
+  border-left-color: var(--accent);
+}
+.build-stage.tone-neutral {
+  border-left-color: var(--text-3);
+}
+.build-failures {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+}
+.build-failures li + li {
+  margin-top: 6px;
+}
+.build-failures pre {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  border-radius: var(--r-xs);
+  background: var(--danger-soft);
+  color: var(--text-primary);
+  font: 11.5px / 1.5 var(--font-data);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.insight-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 6px 0 12px;
+}
+.insight-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-subtle);
+}
+.insight-stat-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.insight-stat-value {
+  font: 600 20px / 1.2 var(--font-data);
+  color: var(--text-primary);
+}
+.insight-stat-hint {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.insight-chart {
+  margin: 0;
+}
+.insight-chart figcaption {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+.insight-chart svg {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  height: 96px;
+  overflow: visible;
+}
+.insight-baseline {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.insight-hit {
+  fill: transparent;
+}
+.insight-bar.tone-ok rect:not(.insight-hit) {
+  fill: var(--ok);
+}
+.insight-bar.tone-danger rect:not(.insight-hit) {
+  fill: var(--danger);
+}
+.insight-bar.tone-attention rect:not(.insight-hit) {
+  fill: var(--accent);
+}
+.insight-bar.tone-neutral rect:not(.insight-hit) {
+  fill: var(--text-3);
+}
+.insight-chart svg:hover .insight-bar:not(.active) rect:not(.insight-hit) {
+  opacity: 0.45;
+}
+.insight-readout {
+  min-height: 1.4em;
+  margin: 6px 0 4px;
+  font: 12px var(--font-data);
+  color: var(--text-primary);
+}
+.insight-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.insight-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+.insight-legend .tone-ok {
+  background: var(--ok);
+}
+.insight-legend .tone-danger {
+  background: var(--danger);
+}
+.insight-legend .tone-attention {
+  background: var(--accent);
+}
+.insight-legend .tone-neutral {
+  background: var(--text-3);
+}
+@media (forced-colors: active) {
+  .insight-bar rect:not(.insight-hit),
+  .insight-legend i {
+    forced-color-adjust: none;
+    fill: CanvasText;
+    background: CanvasText;
+  }
+}
+.insight-ranking {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 12.5px;
+}
+.insight-ranking-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.insight-ranking-item + .insight-ranking-item {
+  margin-top: 4px;
+}
+/* Test names and paths have no spaces; let them wrap instead of widening the page. */
+.insight-ranking-item > span,
+.build-failures span,
+.build-stage-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.build-trigger input {
+  max-width: 100%;
+}
+.insight-stats,
+.insight-chart {
+  min-width: 0;
+}
+/* The drill-down sits in a full-width row of a horizontally scrolling table: keep it pinned to the
+   visible part of the scroller instead of the table's far left edge. */
+.build-detail {
+  position: sticky;
+  left: 0;
+  max-width: min(100%, calc(100vw - 48px));
+}
