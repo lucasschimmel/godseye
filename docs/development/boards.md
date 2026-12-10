@@ -82,6 +82,10 @@ need a shared bus.
 - **Design:** the console's tokens (`apps/console/src/styles/theme.css`) are copied into
   `apps/boards/src/styles.css`; `tests/boards-design-tokens.test.ts` fails when the two drift. The
   editor chrome uses the amber accent and Geist (`components/excalidraw-skin.css`).
+- **Console link:** the console sidebar (Pilotage group) opens Boards in a new tab. The address is
+  derived from the console's own (`console.<domain>` → `boards.<domain>`, `localhost` → port 4500;
+  `apps/console/src/lib/boards-link.ts`); with no derivable address the link is hidden. It is a plain
+  link: Boards keeps its own accounts.
 - **Theme:** dark by default, light with the same `godseye-theme` storage key and `data-theme`
   attribute as the console, applied before the first paint. The editor menu switches it.
 - **Menus:** the main menu and welcome screen are Godseye's (back to the list, export, share and
