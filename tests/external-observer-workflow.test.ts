@@ -32,4 +32,19 @@ describe("external uptime observer workflow", () => {
     for (const port of ["22", "8006", "8080", "8200", "5432", "6379"])
       expect(workflow).toMatch(new RegExp(`CLOSED_PORTS: "[^"]*\\b${port}\\b`));
   });
+  it("observes the IPv6 edge from external probes because hosted runners have no IPv6", () => {
+    expect(workflow).toContain("GLOBALPING_API: https://api.globalping.io/v1");
+    expect(workflow).toContain("ipVersion: 6");
+    expect(workflow).toContain('EDGE_V6: "2a01:4f9:3080:344e::100"');
+    expect(workflow).toContain("expected ${EDGE_V6}");
+    expect(workflow).toContain("The private console name has a public AAAA record");
+  });
+  it("alerts on admin ports answering over IPv6 on the edge, the host and the games guest", () => {
+    expect(workflow).toContain("Admin ports answer on the public IPv6");
+    expect(workflow).toContain("${HOST_V6}/22 ${HOST_V6}/8006 ${HOST_V6}/443 ${GAMES_V6}/22");
+  });
+  it("treats an unavailable or rate-limited probe network as a warning, never an alert", () => {
+    expect(workflow).toContain("IPv6 health not observed this run");
+    expect(workflow).toContain("IPv6 ports not observed this run");
+  });
 });
