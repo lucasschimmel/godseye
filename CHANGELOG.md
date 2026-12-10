@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Jenkins insights on the console
+
+- _Plateforme › Livraison › Builds de la plateforme_: each build row opens _Étapes et tests_, with the pipeline stages (status, duration) and the failed JUnit cases with the head of their message. A missing plugin or a build without a test report is stated, never shown as empty.
+- New _Tendances des builds_ panel: success rate over 7 and 30 days, median duration, mean time to recovery, a duration chart of the last 60 builds coloured by result (with an accessible table), flaky tests and most failing tests over 30 days. The controller records each finished platform build in its own database (migration `0037_platform_build_history`, 400-day retention), since Jenkins keeps only 30.
+- _Lancer un build_ for `godseye-platform` and `godseye-platform-candidate` (branch input) when the optional trigger binding exists: fresh passkey required, idempotent, audited (`jenkins.build.started` / `jenkins.build.refused`). The Jenkins identity can only build those two jobs.
+- Control API `1.29.0`: `GET /infrastructure/jenkins/insights`, `GET /infrastructure/jenkins/jobs/:job/builds/:number`, `POST /infrastructure/jenkins/jobs/:job/builds`; the connected Jenkins view adds `triggers`.
+- Jenkins: plugin `pipeline-rest-api` 2.41 (image `plugins.txt` and guest install), start-only identity `JENKINS_TRIGGER_ID` in JCasC with per-job grants. Server steps: `p22-install-jenkins-insight-plugins.sh` (checksum-pinned download, the guest has no `jenkins-plugin-cli`), then `p22-platform-jenkins-trigger.sh`, then restart the control API. `pipeline-graph-view` is not added: its current release needs Jenkins 2.589.
+
 ### Native job engine (ADR-030)
 
 - Each job cell selects an engine: `native` or `inngest`. Native cells need no workflow server, keys, Redis or workflow database. Foundation claims their cron fires and the cell's bridge admits application events directly, acknowledging the source only against the durable admission receipt.

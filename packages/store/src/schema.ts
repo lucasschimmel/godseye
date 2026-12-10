@@ -176,6 +176,7 @@ export * from "./notifications-schema.js";
 export * from "./observability-schema.js";
 export * from "./orchestration-schema.js";
 export * from "./owner-schema.js";
+export * from "./platform-builds-schema.js";
 export * from "./protection-schema.js";
 export * from "./recovery-schema.js";
 export * from "./security-schema.js";

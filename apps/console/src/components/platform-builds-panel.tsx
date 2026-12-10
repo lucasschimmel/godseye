@@ -5,7 +5,8 @@ import type {
 } from "@godseye/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Hammer } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { BuildDetail, TriggerBuild } from "@/components/platform-build-detail";
 import { Failure, Loading, SectionTitle } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
 import { resource, timestamp } from "@/lib/api";
@@ -15,6 +16,7 @@ import {
   formatDuration,
   hasRunningBuild,
   PLATFORM_BUILDS_REFRESH_MS,
+  PLATFORM_CANDIDATE_JOB,
   platformJobLabels,
   platformNotConnectedLabel,
   platformUnavailableLabel,
@@ -22,13 +24,25 @@ import {
 } from "@/lib/platform-builds";
 import { TableScroll } from "./table-scroll";
 
-function JobBuilds({ job, nowMs }: { job: PlatformBuildJobView; nowMs: number }) {
+function JobBuilds({
+  job,
+  nowMs,
+  triggers = false,
+}: {
+  job: PlatformBuildJobView;
+  nowMs: number;
+  triggers?: boolean;
+}) {
   const label = platformJobLabels[job.name] ?? job.name;
+  const [expanded, setExpanded] = useState<number | null>(null);
   return (
     <div className="platform-job" data-testid={`platform-job-${job.name}`}>
       <h3>
         {label} <span className="muted mono">{job.name}</span>
       </h3>
+      {triggers ? (
+        <TriggerBuild job={job.name} takesBranch={job.name === PLATFORM_CANDIDATE_JOB} />
+      ) : null}
       {job.state === "unavailable" ? (
         <p className="panel-caption" role="status">
           Indisponible · {platformUnavailableLabel[job.reason]}
@@ -47,40 +61,65 @@ function JobBuilds({ job, nowMs }: { job: PlatformBuildJobView; nowMs: number })
                 <th scope="col">Commit</th>
                 <th scope="col">Démarré</th>
                 <th scope="col">Durée</th>
+                <th scope="col">
+                  <span className="sr-only">Détail</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {job.builds.map((build) => {
                 const badge = buildBadge(build);
                 const href = safeBuildUrl(build.url);
+                const open = expanded === build.number;
                 return (
-                  <tr key={build.number}>
-                    <th scope="row" className="mono">
-                      {href ? (
-                        <a href={href} target="_blank" rel="noreferrer noopener">
-                          #{build.number}
-                        </a>
-                      ) : (
-                        `#${build.number}`
-                      )}
-                    </th>
-                    <td>
-                      <Badge variant="outline" className={`state state-${badge.tone}`}>
-                        <span className="status-dot" />
-                        {badge.label}
-                      </Badge>
-                    </td>
-                    <td className="mono">{build.branch ?? "—"}</td>
-                    <td className="mono" title={build.commitSha ?? undefined}>
-                      {build.commitSha ? build.commitSha.slice(0, 10) : "—"}
-                    </td>
-                    <td>{timestamp(build.startedAt)}</td>
-                    <td>
-                      {badge.label === "En cours"
-                        ? `en cours depuis ${buildDuration(build, nowMs)}`
-                        : buildDuration(build, nowMs)}
-                    </td>
-                  </tr>
+                  <Fragment key={build.number}>
+                    <tr>
+                      <th scope="row" className="mono">
+                        {href ? (
+                          <a href={href} target="_blank" rel="noreferrer noopener">
+                            #{build.number}
+                          </a>
+                        ) : (
+                          `#${build.number}`
+                        )}
+                      </th>
+                      <td>
+                        <Badge variant="outline" className={`state state-${badge.tone}`}>
+                          <span className="status-dot" />
+                          {badge.label}
+                        </Badge>
+                      </td>
+                      <td className="mono">{build.branch ?? "—"}</td>
+                      <td className="mono" title={build.commitSha ?? undefined}>
+                        {build.commitSha ? build.commitSha.slice(0, 10) : "—"}
+                      </td>
+                      <td>{timestamp(build.startedAt)}</td>
+                      <td>
+                        {badge.label === "En cours"
+                          ? `en cours depuis ${buildDuration(build, nowMs)}`
+                          : buildDuration(build, nowMs)}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="link-button"
+                          aria-expanded={open}
+                          aria-label={`${open ? "Masquer" : "Étapes et tests"} du build #${build.number}`}
+                          aria-controls={`build-detail-row-${job.name}-${build.number}`}
+                          onClick={() => setExpanded(open ? null : build.number)}
+                        >
+                          {open ? "Masquer" : "Étapes et tests"}
+                        </button>
+                      </td>
+                    </tr>
+                    {open ? (
+                      <tr id={`build-detail-row-${job.name}-${build.number}`}>
+                        <td colSpan={7}>
+                          <BuildDetail job={job.name} number={build.number} />
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -157,7 +196,7 @@ export function PlatformBuildsBody({ data, nowMs }: { data: PlatformBuildsView; 
       <p className="panel-caption">Relevé du {timestamp(data.observedAt)}</p>
       <BuildInfrastructure data={data.infrastructure} />
       {data.jobs.map((job) => (
-        <JobBuilds key={job.name} job={job} nowMs={nowMs} />
+        <JobBuilds key={job.name} job={job} nowMs={nowMs} triggers={data.triggers === true} />
       ))}
     </div>
   );
@@ -191,10 +230,12 @@ export function PlatformBuildsPanel() {
         <Hammer size={18} />
       </div>
       <p className="panel-note">
-        Lecture seule des derniers builds Jenkins de G.O.D.S.E.Y.E elle-même. Si Jenkins ne répond
-        pas, l’état est indiqué « Indisponible » : aucun historique n’est supposé. Jenkins n’est
-        joignable que par le réseau privé : les liens #N s’ouvrent seulement avec WireGuard actif.
-        Un build en échec ou un agent hors ligne ouvre un incident (page Journal / incidents).
+        Derniers builds Jenkins de G.O.D.S.E.Y.E elle-même ; « Étapes et tests » montre où un build
+        a échoué. Lancer un build demande une confirmation par passkey et reste journalisé. Si
+        Jenkins ne répond pas, l’état est indiqué « Indisponible » : aucun historique n’est supposé.
+        Jenkins n’est joignable que par le réseau privé : les liens #N s’ouvrent seulement avec
+        WireGuard actif. Un build en échec ou un agent hors ligne ouvre un incident (page Journal /
+        incidents).
       </p>
       {query.isPending ? (
         <Loading />

@@ -1,13 +1,18 @@
 import {
   PLATFORM_BUILD_RESULTS,
   type PlatformBuildInfrastructureView,
-  type PlatformBuildUnavailableReason,
   type PlatformBuildView,
 } from "@godseye/contracts";
-import { type PlatformBuildSource, PlatformBuildsError } from "@godseye/core";
+import {
+  type PlatformBuildSource,
+  type PlatformBuildStarter,
+  PlatformBuildsError,
+} from "@godseye/core";
 import { z } from "zod";
 import { readPrivateJson, readPrivateText } from "../private-json.js";
-import { JenkinsClient, JenkinsHttpError, type JenkinsRecentBuild } from "./jenkins-client.js";
+import { JenkinsClient, type JenkinsRecentBuild } from "./jenkins-client.js";
+import { JenkinsPlatformBuildStarter, readBuildDetail } from "./platform-build-detail.js";
+import { classifyJenkinsError } from "./platform-build-errors.js";
 
 /** The owner is waiting on a page: an unreachable controller must fail fast, not hang the panel. */
 export const PLATFORM_BUILDS_TIMEOUT_MS = 4_000;
@@ -75,19 +80,6 @@ function commitOf(actions: unknown[]): string | null {
   return found;
 }
 
-function classify(error: unknown): PlatformBuildUnavailableReason {
-  if (error instanceof JenkinsHttpError) {
-    if (error.status === 401 || error.status === 403) return "UNAUTHORIZED";
-    if (error.status === 404) return "NOT_FOUND";
-    return "ERROR";
-  }
-  if (error instanceof z.ZodError || error instanceof SyntaxError) return "INVALID";
-  if (error instanceof DOMException && error.name === "TimeoutError") return "TIMEOUT";
-  if (error instanceof Error && error.name === "TimeoutError") return "TIMEOUT";
-  if (error instanceof TypeError) return "UNREACHABLE";
-  return "ERROR";
-}
-
 /** Read-only adapter from the private Jenkins controller to the platform build list. */
 export class JenkinsPlatformBuildSource implements PlatformBuildSource {
   /** Origin of the configured controller; build links must stay on it. */
@@ -107,7 +99,7 @@ export class JenkinsPlatformBuildSource implements PlatformBuildSource {
       return view.builds.slice(0, limit).map((build) => this.build(job, build));
     } catch (error) {
       if (error instanceof PlatformBuildsError) throw error;
-      throw new PlatformBuildsError(classify(error));
+      throw new PlatformBuildsError(classifyJenkinsError(error));
     }
   }
 
@@ -142,8 +134,14 @@ export class JenkinsPlatformBuildSource implements PlatformBuildSource {
         },
       };
     } catch (error) {
-      throw error instanceof PlatformBuildsError ? error : new PlatformBuildsError(classify(error));
+      throw error instanceof PlatformBuildsError
+        ? error
+        : new PlatformBuildsError(classifyJenkinsError(error));
     }
+  }
+
+  buildDetail(job: string, number: number) {
+    return readBuildDetail(this.client, job, number, this.timeoutMs);
   }
 
   private build(job: string, build: JenkinsRecentBuild): PlatformBuildView {
@@ -172,12 +170,29 @@ export function configuredPlatformBuildSource(
   env: NodeJS.ProcessEnv,
 ): PlatformBuildSource | undefined {
   if (!env.GODSEYE_PLATFORM_JENKINS_BINDING) return undefined;
-  const binding = Binding.parse(readPrivateJson(env.GODSEYE_PLATFORM_JENKINS_BINDING));
+  const { client, baseUrl } = boundClient(env.GODSEYE_PLATFORM_JENKINS_BINDING, "reader");
+  return new JenkinsPlatformBuildSource(client, baseUrl);
+}
+
+/**
+ * Optional second binding (GODSEYE_PLATFORM_JENKINS_TRIGGER_BINDING, same file shape) for an
+ * identity that may only build the platform jobs. Without it the console stays read-only.
+ */
+export function configuredPlatformBuildStarter(
+  env: NodeJS.ProcessEnv,
+): PlatformBuildStarter | undefined {
+  if (!env.GODSEYE_PLATFORM_JENKINS_TRIGGER_BINDING) return undefined;
+  const { client } = boundClient(env.GODSEYE_PLATFORM_JENKINS_TRIGGER_BINDING, "trigger");
+  return new JenkinsPlatformBuildStarter(client);
+}
+
+function boundClient(path: string, role: string) {
+  const binding = Binding.parse(readPrivateJson(path));
   const client = new JenkinsClient({
     baseUrl: binding.baseUrl,
     user: binding.user,
     apiToken: readPrivateText(binding.tokenPath).trim(),
-    jobName: "unused-platform-builds-reader",
+    jobName: `unused-platform-builds-${role}`,
   });
-  return new JenkinsPlatformBuildSource(client, binding.baseUrl);
+  return { client, baseUrl: binding.baseUrl };
 }

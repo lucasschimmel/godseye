@@ -12,6 +12,12 @@ jenkins:
         # Read-only identity used by the control API to list the platform builds on the console.
         - id: "${JENKINS_READER_ID}"
           password: "${JENKINS_READER_PASSWORD}"
+        # Start-only identity used by the control API when the owner launches a platform build.
+        # Its Job/Build grant lives on the two platform jobs below, never globally. Until
+        # p22-platform-jenkins-trigger.sh sets a password, the default is the bcrypt hash of a
+        # discarded random value: the account exists but nobody can sign in with it.
+        - id: "${JENKINS_TRIGGER_ID:-godseye-platform-trigger}"
+          password: "${JENKINS_TRIGGER_PASSWORD:-#jbcrypt:$2a$10$Mjx2duikOX2XqrNRb9e.duBi4iNf.XVZwl/iAhS2HIFP/E9iJBYWK}"
   authorizationStrategy:
     projectMatrix:
       entries:
@@ -24,6 +30,10 @@ jenkins:
             permissions:
               - "Overall/Read"
               - "Job/Read"
+        - user:
+            name: "${JENKINS_TRIGGER_ID:-godseye-platform-trigger}"
+            permissions:
+              - "Overall/Read"
         # Fixture dispatch identity: global read only. Its Item/Read and Item/Build grants live on the
         # godseye-preview-fixture-build job, which is managed outside this file (see
         # docs/development/application-delivery.md); project matrix keeps those per-job grants.
@@ -44,6 +54,17 @@ jobs:
         triggers {
           scm('H/10 * * * *')
           cron('H H(2-4) * * *')
+        }
+        properties {
+          authorizationMatrix {
+            inheritanceStrategy { inheriting() }
+            entries {
+              user {
+                name(System.getenv('JENKINS_TRIGGER_ID') ?: 'godseye-platform-trigger')
+                permissions(['Job/Build', 'Job/Read'])
+              }
+            }
+          }
         }
         definition {
           cpsScm {
@@ -67,6 +88,17 @@ jobs:
         description('Manual pre-release verification of any branch (default develop) with the same Jenkinsfile. No schedule and no SCM polling: run it before opening the release PR into main.')
         parameters {
           stringParam('BRANCH', 'develop', 'Branch to verify before a release PR into main')
+        }
+        properties {
+          authorizationMatrix {
+            inheritanceStrategy { inheriting() }
+            entries {
+              user {
+                name(System.getenv('JENKINS_TRIGGER_ID') ?: 'godseye-platform-trigger')
+                permissions(['Job/Build', 'Job/Read'])
+              }
+            }
+          }
         }
         definition {
           cpsScm {

@@ -86,6 +86,9 @@ export function safeBuildUrl(value: string): string | null {
   }
 }
 
+/** Job that verifies any branch before a release PR; it is the only one taking a branch. */
+export const PLATFORM_CANDIDATE_JOB = "godseye-platform-candidate";
+
 /** Main platform job whose green builds qualify the platform's own Jenkins chain. */
 export const PLATFORM_MAIN_JOB = "godseye-platform";
 

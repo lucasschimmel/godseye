@@ -13,6 +13,12 @@ import {
   PrepareInfrastructure,
   SetAdmission,
 } from "./infrastructure.js";
+import {
+  PlatformBuildDetail,
+  PlatformBuildInsights,
+  PlatformBuildTrigger,
+  TriggerPlatformBuild,
+} from "./platform-build-insights.js";
 import { PlatformBuilds } from "./platform-builds.js";
 import { ServerObservation } from "./server-observation.js";
 
@@ -136,5 +142,33 @@ export const INFRASTRUCTURE_HTTP_ENDPOINTS = [
     response: PlatformBuilds,
     success: 200,
     access: "owner",
+  },
+  {
+    method: "GET",
+    path: "/infrastructure/jenkins/insights",
+    operationId: "platformBuildInsights",
+    response: PlatformBuildInsights,
+    success: 200,
+    access: "owner",
+  },
+  {
+    method: "GET",
+    path: "/infrastructure/jenkins/jobs/:job/builds/:number",
+    operationId: "platformBuildDetail",
+    response: PlatformBuildDetail,
+    success: 200,
+    access: "owner",
+    textId: true,
+  },
+  {
+    method: "POST",
+    path: "/infrastructure/jenkins/jobs/:job/builds",
+    operationId: "triggerPlatformBuild",
+    request: TriggerPlatformBuild,
+    response: PlatformBuildTrigger,
+    success: 202,
+    access: "owner",
+    idempotent: true,
+    textId: true,
   },
 ] as const satisfies readonly ControlEndpoint[];

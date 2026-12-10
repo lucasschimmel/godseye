@@ -301,7 +301,12 @@ export function createApp(
   registerAccountRoutes(app, identity);
   registerInfrastructureRoutes(app, infrastructure);
   registerServerObservationRoutes(app, serverObserver);
-  registerPlatformBuildsRoutes(app, platformBuilds);
+  registerPlatformBuildsRoutes(
+    app,
+    platformBuilds,
+    core.platformBuildHistory(platformBuilds),
+    core.platformBuildTriggers(platformBuilds),
+  );
   registerDatabaseRoutes(app, core, infrastructure);
   registerBackendRoutes(app, core);
   registerRecoveryRoutes(app, infrastructure);

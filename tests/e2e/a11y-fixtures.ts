@@ -182,7 +182,111 @@ export async function mockReleaseData(page: Page, project: CreatedProject) {
           },
           { name: "godseye-platform-candidate", state: "unavailable", reason: "TIMEOUT" },
         ],
+        triggers: true,
       };
+    }),
+  );
+  await mockPlatformInsights(page);
+}
+
+/** Synthetic build drill-down and recorded trends (the local API is never connected to Jenkins). */
+async function mockPlatformInsights(page: Page) {
+  const headers = { [CONTROL_API_HEADER]: CONTROL_API_VERSION };
+  await page.route(`**${API}/infrastructure/jenkins/jobs/*/builds/*`, (route) =>
+    route.fulfill({
+      status: 200,
+      headers,
+      json: {
+        job: "godseye-platform",
+        number: 41,
+        stages: {
+          state: "observed",
+          stages: [
+            { name: "Static checks", status: "SUCCESS", startedAt: iso(-DAY), durationMs: 95_000 },
+            {
+              name: "Security and integration",
+              status: "FAILED",
+              startedAt: iso(-DAY),
+              durationMs: 412_000,
+            },
+            { name: "Build", status: "NOT_EXECUTED", startedAt: null, durationMs: 0 },
+          ],
+        },
+        tests: {
+          state: "observed",
+          passed: 1_204,
+          failed: 1,
+          skipped: 3,
+          failures: [
+            {
+              className: "tests/platform-builds.test.ts",
+              name: "lists recent builds per job",
+              message: "expected 'TIMEOUT' to be 'UNREACHABLE'",
+            },
+          ],
+        },
+      },
+    }),
+  );
+  const point = (
+    number: number,
+    result: string,
+    minutes: number,
+    failedStage: string | null = null,
+  ) => ({
+    number,
+    result,
+    startedAt: iso(-(50 - number) * DAY * 0.4),
+    durationMs: minutes * 60_000,
+    failedStage,
+  });
+  await page.route(`**${API}/infrastructure/jenkins/insights`, (route) =>
+    route.fulfill({
+      status: 200,
+      headers,
+      json: {
+        state: "observed",
+        computedAt: iso(0),
+        recordedSince: iso(-20 * DAY),
+        jobs: [
+          {
+            name: "godseye-platform",
+            builds: Array.from({ length: 24 }, (_, i) => {
+              const number = 19 + i;
+              if (number === 41) return point(number, "FAILURE", 9, "Security and integration");
+              if (number === 33) return point(number, "UNSTABLE", 17);
+              if (number === 27) return point(number, "ABORTED", 3);
+              return point(number, "SUCCESS", 14 + (i % 5));
+            }),
+            successRate7d: 0.9,
+            successRate30d: 0.92,
+            medianDurationMs: 16 * 60_000,
+            meanTimeToRecoveryMs: 5 * 3_600_000,
+          },
+          {
+            name: "godseye-platform-candidate",
+            builds: [],
+            successRate7d: null,
+            successRate30d: null,
+            medianDurationMs: null,
+            meanTimeToRecoveryMs: null,
+          },
+        ],
+        flakyTests: [
+          {
+            test: "tests/e2e/delivery.spec.ts › redeploys the current release",
+            failures: 2,
+            lastFailedAt: iso(-2 * DAY),
+          },
+        ],
+        failingTests: [
+          {
+            test: "tests/platform-builds.test.ts › lists recent builds per job",
+            failures: 3,
+            lastFailedAt: iso(-DAY),
+          },
+        ],
+      },
     }),
   );
 }

@@ -60,6 +60,9 @@ export { classifyCertificate } from "./project-domain-tls.js";
 export { ProjectDomainEngine } from "./project-domains.js";
 export { ProjectLifecycleEngine } from "./project-lifecycle.js";
 
+import { PlatformBuildHistory } from "./platform-build-history.js";
+import { PlatformBuildTriggers } from "./platform-build-triggers.js";
+import type { PlatformBuilds } from "./platform-builds.js";
 import { configureRepository, createProject, getProject, listProjects } from "./projects.js";
 
 export * from "./access.js";
@@ -81,6 +84,9 @@ export * from "./inngest.js";
 export * from "./jobs.js";
 export * from "./jobs-native-cell.js";
 export { appendAudit, existingRequest, fingerprint, verifyAudit, write } from "./journal.js";
+export * from "./platform-build-history.js";
+export * from "./platform-build-trends.js";
+export * from "./platform-build-triggers.js";
 export * from "./platform-builds.js";
 export {
   type Actor,
@@ -98,6 +104,16 @@ export * from "./server-observer.js";
 /** Application boundary; no infrastructure credential or privileged execution capability. */
 export class ControlPlane {
   constructor(private readonly store: Store) {}
+
+  /** Durable history and trends of the platform's own Jenkins builds. */
+  platformBuildHistory(builds: PlatformBuilds) {
+    return new PlatformBuildHistory(this.store, builds);
+  }
+
+  /** Owner starts of the platform's Jenkins jobs (idempotent, audited). */
+  platformBuildTriggers(builds: PlatformBuilds) {
+    return new PlatformBuildTriggers(this.store, builds);
+  }
 
   backendConfiguration(actor: Actor, projectId: string, environmentId: string) {
     return backendConfiguration(this.store, actor, projectId, environmentId);

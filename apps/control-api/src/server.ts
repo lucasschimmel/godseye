@@ -4,6 +4,7 @@ import {
   ciHealthFindings,
   InfrastructureEngine,
   JOBS_ADAPTER_ID,
+  PlatformBuildHistory,
   PlatformBuilds,
   runDeliveryScheduler,
   runFoundationWorker,
@@ -20,7 +21,10 @@ import { configuredCellProviders } from "./cell-providers.js";
 import { codingStartupOptions } from "./coding-startup.js";
 import { configuredComposedCells } from "./composed-cell-runtime.js";
 import { loadConfiguration } from "./config.js";
-import { configuredPlatformBuildSource } from "./delivery/platform-builds-source.js";
+import {
+  configuredPlatformBuildSource,
+  configuredPlatformBuildStarter,
+} from "./delivery/platform-builds-source.js";
 import { configuredDelivery, configuredGithubTransports } from "./delivery/startup.js";
 import { configuredDockerCells } from "./docker-cell-client.js";
 import type { ManagedHermesProvider } from "./hermes-provider.js";
@@ -153,11 +157,14 @@ async function start() {
       throw new Error("Composed cells require the embedded application worker");
     if (cells) console.info("Private PostgreSQL cell providers are configured");
     if (composed) console.info("Private composed cell runtime is configured");
-    // One read-only Jenkins view feeds both the console panel and the CI incident detector.
+    // One Jenkins view feeds the console panel, the CI incident detector and the build history.
+    // Starting a job uses a separate build-capable identity; without it the panel stays read-only.
     const platformBuilds = new PlatformBuilds({
       mode: config.mode === "server" ? "server" : "local",
       source: configuredPlatformBuildSource(process.env) ?? null,
+      starter: configuredPlatformBuildStarter(process.env) ?? null,
     });
+    const platformHistory = new PlatformBuildHistory(store, platformBuilds);
     // Read-only token for lockfile inventory; the separate write token only serves pull requests.
     const github = configuredGithubTransports(process.env);
     const projectStore = store;
@@ -231,12 +238,14 @@ async function start() {
           infrastructure.incidents.evaluateSystem(),
           infrastructure.stopInactiveCells(),
           infrastructure.cells.reconcile(),
+          platformHistory.record(),
         ]);
         for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
       },
       deliver: async () => {
         await infrastructure.incidents.deliver();
         await infrastructure.usage.prune();
+        await platformHistory.prune();
       },
     });
     inngest.bind(infrastructure);
