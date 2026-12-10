@@ -3,6 +3,9 @@
 # third-party actions and no repository checkout: every check is a plain shell step against public
 # endpoints. A failed run notifies the repository owner through GitHub's own notification email.
 # GitHub only runs scheduled workflows from the default branch (main).
+# GitHub-hosted runners have no IPv6, so the IPv6 checks ask Globalping (jsDelivr's public probe
+# network, no account and no secret, 250 tests/hour per IP) to run them from external probes.
+# About 13 tests per run. An unavailable or rate-limited Globalping is a warning, never an alert.
 name: external-observer
 
 on:
@@ -23,11 +26,16 @@ env:
   MIN_CERT_DAYS: "14"
   # Admin ports that must never answer on the public IPv4: SSH, Proxmox, Jenkins, OpenBao, PostgreSQL, Redis.
   CLOSED_PORTS: "22 8006 8080 8200 5432 6379"
+  # Routed IPv6 /128s: professional edge (AAAA target, 80/443 only), Proxmox host, games guest.
+  EDGE_V6: "2a01:4f9:3080:344e::100"
+  HOST_V6: "2a01:4f9:3080:344e::2"
+  GAMES_V6: "2a01:4f9:3080:344e::200"
+  GLOBALPING_API: https://api.globalping.io/v1
 
 jobs:
   observe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Edge health answers 200 with the expected body
         run: |
@@ -116,6 +124,112 @@ jobs:
             echo "::error::Console certificate logged expiry is under ${MIN_CERT_DAYS} days away"
             exit 1
           fi
+
+      - name: Edge AAAA points at the professional IPv6 and the console has none
+        run: |
+          # getent ahostsv6 maps IPv4-only names to ::ffff:a.b.c.d; only real AAAA answers count.
+          aaaa() { getent ahostsv6 "$1" | awk '$1 !~ /^::ffff:/ {print $1}' | sort -u; }
+          for name in "${SITE_HOST}" "observer-probe.${SITE_HOST}"; do
+            got="$(aaaa "${name}" | paste -sd' ')"
+            if [ "${got}" != "${EDGE_V6}" ]; then
+              echo "::error::${name} AAAA is '${got}', expected ${EDGE_V6}"
+              exit 1
+            fi
+          done
+          if [ -n "$(aaaa "${CONSOLE_HOST}")" ]; then
+            echo "::error::The private console name has a public AAAA record"
+            exit 1
+          fi
+          echo "AAAA ok for the edge and the wildcard; none for the console"
+
+      - name: Edge health over IPv6 from external probes
+        run: |
+          # Three regions over IPv6 only. Every probe must get 200, the expected body, a trusted
+          # certificate valid for MIN_CERT_DAYS and the edge address. One failing probe out of three
+          # is a warning (probe-side trouble happens); two or more is an outage.
+          req="$(jq -cn --arg t "${SITE_HOST}" '{type: "http", target: $t, limit: 3,
+            locations: [{magic: "Europe"}, {magic: "North America"}, {magic: "Asia"}],
+            measurementOptions: {protocol: "HTTPS", ipVersion: 6, request: {method: "GET", path: "/healthz"}}}')"
+          code="$(curl -sS -m 20 -o created.json -w '%{http_code}' -H 'content-type: application/json' \
+            --data-binary "${req}" "${GLOBALPING_API}/measurements" || true)"
+          id="$(jq -r '.id // empty' created.json 2>/dev/null || true)"
+          if [ "${code}" != "202" ] || [ -z "${id}" ]; then
+            echo "::warning::Globalping did not accept the measurement (HTTP ${code}); IPv6 health not observed this run"
+            exit 0
+          fi
+          for _ in $(seq 1 30); do
+            curl -sS -m 20 -o result.json "${GLOBALPING_API}/measurements/${id}" || true
+            [ "$(jq -r '.status // empty' result.json 2>/dev/null)" = finished ] && break
+            sleep 2
+          done
+          if [ "$(jq -r '.status // empty' result.json 2>/dev/null)" != finished ]; then
+            echo "::warning::Globalping measurement ${id} did not finish; IPv6 health not observed this run"
+            exit 0
+          fi
+          jq -r '.results[] | "\(.probe.city), \(.probe.country): \(.result.status) \(.result.statusCode // "-") via \(.result.resolvedAddress // "-") tls=\(.result.tls.authorized // "-") expires=\(.result.tls.expiresAt // "-") \(if .result.status == "finished" then "" else (.result.rawOutput // "" | .[0:120]) end)"' result.json
+          total="$(jq '.results | length' result.json)"
+          ok="$(jq --arg body "${EXPECTED_BODY}" --arg v6 "${EDGE_V6}" --argjson min "$((MIN_CERT_DAYS * 86400))" '
+            [.results[].result | select(.status == "finished" and .statusCode == 200 and .rawBody == $body
+              and .resolvedAddress == $v6 and .tls.authorized == true
+              and ((.tls.expiresAt | .[0:19] + "Z" | fromdateiso8601) - now) > $min)] | length' result.json)"
+          if [ "${total}" -eq 0 ]; then
+            echo "::warning::No IPv6 probe was available; IPv6 health not observed this run"
+          elif [ "${ok}" -eq "${total}" ]; then
+            echo "IPv6 health ok from ${ok} external probes"
+          elif [ "${ok}" -ge 2 ]; then
+            echo "::warning::IPv6 health failed on $((total - ok)) of ${total} probes"
+          else
+            echo "::error::IPv6 health failed on $((total - ok)) of ${total} external probes"
+            exit 1
+          fi
+
+      - name: No admin port answers on the public IPv6
+        run: |
+          # One Globalping HTTP attempt per address and port, from one European probe. A firewall drop
+          # shows as a TCP connection timeout; any HTTP answer or other protocol error means the port
+          # answered. Results that cannot be read are warnings.
+          targets=""
+          for port in ${CLOSED_PORTS}; do targets="${targets} ${EDGE_V6}/${port}"; done
+          targets="${targets} ${HOST_V6}/22 ${HOST_V6}/8006 ${HOST_V6}/443 ${GAMES_V6}/22"
+          ids=""
+          for t in ${targets}; do
+            req="$(jq -cn --arg a "${t%/*}" --argjson p "${t##*/}" '{type: "http", target: $a, limit: 1,
+              locations: [{magic: "Europe"}], measurementOptions: {protocol: "HTTP", port: $p, request: {method: "HEAD", path: "/"}}}')"
+            id="$(curl -sS -m 20 -H 'content-type: application/json' --data-binary "${req}" \
+              "${GLOBALPING_API}/measurements" | jq -r '.id // empty' 2>/dev/null || true)"
+            if [ -z "${id}" ]; then
+              echo "::warning::Globalping did not accept the probe of ${t}; IPv6 ports not observed this run"
+              exit 0
+            fi
+            ids="${ids} ${t}=${id}"
+          done
+          sleep 20
+          open=""
+          for entry in ${ids}; do
+            t="${entry%%=*}"
+            id="${entry#*=}"
+            for _ in $(seq 1 20); do
+              curl -sS -m 20 -o port.json "${GLOBALPING_API}/measurements/${id}" || true
+              [ "$(jq -r '.status // empty' port.json 2>/dev/null)" = finished ] && break
+              sleep 3
+            done
+            verdict="$(jq -r '.results[0].result // {} |
+              if .statusCode != null then "answered HTTP \(.statusCode)"
+              elif (.rawOutput // "" | test("establishing the TCP connection|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH")) then "closed"
+              elif .status == "failed" then "answered: \(.rawOutput // "" | .[0:80])"
+              else "unknown" end' port.json 2>/dev/null || echo unknown)"
+            echo "[${t%/*}]:${t##*/} ${verdict}"
+            case "${verdict}" in
+              closed) ;;
+              unknown) echo "::warning::No readable result for [${t%/*}]:${t##*/}" ;;
+              *) open="${open} [${t%/*}]:${t##*/}" ;;
+            esac
+          done
+          if [ -n "${open}" ]; then
+            echo "::error::Admin ports answer on the public IPv6:${open}"
+            exit 1
+          fi
+          echo "IPv6 admin ports closed"
 
       # Not observable from outside, by design: B2 backup age and host-health staleness live behind
       # WireGuard (host-health.json) and Backblaze credentials. They need a push heartbeat to a
