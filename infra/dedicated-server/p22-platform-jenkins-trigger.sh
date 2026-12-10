@@ -61,4 +61,4 @@ bash "${HERE}/p07-update-jenkins-jobs.sh" "${1:-${HERE}/../jenkins/jenkins.yaml}
 # Prove the scope without starting a build and without printing the password: the identity reads
 # the platform job, cannot see the application build job and cannot administer Jenkins.
 code() { curl -s -o /dev/null -w '%{http_code}' -u "${TRIGGER_ID}:${PASSWORD}" "${JENKINS_URL}$1"; }
-echo "trigger platform-read=$(code /job/godseye-platform/api/json) app-build-read=$(code /job/godseye-app-build/api/json) manage=$(code /manage) (expected 200, 404 and 403)"
+echo "trigger platform-read=$(code /job/godseye-platform/api/json) app-build-read=$(code /job/godseye-app-build/api/json) manage=$(code /manage/)(expected 200, 404 and 403)"
