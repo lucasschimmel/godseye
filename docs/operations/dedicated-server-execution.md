@@ -503,3 +503,43 @@ Update 2026-11-16 (entry 023): items 2 (interim, shared key) and 3 are done; onl
 - **AAAA published (owner approval in the session, about 07:30 UTC):** the session's automatic action check first refused the public DNS change; after the owner's explicit yes, `p20-publish-aaaa.sh apply` created AAAA `godseye` (id 5454966219) and `*.godseye` (id 5454966220) -> `2a01:4f9:3080:344e::100`, TTL 0 (zone default) as for the A records, which stay. Record ids saved in `/var/lib/godseye/rollback/p20-publish-aaaa.last`; `p20-publish-aaaa.sh rollback` removes them.
 - **Check by name:** OVH's authoritative server and 1.1.1.1 both answer the AAAA for `godseye` and for a wildcard probe name; `console.godseye` returns no AAAA (its own private A record shields it from the wildcard). `curl -6 https://godseye.lucasschimmel.fr/healthz` answers `godseye-edge-ok` with a verified certificate; IPv4 unchanged; console over WireGuard 200. An unknown app name behaves the same on both families (HTTP 404, no certificate on HTTPS). No edge log error after publication. Let's Encrypt HTTP-01 validations now use IPv6 first: the next app certificate or renewal is the first live proof.
 - **Left as is, on purpose:** IPv6 DNS resolvers in the guests (reachable, but containers on IPv4-only networks would inherit unreachable servers, with no public-IPv4 saving); the work VM stays ULA-only behind its IPv4 egress allowlist; games expose nothing publicly on either family. WireGuard already listens on `[::]:51820`; moving the owner peers' endpoint to `[2a01:4f9:3080:344e::2]:51820` is an owner choice on each device. The external GitHub observer cannot test IPv6 (hosted runners have no IPv6).
+
+### Entry 039 — 2026-12-08/09 — Releases 5.5.1 to 5.5.3 deployed, Hermes activated with an Anthropic binding
+
+- **Release 5.5.1 (PR #101, `main` at `f7f4b13`, deployed 2026-12-08 07:25 UTC):**
+  - promotes #99 (entry 037) and #100;
+  - #100 adds `p13-openbao-recover-admin.sh --then-hermes`, which runs one admin session from two unseal shares, then restarts OpenBao so the legacy loopback `generate-root` endpoint closes again. OpenBao 2.7 answers `generate-root` with 403 when no token is given.
+- **Jenkins `godseye-platform` #43** (`main`, Release 5.5) failed on a timing-sensitive `inngest-cell` test (40 ms abort budget). PR #102 raises it to 1 s and is still open. The `ci:build:godseye-platform` incident was cleared at 2026-12-08 23:16 UTC by a later green build.
+- **First activation run (2026-12-08 ~21:10 UTC), stopped by a script bug:**
+  - the renderer AppRole and its policy were written correctly;
+  - the check then called `auth/token/lookup-self` with the renderer token, which has no default policy, so OpenBao answered 403 and the script refused;
+  - the admin token was revoked and verified, and the legacy endpoint closed (405);
+  - a read-only probe confirmed that the renderer login carries exactly `godseye-hermes-bindings-render`.
+- **Release 5.5.2 (PRs #103/#104, `main` at `47547cf`, deployed 2026-12-09 06:08 UTC):** the policies are now read from the AppRole login response.
+  - The owner chose to ship before the full vitest run ended, because the change touched one script and its test.
+  - The workstation's WireGuard tunnel had dropped overnight. The owner re-enabled it before the deploy.
+- **Second activation run (06:41 UTC):**
+  - renderer policy verified;
+  - tools enabled (`GODSEYE_HERMES_TOOLS_ENABLED`);
+  - the owner wrote an Anthropic binding (`bindings/hermes-anthropic`) and no OpenAI key, so `bindings/hermes` stays PENDING (optional per provider);
+  - the admin token was revoked and verified, and the legacy endpoint closed (405);
+  - the first `generate-root/attempt` call answered 500 because the node was not yet active after unseal; the retry succeeded.
+- **Readiness gates:** `godseye-hermes-gateway-ready` and `godseye-hermes-tools-ready` failed with "Private workspace state is not owner-only".
+  - Cause: `/opt/godseye/.local` was 0755, created by the SDK build's `tsc` since 2026-11-15, so the gates could never pass.
+  - Every other gate condition passed: helpers present, delegated cgroup, user bus.
+  - Fix: Release 5.5.3 (PRs #105/#106, `main` at `39d718d`, deployed 06:54 UTC). `.local` is now 0700, and both gates were reset and restarted, and are active.
+- **Binding not rendered:**
+  - The session's reload step re-ran the activation, but the renderer only restarts when its own files change. Its last render was 06:41, so the control API restarted at 06:48 without the Anthropic binding.
+  - Fixed by hand on 2026-12-09: renderer restart, then control API restart. `hermes-anthropic-bindings.json` is now rendered and health is ok.
+  - Script fix: #107 (`--reload-bindings`), merged into `develop` and not released yet.
+- **Verification:**
+  - before each deploy: no other deploy process; service start times and the latest `audit` rows matched only these deploys and the activation;
+  - after each deploy: public health ok and console HTTP 200;
+  - control vitest run on `develop` at `3b7603e`: 2648 passed, 0 failed;
+  - run at `6af0c08`: one environmental failure, a WSL `wslpath` call while two suites ran at once. That file (`hermes-files`) passed alone, 9/9.
+- **Still the owner's:**
+  - apply the reviewed price catalog in Coûts: until then the profile form only lists OpenAI (subscription allowlist) and no API-billed model;
+  - create a Hermes profile on the bound project, environment and role, then run a first minimal-budget task;
+  - optional OpenAI key or ChatGPT subscription binding (needs the server host id, `p19-hermes-host-id.sh`, not created yet);
+  - move the OpenBao init file and share copies off the desktop into a password manager;
+  - merge #102.
