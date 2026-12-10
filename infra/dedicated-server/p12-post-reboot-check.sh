@@ -8,6 +8,7 @@ SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10)
 [ -n "${GODSEYE_SSH_CONFIG:-}" ] && SSH_OPTS+=(-F "$GODSEYE_SSH_CONFIG")
 SITE="${GODSEYE_SITE_HOST:-godseye.lucasschimmel.fr}"
 CONSOLE="${GODSEYE_CONSOLE_HOST:-console.godseye.lucasschimmel.fr}"
+EDGE_V6="${GODSEYE_PUBLIC_BIND6:-2a01:4f9:3080:344e::100}"
 fail=0
 check() { # check <label> <command...>
   local label="$1"; shift
@@ -31,6 +32,10 @@ check "godseye-pro: platform units active" remote godseye-pro 'systemctl is-acti
 check "godseye-pro: edge container running" remote godseye-pro 'docker ps --filter name=godseye-edge --format "{{.Status}}" | grep -q Up'
 check "godseye-games: game container up" remote godseye-games 'docker ps --filter name=godseye-luanti --format "{{.Status}}" | grep -q Up'
 check "public healthz" bash -c "test \"\$(curl -fsS -m 15 https://${SITE}/healthz)\" = godseye-edge-ok"
+check "host: IPv6 edge forward loaded" remote godseye-wg 'nft list chain inet godseye_filter forward | grep -q godseye-edge-ipv6'
+check "godseye-pro: edge published on the routed IPv6" remote godseye-pro "docker port godseye-edge 443/tcp | grep -q '^\[${EDGE_V6}\]:443$'"
+# From the host, through vmbr1: proves the guest address, Docker DNAT, listener and certificate over IPv6.
+check "IPv6 healthz (host -> pro /128)" remote godseye-wg "curl -6 -fsS -m 15 --resolve ${SITE}:443:[${EDGE_V6}] https://${SITE}/healthz | grep -qx godseye-edge-ok"
 check "console healthz over WireGuard" curl -fsS -m 15 -o /dev/null "https://${CONSOLE}/healthz"
 check "unknown host answers 404" bash -c "test \"\$(curl -s -o /dev/null -w '%{http_code}' -m 15 -H 'Host: observer-probe.invalid' http://${SITE}/)\" = 404"
 check "Jenkins agent online" remote godseye-pro 'source /etc/jenkins/casc.env && curl -fsS -u "${JENKINS_OWNER_ID}:${JENKINS_OWNER_PASSWORD}" http://10.20.1.10:8080/computer/godseye-work/api/json?tree=offline | grep -q "\"offline\":false"'

@@ -1,4 +1,5 @@
 import {
+  ChangeAgentConversationModel,
   CreateAgentConversation,
   HttpId,
   LOCAL_DEFAULTS,
@@ -27,6 +28,20 @@ export function registerAgentChatRoutes(
         c.req.header("idempotency-key") ?? "",
       ),
       201,
+    ),
+  );
+  // Registered before `/conversations/:id` so "options" is never read as an id.
+  app.get(`${base}/conversations/options`, async (c) =>
+    c.json(await engine().chatOptions(c.get("actor"), c.req.query("role"))),
+  );
+  app.post(`${base}/conversations/:id/model`, async (c) =>
+    c.json(
+      await engine().chatChangeModel(
+        c.get("actor"),
+        HttpId.parse(c.req.param("id")),
+        ChangeAgentConversationModel.parse(await c.req.json()),
+        c.req.header("idempotency-key") ?? "",
+      ),
     ),
   );
   app.get(`${base}/conversations/:id`, async (c) =>

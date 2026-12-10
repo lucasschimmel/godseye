@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import {
   AGENT_DEFAULTS,
+  type AgentBillingMode,
+  type AgentLimitsInput,
+  type AgentProfileOrigin,
+  type AgentProfileScope,
+  type AgentProviderName,
   type AgentSkillSelectionInput,
+  type AgentToolPolicy,
   ChangeAgentProfile,
   ConfigureAgentProfile,
   CreateAgentProfile,
@@ -51,6 +57,31 @@ async function scopeRevisions(
     throw new DomainError("REVISION_CONFLICT", "Project or environment changed", 409);
   return scope;
 }
+export type ProfileChoice = Pick<
+  NewAgentProfile,
+  "projectId" | "environmentId" | "role" | "scope" | "provider" | "billing" | "model"
+>;
+/** The one profile with exactly this scope, role and model choice, if any. */
+export async function findAgentProfile(
+  tx: DatabaseAccess,
+  choice: ProfileChoice,
+): Promise<ProfileRow | undefined> {
+  const [row] = await tx
+    .select()
+    .from(schema.agentProfiles)
+    .where(
+      and(
+        eq(schema.agentProfiles.projectId, choice.projectId),
+        eq(schema.agentProfiles.environmentId, choice.environmentId),
+        eq(schema.agentProfiles.role, choice.role),
+        eq(schema.agentProfiles.scope, choice.scope),
+        eq(schema.agentProfiles.provider, choice.provider),
+        eq(schema.agentProfiles.billing, choice.billing),
+        eq(schema.agentProfiles.model, choice.model),
+      ),
+    );
+  return row;
+}
 export async function createAgentProfile(
   state: AgentState,
   actor: Actor,
@@ -66,90 +97,123 @@ export async function createAgentProfile(
     if (receipt.existing)
       return profileView(state, await profileFor(tx, receipt.existing.resourceId));
     await scopeRevisions(state, tx, actor, input);
-    const rows = await tx
-      .select({ id: schema.agentProfiles.id })
-      .from(schema.agentProfiles)
-      .limit(AGENT_DEFAULTS.maxProfiles);
-    if (rows.length >= AGENT_DEFAULTS.maxProfiles)
-      throw new DomainError("AGENT_PROFILE_LIMIT", "Agent profile capacity exceeded", 409);
-    const [duplicate] = await tx
-      .select()
-      .from(schema.agentProfiles)
-      .where(
-        and(
-          eq(schema.agentProfiles.projectId, input.projectId),
-          eq(schema.agentProfiles.environmentId, input.environmentId),
-          eq(schema.agentProfiles.role, input.role),
-        ),
-      );
-    if (duplicate)
-      throw new DomainError("AGENT_PROFILE_EXISTS", "This environment already has this role", 409);
     const provider = input.provider ?? AGENT_DEFAULTS.provider;
     const billing = input.billing ?? "api";
-    await admissionPrice(
-      tx,
-      { provider, billing, model: input.model, limits: input.limits },
-      state.now(),
-    );
-    const profile = {
-      id: randomUUID(),
+    const duplicate = await findAgentProfile(tx, {
       projectId: input.projectId,
       environmentId: input.environmentId,
       role: input.role,
+      scope: "environment",
+      provider,
+      billing,
+      model: input.model,
+    });
+    if (duplicate)
+      throw new DomainError(
+        "AGENT_PROFILE_EXISTS",
+        "This environment already has this role and model",
+        409,
+      );
+    const profile = await insertAgentProfile(state, tx, actor, {
+      projectId: input.projectId,
+      environmentId: input.environmentId,
+      role: input.role,
+      scope: "environment",
+      origin: "owner",
       provider,
       billing,
       model: input.model,
       limits: input.limits,
       toolPolicy: input.toolPolicy ?? null,
-      revision: 0,
       projectRevision: input.expectedProjectRevision,
       environmentRevision: input.expectedEnvironmentRevision,
       skill: resolveSkill(input.role, input.skill ?? DEFAULT_SKILL_SELECTION),
-      skillRef: randomUUID(),
-      grantRef: randomUUID(),
-      hash: "",
-      paused: false,
-      createdAt: state.now(),
-      updatedAt: state.now(),
-    };
-    profile.hash = profileHash(profile, profile.toolPolicy);
-    await tx.insert(schema.agentProfiles).values(profile);
-    await tx.insert(schema.resources).values([
-      {
-        id: profile.id,
-        projectId: profile.projectId,
-        environmentId: profile.environmentId,
-        kind: "profile",
-        name: "Hermes profile",
-        createdAt: state.now(),
-      },
-      {
-        id: profile.skillRef,
-        projectId: profile.projectId,
-        environmentId: profile.environmentId,
-        kind: "skill-version",
-        name: "Pinned Hermes context skill",
-        createdAt: state.now(),
-      },
-      {
-        id: profile.grantRef,
-        projectId: profile.projectId,
-        environmentId: profile.environmentId,
-        kind: "grant",
-        name: profile.toolPolicy ? "Bounded Hermes task policy" : "Bounded no-tools model policy",
-        createdAt: state.now(),
-      },
-    ]);
+    });
     await recordRequest(tx, state.request, key, receipt.digest, profile.id, "agent.profile.create");
-    await appendAudit(
-      tx,
-      actor,
-      profile.projectId,
-      "agent.profile.created",
-      `Bound Hermes profile ${profile.id} to environment ${profile.environmentId}`,
-    );
     return profileView(state, profile);
   });
+}
+export interface NewAgentProfile {
+  projectId: string;
+  environmentId: string;
+  role: ProfileRow["role"];
+  scope: AgentProfileScope;
+  origin: AgentProfileOrigin;
+  provider: AgentProviderName;
+  billing: AgentBillingMode;
+  model: string;
+  limits: AgentLimitsInput;
+  toolPolicy: AgentToolPolicy | null;
+  projectRevision: number;
+  environmentRevision: number;
+  skill: ProfileRow["skill"];
+}
+/**
+ * Inserts one profile with its resources and audit after the caller checked scope and duplicates.
+ * Re-checks the price (or subscription allowlist) and the profile capacity; a platform profile
+ * never carries a tool policy.
+ */
+export async function insertAgentProfile(
+  state: AgentState,
+  tx: DatabaseAccess,
+  actor: Actor,
+  input: NewAgentProfile,
+): Promise<ProfileRow> {
+  if (input.scope === "platform" && input.toolPolicy)
+    throw new DomainError(
+      "AGENT_PLATFORM_READ_ONLY",
+      "A platform conversation profile cannot hold tools",
+      422,
+    );
+  const rows = await tx
+    .select({ id: schema.agentProfiles.id })
+    .from(schema.agentProfiles)
+    .limit(AGENT_DEFAULTS.maxProfiles);
+  if (rows.length >= AGENT_DEFAULTS.maxProfiles)
+    throw new DomainError("AGENT_PROFILE_LIMIT", "Agent profile capacity exceeded", 409);
+  await admissionPrice(tx, input, state.now());
+  const profile: ProfileRow = {
+    ...input,
+    id: randomUUID(),
+    revision: 0,
+    skillRef: randomUUID(),
+    grantRef: randomUUID(),
+    hash: "",
+    paused: false,
+    createdAt: state.now(),
+    updatedAt: state.now(),
+  };
+  profile.hash = profileHash(profile, profile.toolPolicy);
+  await tx.insert(schema.agentProfiles).values(profile);
+  const resource = (id: string, kind: string, name: string) => ({
+    id,
+    projectId: profile.projectId,
+    environmentId: profile.environmentId,
+    kind,
+    name,
+    createdAt: state.now(),
+  });
+  await tx
+    .insert(schema.resources)
+    .values([
+      resource(profile.id, "profile", "Hermes profile"),
+      resource(profile.skillRef, "skill-version", "Pinned Hermes context skill"),
+      resource(
+        profile.grantRef,
+        "grant",
+        profile.toolPolicy ? "Bounded Hermes task policy" : "Bounded no-tools model policy",
+      ),
+    ]);
+  await appendAudit(
+    tx,
+    actor,
+    profile.projectId,
+    "agent.profile.created",
+    profile.scope === "platform"
+      ? `Bound platform Hermes profile ${profile.id} to anchor environment ${profile.environmentId}`
+      : `Bound Hermes profile ${profile.id} to environment ${profile.environmentId}`,
+  );
+  return profile;
 }
 export async function configureAgentProfile(
   state: AgentState,
@@ -183,6 +247,19 @@ export async function configureAgentProfile(
     });
     const provider = input.provider ?? row.provider;
     const billing = input.billing ?? row.billing;
+    if (row.scope === "platform" && toolPolicy)
+      throw new DomainError(
+        "AGENT_PLATFORM_READ_ONLY",
+        "A platform conversation profile cannot hold tools",
+        422,
+      );
+    const twin = await findAgentProfile(tx, { ...row, provider, billing, model: input.model });
+    if (twin && twin.id !== row.id)
+      throw new DomainError(
+        "AGENT_PROFILE_EXISTS",
+        "This environment already has this role and model",
+        409,
+      );
     await admissionPrice(
       tx,
       { provider, billing, model: input.model, limits: input.limits },

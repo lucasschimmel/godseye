@@ -3,16 +3,27 @@ import {
   AGENT_CHAT_LIMITS,
   AgentConversationDetail,
   AgentConversationList,
+  ChangeAgentConversationModel,
   CreateAgentConversation,
+  type OpenAgentConversationInput,
   SendAgentChatTurn,
 } from "@godseye/contracts";
 import { type DatabaseAccess, schema } from "@godseye/store";
 import { asc, desc, eq } from "drizzle-orm";
 import { artifactView, proposalView } from "./agents-chat-outputs.js";
 import { chatEvent, chatHistory, conversationFor, conversationView } from "./agents-chat-state.js";
+import { resolveConversationProfile } from "./agents-conversation-scope.js";
 import { groundChatInput, parseGroundedInput } from "./agents-grounding.js";
 import { launchAgentTask } from "./agents-runs.js";
-import { type AgentState, currentProfile, profileFor, taskFor, taskView } from "./agents-state.js";
+import {
+  type AgentState,
+  assertNotBusy,
+  currentProfile,
+  type ProfileRow,
+  profileFor,
+  taskFor,
+  taskView,
+} from "./agents-state.js";
 import { DomainError, parseInput } from "./errors.js";
 import { recordRequest, requestFor } from "./foundation-data.js";
 import { appendAudit, fingerprint, write } from "./journal.js";
@@ -24,7 +35,12 @@ export async function chatList(state: AgentState, actor: Actor) {
     .from(schema.agentConversations)
     .orderBy(desc(schema.agentConversations.updatedAt))
     .limit(AGENT_CHAT_LIMITS.conversations);
-  return AgentConversationList.parse({ conversations: rows.map(conversationView) });
+  const profiles = new Map(
+    (await state.store.db.select().from(schema.agentProfiles)).map((p) => [p.id, p]),
+  );
+  return AgentConversationList.parse({
+    conversations: rows.map((row) => conversationView(row, profiles.get(row.profileId))),
+  });
 }
 export async function chatCreate(state: AgentState, actor: Actor, raw: unknown, key: string) {
   assertOwner(actor);
@@ -32,10 +48,13 @@ export async function chatCreate(state: AgentState, actor: Actor, raw: unknown, 
   const id = await write(state.store, async (tx) => {
     const receipt = await requestFor(tx, actor, key, "chat.create", input);
     if (receipt.existing) return receipt.existing.resourceId;
-    const profile = await profileFor(tx, input.profileId);
-    await currentProfile(state, tx, profile);
-    if (profile.revision !== input.expectedRevision)
-      throw new DomainError("REVISION_CONFLICT", "Agent profile changed", 409);
+    let profile: ProfileRow;
+    if ("profileId" in input) {
+      profile = await profileFor(tx, input.profileId);
+      await currentProfile(state, tx, profile);
+      if (profile.revision !== input.expectedRevision)
+        throw new DomainError("REVISION_CONFLICT", "Agent profile changed", 409);
+    } else profile = await resolveConversationProfile(state, tx, actor, input);
     const rows = await tx
       .select({ id: schema.agentConversations.id })
       .from(schema.agentConversations)
@@ -65,6 +84,65 @@ export async function chatCreate(state: AgentState, actor: Actor, raw: unknown, 
       `Created scoped conversation ${id} for profile ${profile.id}`,
     );
     return id;
+  });
+  return chatDetail(state, actor, id);
+}
+/**
+ * Re-points a conversation to another model of the same scope and role between turns (ADR-028).
+ * Choosing the current model again re-attaches a conversation whose server-owned profile was
+ * re-pinned. Past turns keep their own task snapshot, model and frozen price.
+ */
+export async function chatChangeModel(
+  state: AgentState,
+  actor: Actor,
+  id: string,
+  raw: unknown,
+  key: string,
+) {
+  assertOwner(actor);
+  const input = parseInput(ChangeAgentConversationModel, raw);
+  await write(state.store, async (tx) => {
+    const receipt = await requestFor(tx, actor, key, "chat.model", { id, ...input });
+    if (receipt.existing) return;
+    const conversation = await conversationFor(state, tx, actor, id);
+    if (conversation.revision !== input.expectedRevision)
+      throw new DomainError("REVISION_CONFLICT", "Conversation changed", 409);
+    const current = await profileFor(tx, conversation.profileId);
+    await assertNotBusy(tx, current.id);
+    const platform = current.scope === "platform";
+    const profile = await resolveConversationProfile(state, tx, actor, {
+      scope: platform
+        ? { kind: "platform" }
+        : {
+            kind: "environment",
+            projectId: conversation.projectId,
+            environmentId: conversation.environmentId,
+          },
+      role: current.role as OpenAgentConversationInput["role"],
+      provider: input.provider,
+      billing: input.billing,
+      model: input.model,
+    });
+    await tx
+      .update(schema.agentConversations)
+      .set({
+        profileId: profile.id,
+        profileRevision: profile.revision,
+        profileHash: profile.hash,
+        // A platform key may be anchored in another environment for another provider.
+        projectId: profile.projectId,
+        environmentId: profile.environmentId,
+        updatedAt: state.now(),
+      })
+      .where(eq(schema.agentConversations.id, id));
+    await recordRequest(tx, state.request, key, receipt.digest, id, "chat.model");
+    await appendAudit(
+      tx,
+      actor,
+      profile.projectId,
+      "agent.conversation.model_changed",
+      `Conversation ${id} now runs on profile ${profile.id} (${profile.provider}/${profile.model})`,
+    );
   });
   return chatDetail(state, actor, id);
 }
@@ -99,7 +177,15 @@ export async function chatDetail(state: AgentState, actor: Actor, id: string) {
       .from(schema.agentChatProposals)
       .where(eq(schema.agentChatProposals.conversationId, id));
     return AgentConversationDetail.parse({
-      conversation: conversationView(conversation),
+      conversation: conversationView(
+        conversation,
+        (
+          await tx
+            .select()
+            .from(schema.agentProfiles)
+            .where(eq(schema.agentProfiles.id, conversation.profileId))
+        )[0],
+      ),
       turns,
       artifacts: artifacts.map(artifactView),
       proposals: await Promise.all(proposals.map((row) => proposalView(state, tx, row, actor))),
