@@ -8,7 +8,7 @@ import {
 import { type DatabaseAccess, schema } from "@godseye/store";
 import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 import { DomainError } from "./errors.js";
-import { type Actor, assertProjectAccess } from "./policy.js";
+import { type Actor, assertProjectAccess, assertProjectRead } from "./policy.js";
 
 export const QUARANTINE_MS = QUARANTINE_RETENTION_DAYS * 86_400_000;
 export const OPEN_RUNS: (typeof schema.jobRuns.$inferSelect)["state"][] = [
@@ -35,8 +35,15 @@ type Residual = ProjectLifecycleView["residual"];
 type Service = ProjectLifecycleView["services"][number];
 type ExportRow = typeof schema.projectExports.$inferSelect;
 
-export async function loadProject(tx: DatabaseAccess, actor: Actor, id: string) {
-  assertProjectAccess(actor, id);
+/** `read` admits member project grants (views only); commands keep the original project scope. */
+export async function loadProject(
+  tx: DatabaseAccess,
+  actor: Actor,
+  id: string,
+  access: "read" | "command" = "command",
+) {
+  if (access === "read") assertProjectRead(actor, id);
+  else assertProjectAccess(actor, id);
   const [project] = await tx.select().from(schema.projects).where(eq(schema.projects.id, id));
   if (!project) throw new DomainError("NOT_FOUND", "Project not found", 404);
   const [lifecycle] = await tx
@@ -243,7 +250,7 @@ export async function lifecycleView(
   id: string,
   now: Date,
 ): Promise<ProjectLifecycleView> {
-  const { project, lifecycle } = await loadProject(tx, actor, id);
+  const { project, lifecycle } = await loadProject(tx, actor, id, "read");
   const phase = lifecycle?.phase ?? "active";
   const { residual, databaseStates, cellStates } = await residualResources(tx, id);
   const exports = await tx

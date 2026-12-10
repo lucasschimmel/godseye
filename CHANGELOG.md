@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Boards hosting (prepared, not executed)
+
+- `p21-install-boards.sh` hosts `apps/boards` on the pro guest: its own system user and sandboxed unit (`vite preview`, `NODE_ENV=production`, loopback only), a `godseye_boards` database on the backed-up control cluster with a nightly logical dump, a root-only env file for the auth secret and database URL, and a Caddy site with unbuffered server-sent events on `/api/boards/*/events`. Defaults: `boards.godseye.lucasschimmel.fr`, WireGuard-only with a DNS-01 certificate, self-registration closed.
+- `p21-boards-signup-window.sh` opens a self-closing sign-up window; `p21-check-boards.sh` checks TLS, exposure, sign-up policy, sign-in and the live stream through the edge; `bun run test:e2e:boards-hosted` runs the browser journey against the hosted instance.
+- The edge Caddyfile imports root-owned static sites from `sites.d/`; the pro guest firewall lets the edge reach Boards on `172.30.0.1:4500`; platform deploys rebuild and restart Boards where it is installed. Procedure: [Boards hosting](docs/operations/boards-hosting.md).
+
+### Console accounts and per-project access (ADR-029)
+
+- Roles: _Propriétaire_ (unique, local recovery), _Administrateur_ (whole platform, manages members) and _Membre_ (granted projects only, as _Lecture_ or _Contribution_).
+- _Réglages › Comptes et accès_: invite a person, choose role and projects, copy the one-time activation link (72 h, registers their own passkey), edit, reissue or reset access after a lost key, suspend, reactivate, delete. Every action needs a fresh passkey confirmation and is audited (`account.*`).
+- Each project has an _Accès_ tab to grant or remove members. Members get a reduced console (projects and their own account); project tabs, the rail, the command palette and shortcuts follow the role.
+- _Réglages › Mon compte_ replaces _Accès propriétaire_ and adds the display name.
+- API: members are checked against an explicit route allowlist (403 elsewhere); suspended accounts cannot sign in and lose their sessions.
+- Control API `1.27.0`: `GET/POST /accounts`, `PUT /accounts/:id`, `POST /accounts/:id/{invitation,suspend,reactivate,remove}`, `PUT /owner/profile`; authenticated `/owner/status` adds `account` and `access`. Migration `0036_console_accounts`.
+
 ### Server component versions (2026-12-10)
 
 - Pins follow the servers upgraded on 2026-12-10: OpenBao 2.7.3 (security fixes), Zot 2.1.24, Trivy 0.77.0, Inngest CLI 1.53.0 (installed to `artifacts/tools/inngest-1.53.0`) and SDK `inngest` 4.27.0, Bun 1.4.5, guest Node.js 24.24.0 (security release), gVisor `runsc` 20261207.2, pgBackRest 2.60.1 for cells (`/opt/pgbackrest-2.60.1`), the Luanti image `5.18.1-ls56`, and the local Jenkins image 2.580.3 with plugins fixed for the 2026-11-25 and 2026-12-09 advisories.
@@ -58,6 +73,14 @@
 
 - Fix: the weekly off-host VM upload (restic to Backblaze) kept two VM sets (about 14 GB), which exceeded the free 10 GB tier; Backblaze then refused every upload and restic could not even take its repository lock. One set is kept now, and the previous one is removed before the new upload.
 - Backup footprint on the free tier: the off-host copy now covers VMs 100 and 200 only (VM 300 keeps its local vzdump), and the control database keeps one full pgBackRest backup, expired by the weekly full.
+
+### Boards (Excalidraw): live co-editing and Godseye integration
+
+- Live co-editing: element-level saving replaces whole-scene optimistic concurrency. Each push carries only the changed elements, the server merges them under a row lock with Excalidraw's version/nonce rule (stale copies never win, concurrent editors of different elements both keep their work) and relays them on a members-only server-sent event stream. Presence, colored cursors and selections, reconnect with resync, 24-hour tombstones for deletions, and immediate stream closure on removal, deletion or role change. The `CONFLICT` reload banner is gone.
+- Godseye look: console design tokens (drift test), shared `godseye-theme` light/dark preference, amber editor skin, Godseye main menu and welcome screen; Excalidraw+, social and AI-service entries removed.
+- Canvas fonts are served by Boards itself instead of `esm.sh`; the editor makes no third-party request.
+- The console sidebar links to Boards (new tab), with the address derived from the console's host.
+- `bun run test:e2e:boards`: two-browser journeys for live editing, viewers and access changes, plus the no-third-party-request check. See [Boards](docs/development/boards.md).
 
 ### Boards (Excalidraw)
 

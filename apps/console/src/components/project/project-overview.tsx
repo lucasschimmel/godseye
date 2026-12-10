@@ -6,6 +6,7 @@ import { ENVIRONMENT_STATUS_LABEL, environmentTone } from "@/lib/project-status"
 import { relativeTime } from "@/lib/server-metrics";
 import { StatusPill, Truth, type TruthKind } from "../ds/viz";
 import { ProjectTimeline } from "../observability-panel";
+import { useAccess } from "../owner-gate";
 
 type StageState = "done" | "run" | "unk" | "fail" | "pending";
 interface Stage {
@@ -139,7 +140,12 @@ export function ProjectOverview({
   project: ProjectView;
   environment: EnvironmentView;
 }) {
-  const delivery = useQuery(resource<DeliveryOverviewView>("delivery", "/delivery"));
+  // Delivery and the timeline are platform views; a member sees the declared project state only.
+  const { platform } = useAccess();
+  const delivery = useQuery({
+    ...resource<DeliveryOverviewView>("delivery", "/delivery"),
+    enabled: platform,
+  });
   const path = deliveryStages(delivery.data, environment.id);
   const tone = environmentTone(environment.status);
   return (
@@ -179,7 +185,7 @@ export function ProjectOverview({
           </Truth>
         </div>
       </section>
-      <section className="card">
+      <section className="card" hidden={!platform}>
         <div className="card-head">
           <h2>Chemin de la version</h2>
           <span className="mono faint">
@@ -235,7 +241,7 @@ export function ProjectOverview({
           )}
         </section>
       </div>
-      <ProjectTimeline projectId={project.id} />
+      {platform && <ProjectTimeline projectId={project.id} />}
     </div>
   );
 }

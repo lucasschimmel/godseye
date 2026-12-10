@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AccountAccess, ConsoleRole } from "./accounts.js";
 
 const IdentityId = z.string().min(1).max(128);
 const OwnerStatusBase = { configured: z.boolean(), origin: z.string().url().max(2048) };
@@ -9,6 +10,11 @@ export const OwnerStatusResponse = z.discriminatedUnion("authenticated", [
       authenticated: z.literal(true),
       ...OwnerStatusBase,
       owner: z.object({ id: IdentityId, name: z.string().min(1).max(100) }).strict(),
+      // The authenticated console account (owner, administrator or member) and what it may do.
+      account: z
+        .object({ id: IdentityId, name: z.string().min(1).max(100), role: ConsoleRole })
+        .strict(),
+      access: AccountAccess,
       session: z
         .object({
           id: IdentityId,

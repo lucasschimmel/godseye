@@ -5,7 +5,7 @@ import { desc, eq } from "drizzle-orm";
 import type { z } from "zod";
 import { DomainError, parseInput } from "./errors.js";
 import { appendAudit, existingRequest, fingerprint, write } from "./journal.js";
-import { type Actor, assertOwner, assertTransition } from "./policy.js";
+import { type Actor, assertOwner, assertProjectWrite, assertTransition } from "./policy.js";
 import { assertProjectMutable } from "./project-lifecycle-view.js";
 import { getProject } from "./projects.js";
 
@@ -30,7 +30,7 @@ export async function requestOperation(
   input: z.infer<typeof OperationRequest>,
   key: string,
 ): Promise<OperationView> {
-  assertOwner(actor);
+  assertProjectWrite(actor, projectId);
   const data = parseInput(OperationRequest, input);
   if (data.action !== "project.validate")
     throw new DomainError(

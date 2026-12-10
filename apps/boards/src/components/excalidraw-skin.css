@@ -1,0 +1,38 @@
+/*
+ * Godseye skin for the Excalidraw editor: the console's amber accent, surfaces and Geist UI font
+ * instead of Excalidraw's violet. Only the editor chrome changes; drawings keep their own colors.
+ * The selectors are one class more specific than Excalidraw's own theme rules.
+ */
+.editor-canvas .excalidraw {
+  --ui-font: var(--font-body);
+  --color-primary: #b5800f;
+  --color-primary-darker: #976a0c;
+  --color-primary-darkest: #7a5609;
+  --color-primary-hover: #a3730d;
+  --color-primary-light: #f7e4bb;
+  --color-primary-light-darker: #f0d494;
+  --color-brand-hover: #a3730d;
+  --color-brand-active: #7a5609;
+  --color-surface-primary-container: #f7e4bb;
+  --island-bg-color: var(--surface);
+  --input-bg-color: var(--surface);
+  --color-surface-lowest: var(--surface);
+  --color-surface-low: var(--surface-2);
+  --color-surface-mid: var(--raised);
+  --color-surface-high: var(--hover);
+  --color-on-surface: var(--text);
+  --border-radius-lg: var(--r-sm);
+  --focus-highlight-color: var(--accent);
+}
+
+.editor-canvas .excalidraw.theme--dark {
+  --color-primary: #f2b84b;
+  --color-primary-darker: #f5c76d;
+  --color-primary-darkest: #f8d590;
+  --color-primary-hover: #f6cd7c;
+  --color-primary-light: #4a3a1a;
+  --color-primary-light-darker: #3d3016;
+  --color-brand-hover: #f6cd7c;
+  --color-brand-active: #f8d590;
+  --color-surface-primary-container: #4a3a1a;
+}

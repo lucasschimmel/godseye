@@ -13,8 +13,15 @@ const people = {
   carol: { id: "u-carol", email: "carol@example.test" },
 };
 
-const rectangle = (id: string) => ({ id, type: "rectangle", version: 1, isDeleted: false });
-const scene = (...ids: string[]) => ({ elements: ids.map(rectangle), appState: {} });
+const rectangle = (id: string, version = 1, extra: Record<string, unknown> = {}) => ({
+  id,
+  type: "rectangle",
+  version,
+  versionNonce: 100,
+  isDeleted: false,
+  ...extra,
+});
+const elements = (...ids: string[]) => ids.map((id) => rectangle(id));
 const PIXEL = "data:image/png;base64,iVBORw0KGgo=";
 
 async function codeOf(work: Promise<unknown>): Promise<string> {
@@ -59,10 +66,9 @@ describe("boards: ownership and visibility", () => {
     expect(await codeOf(service.getBoard(store.db, people.bob.id, board.id))).toBe("NOT_FOUND");
     expect(
       await codeOf(
-        service.saveScene(store.db, people.bob.id, {
+        service.pushChanges(store.db, people.bob.id, {
           boardId: board.id,
-          expectedRevision: 0,
-          scene: scene("a"),
+          elements: elements("a"),
           files: [],
         }),
       ),
@@ -87,93 +93,147 @@ describe("boards: ownership and visibility", () => {
   });
 });
 
-describe("boards: scene saves", () => {
-  it("increments the revision and persists the scene", async () => {
+describe("boards: element pushes", () => {
+  const push = (boardId: string, pushed: unknown[], userId = people.alice.id) =>
+    service.pushChanges(store.db, userId, {
+      boardId,
+      elements: pushed as ReturnType<typeof rectangle>[],
+      files: [],
+    });
+  const storedIds = async (boardId: string) =>
+    (await service.getBoard(store.db, people.alice.id, boardId)).scene.elements.map(
+      (element) => element.id,
+    );
+
+  it("increments the revision and persists the pushed elements", async () => {
     const board = await service.createBoard(store.db, people.alice.id, "Draft");
-    const saved = await service.saveScene(store.db, people.alice.id, {
-      boardId: board.id,
-      expectedRevision: 0,
-      scene: scene("a", "b"),
-      files: [],
-    });
-    expect(saved.revision).toBe(1);
-    const loaded = await service.getBoard(store.db, people.alice.id, board.id);
-    expect(loaded.revision).toBe(1);
-    expect(loaded.scene.elements.map((element) => element.id)).toEqual(["a", "b"]);
+
+    const pushed = await push(board.id, elements("a", "b"));
+
+    expect(pushed.revision).toBe(1);
+    expect((await service.getBoard(store.db, people.alice.id, board.id)).revision).toBe(1);
+    expect(await storedIds(board.id)).toEqual(["a", "b"]);
   });
 
-  it("rejects a stale base revision with CONFLICT and keeps the newer content", async () => {
+  it("keeps both editors' work when they change different elements", async () => {
+    const board = await service.createBoard(store.db, people.alice.id, "Two editors");
+
+    await push(board.id, elements("from-alice"));
+    await push(board.id, elements("from-bob"));
+
+    expect((await storedIds(board.id)).sort()).toEqual(["from-alice", "from-bob"]);
+  });
+
+  it("refuses a stale copy of an element and returns the newer stored one", async () => {
+    const board = await service.createBoard(store.db, people.alice.id, "Stale");
+    await push(board.id, [rectangle("shared", 5, { label: "newer" })]);
+
+    const stale = await push(board.id, [rectangle("shared", 3, { label: "older" })]);
+
+    expect(stale.rejected.map((element) => [element.id, element.version])).toEqual([["shared", 5]]);
+    const loaded = await service.getBoard(store.db, people.alice.id, board.id);
+    expect(loaded.scene.elements[0]?.label).toBe("newer");
+  });
+
+  it("breaks a version tie with the lower versionNonce, as every client does", async () => {
+    const board = await service.createBoard(store.db, people.alice.id, "Tie");
+    await push(board.id, [rectangle("tie", 2, { versionNonce: 50, label: "high-nonce" })]);
+
+    await push(board.id, [rectangle("tie", 2, { versionNonce: 10, label: "low-nonce" })]);
+
+    const loaded = await service.getBoard(store.db, people.alice.id, board.id);
+    expect(loaded.scene.elements[0]?.label).toBe("low-nonce");
+  });
+
+  it("converges when two pushes race on the same element", async () => {
     const board = await service.createBoard(store.db, people.alice.id, "Race");
-    await service.saveScene(store.db, people.alice.id, {
-      boardId: board.id,
-      expectedRevision: 0,
-      scene: scene("winner"),
-      files: [],
-    });
-    let conflict: BoardError | undefined;
-    try {
-      await service.saveScene(store.db, people.alice.id, {
-        boardId: board.id,
-        expectedRevision: 0,
-        scene: scene("loser"),
-        files: [],
-      });
-    } catch (error) {
-      if (error instanceof BoardError) conflict = error;
-    }
-    expect(conflict?.code).toBe("CONFLICT");
-    expect(conflict?.details?.currentRevision).toBe(1);
+
+    const results = await Promise.all([
+      push(board.id, [rectangle("raced", 4, { label: "v4" })]),
+      push(board.id, [rectangle("raced", 7, { label: "v7" })]),
+    ]);
+
     const loaded = await service.getBoard(store.db, people.alice.id, board.id);
-    expect(loaded.scene.elements.map((element) => element.id)).toEqual(["winner"]);
+    expect(loaded.scene.elements[0]?.label).toBe("v7");
+    expect(loaded.revision).toBe(2);
+    expect(results.map((result) => result.revision).sort()).toEqual([1, 2]);
   });
 
-  it("lets only one of two concurrent saves from the same revision win", async () => {
-    const board = await service.createBoard(store.db, people.alice.id, "Concurrent");
-    const attempt = (id: string) =>
-      codeOf(
-        service.saveScene(store.db, people.alice.id, {
-          boardId: board.id,
-          expectedRevision: 0,
-          scene: scene(id),
-          files: [],
-        }),
-      );
-    const results = await Promise.all([attempt("one"), attempt("two")]);
-    expect(results.sort()).toEqual(["CONFLICT", "OK"]);
+  it("keeps a recent deletion as a tombstone and drops expired ones", async () => {
+    const board = await service.createBoard(store.db, people.alice.id, "Tombstones");
+    const longAgo = Date.now() - 3 * 24 * 60 * 60 * 1000;
+    await push(board.id, [
+      rectangle("recent", 2, { isDeleted: true, updated: Date.now() }),
+      rectangle("expired", 2, { isDeleted: true, updated: longAgo }),
+    ]);
+
+    // A stale live copy of the recently deleted element must not resurrect it.
+    await push(board.id, [rectangle("recent", 1)]);
+
+    const loaded = await service.getBoard(store.db, people.alice.id, board.id);
+    expect(loaded.scene.elements.map((element) => [element.id, element.isDeleted])).toEqual([
+      ["recent", true],
+    ]);
   });
 
-  it("rejects a malformed scene instead of storing it", async () => {
+  it("orders stored elements by their fractional index", async () => {
+    const board = await service.createBoard(store.db, people.alice.id, "Order");
+
+    await push(board.id, [
+      rectangle("top", 1, { index: "a2" }),
+      rectangle("bottom", 1, { index: "a0" }),
+    ]);
+    await push(board.id, [rectangle("middle", 1, { index: "a1" })]);
+
+    expect(await storedIds(board.id)).toEqual(["bottom", "middle", "top"]);
+  });
+
+  it("rejects a malformed element instead of storing it", async () => {
     const board = await service.createBoard(store.db, people.alice.id, "Invalid");
-    await expect(
-      service.saveScene(store.db, people.alice.id, {
-        boardId: board.id,
-        expectedRevision: 0,
-        // Deliberately violates the contract: an element without an id.
-        scene: { elements: [{ noId: true }], appState: {} },
-        files: [],
-      }),
-    ).rejects.toThrow();
+
+    // Deliberately violates the contract: an element without an id or version.
+    const attempt = push(board.id, [{ noId: true }]);
+
+    await expect(attempt).rejects.toThrow();
     expect((await service.getBoard(store.db, people.alice.id, board.id)).revision).toBe(0);
   });
 
-  it("stores each image once and enforces the per-board image limit", async () => {
+  it("refuses a push that would exceed the per-board element limit", async () => {
+    const board = await service.createBoard(store.db, people.alice.id, "Crowded");
+    const many = Array.from({ length: BOARD_LIMITS.sceneElements }, (_, index) =>
+      rectangle(`e${index}`),
+    );
+    await push(board.id, many);
+
+    const code = await codeOf(push(board.id, elements("one-more")));
+
+    expect(code).toBe("LIMIT_REACHED");
+  });
+
+  it("stores each image once and serves it back to members by id", async () => {
     const board = await service.createBoard(store.db, people.alice.id, "Images");
     const file = { fileId: "f1", mimeType: "image/png", dataUrl: PIXEL } as const;
-    await service.saveScene(store.db, people.alice.id, {
+    const image = rectangle("img", 1, { type: "image", fileId: "f1" });
+
+    const first = await service.pushChanges(store.db, people.alice.id, {
       boardId: board.id,
-      expectedRevision: 0,
-      scene: scene("img"),
+      elements: [image],
       files: [file],
     });
-    await service.saveScene(store.db, people.alice.id, {
+    await service.pushChanges(store.db, people.alice.id, {
       boardId: board.id,
-      expectedRevision: 1,
-      scene: scene("img"),
+      elements: [rectangle("img", 2, { type: "image", fileId: "f1" })],
       files: [file],
     });
+
+    expect(first.fileIds).toEqual(["f1"]);
     const rows = await store.db.select().from(boardFiles);
     expect(rows.filter((row) => row.boardId === board.id)).toHaveLength(1);
-    expect((await service.getBoard(store.db, people.alice.id, board.id)).files).toHaveLength(1);
+    const served = await service.getFiles(store.db, people.alice.id, board.id, ["f1", "nope"]);
+    expect(served.map((served) => served.fileId)).toEqual(["f1"]);
+    expect(await codeOf(service.getFiles(store.db, people.bob.id, board.id, ["f1"]))).toBe(
+      "NOT_FOUND",
+    );
   });
 });
 
@@ -190,18 +250,16 @@ describe("boards: sharing and roles", () => {
       email: people.carol.email,
       role: "viewer",
     });
-    await service.saveScene(store.db, people.bob.id, {
+    await service.pushChanges(store.db, people.bob.id, {
       boardId: board.id,
-      expectedRevision: 0,
-      scene: scene("by-bob"),
+      elements: elements("by-bob"),
       files: [],
     });
     expect(
       await codeOf(
-        service.saveScene(store.db, people.carol.id, {
+        service.pushChanges(store.db, people.carol.id, {
           boardId: board.id,
-          expectedRevision: 1,
-          scene: scene("by-carol"),
+          elements: elements("by-carol"),
           files: [],
         }),
       ),
@@ -313,10 +371,9 @@ describe("boards: sharing and roles", () => {
 
   it("deletes the board together with its members and images", async () => {
     const board = await service.createBoard(store.db, people.alice.id, "To delete");
-    await service.saveScene(store.db, people.alice.id, {
+    await service.pushChanges(store.db, people.alice.id, {
       boardId: board.id,
-      expectedRevision: 0,
-      scene: scene("img"),
+      elements: elements("img"),
       files: [{ fileId: "gone", mimeType: "image/png", dataUrl: PIXEL }],
     });
     await service.deleteBoard(store.db, people.alice.id, board.id);

@@ -103,7 +103,7 @@ install -d -m 0700 "${ROLLBACK_DIR}"
 echo "Rollback copy: ${ROLLBACK_DIR}"
 
 # Route files are written by the control API (service user) and read by Caddy as the same uid.
-install -d -m 0755 "${CADDYFILE_DIR}"
+install -d -m 0755 "${CADDYFILE_DIR}" "${CADDYFILE_DIR}/sites.d"
 install -d -m 0750 -o "$SERVICE_UID" -g "$SERVICE_GID" "${ROUTE_DIR}"
 
 cat >"${CADDYFILE_DIR}/Caddyfile" <<CADDYEOF
@@ -154,6 +154,10 @@ https://${CONSOLE_HOST}:8443 {
 		reverse_proxy ${EDGE_GATEWAY}:4300
 	}
 }
+
+# --- STATIC SITES: root-owned complete site blocks installed by their own scripts (Boards:
+# p21-install-boards.sh). Mounted read-only with this directory; an empty glob is valid. ---------
+import /etc/caddy/sites.d/*.caddy
 
 # --- APP HOSTS: one complete site block per environment, written atomically by the control API ---
 # A file may also hold the custom-domain blocks of one environment (<environmentId>.domains.caddy).

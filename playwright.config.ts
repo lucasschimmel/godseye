@@ -74,6 +74,12 @@ const instances = [
     consolePort: Number(process.env.GODSEYE_E2E_AGENTS_CONSOLE_PORT ?? consolePort + 18),
     apiPort: Number(process.env.GODSEYE_E2E_AGENTS_API_PORT ?? apiPort + 18),
   },
+  {
+    name: "accounts",
+    testMatch: "accounts.spec.ts",
+    consolePort: Number(process.env.GODSEYE_E2E_ACCOUNTS_CONSOLE_PORT ?? consolePort + 20),
+    apiPort: Number(process.env.GODSEYE_E2E_ACCOUNTS_API_PORT ?? apiPort + 20),
+  },
 ].map((instance) => ({
   ...instance,
   baseURL: `http://localhost:${instance.consolePort}`,

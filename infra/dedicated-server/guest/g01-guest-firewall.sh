@@ -13,7 +13,7 @@
 # Inbound allowed per role (everything else is dropped):
 #   all   loopback, established/related, ICMP/ICMPv6 essentials, SSH from the WireGuard peers and the
 #         host gateway of the guest subnet
-#   pro   TCP 8080 (Jenkins UI) from the WireGuard peers; TCP 4300/4301 from the edge bridge
+#   pro   TCP 8080 (Jenkins UI) from the WireGuard peers; TCP 4300/4301/4500 from the edge bridge
 #   games UDP 30000 (Luanti) from anywhere
 #   work  SSH from the Jenkins controller (pro)
 # Rollback copy of the previous ruleset: /var/lib/godseye/rollback/g01-<timestamp>/.
@@ -47,7 +47,7 @@ render() {
       extra="
 		ip saddr ${WG_V4} tcp dport 8080 accept comment \"Jenkins UI from WireGuard peers\"
 		ip saddr 10.20.3.10 tcp dport 5000 accept comment \"private registry from the build agent\"
-		ip saddr ${EDGE_SUBNET} ip daddr 172.30.0.1 tcp dport { 4300, 4301 } accept comment \"edge to console/API forwards\""
+		ip saddr ${EDGE_SUBNET} ip daddr 172.30.0.1 tcp dport { 4300, 4301, 4500 } accept comment \"edge to console/API/Boards forwards\""
       ;;
     games)
       extra="

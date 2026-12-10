@@ -4,21 +4,24 @@ import {
   AddMemberInput,
   BoardIdInput,
   CreateBoardInput,
+  FetchFilesInput,
+  PushChangesInput,
   RemoveMemberInput,
   RenameBoardInput,
-  SaveSceneInput,
   SetMemberRoleInput,
 } from "../lib/contracts";
 import * as service from "./boards-service";
 import { BoardError } from "./errors";
+import { hub } from "./realtime-hub";
 import { getRuntime } from "./runtime";
+import { sessionUser } from "./session";
 
 /** Server functions: the only way the UI reaches the data. Each one re-checks the session. */
 async function authenticated() {
   const runtime = await getRuntime();
-  const session = await runtime.auth.api.getSession({ headers: getRequest().headers });
-  if (!session) throw new BoardError("UNAUTHENTICATED", "Sign in to continue");
-  return { db: runtime.db, userId: session.user.id, user: session.user };
+  const user = await sessionUser(getRequest().headers);
+  if (!user) throw new BoardError("UNAUTHENTICATED", "Sign in to continue");
+  return { db: runtime.db, userId: user.id, user };
 }
 
 /**
@@ -39,13 +42,9 @@ async function outcome<T>(work: () => Promise<T>): Promise<Outcome<T>> {
   }
 }
 
-export const currentUser = createServerFn({ method: "GET" }).handler(async () => {
-  const runtime = await getRuntime();
-  const session = await runtime.auth.api.getSession({ headers: getRequest().headers });
-  return session
-    ? { id: session.user.id, name: session.user.name, email: session.user.email }
-    : null;
-});
+export const currentUser = createServerFn({ method: "GET" }).handler(
+  async () => (await sessionUser(getRequest().headers)) ?? null,
+);
 
 export const listBoardsFn = createServerFn({ method: "GET" }).handler(() =>
   outcome(async () => {
@@ -69,12 +68,34 @@ export const getBoardFn = createServerFn({ method: "GET" })
       return service.getBoard(db, userId, data.boardId);
     }),
   );
-export const saveSceneFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => SaveSceneInput.parse(input))
+/** Merges the caller's changed elements and relays the accepted ones to the other people. */
+export const pushChangesFn = createServerFn({ method: "POST" })
+  .validator((input: unknown) => PushChangesInput.parse(input))
   .handler(({ data }) =>
     outcome(async () => {
       const { db, userId } = await authenticated();
-      return service.saveScene(db, userId, data);
+      const pushed = await service.pushChanges(db, userId, data);
+      if (pushed.accepted.length || pushed.appState || pushed.fileIds.length)
+        hub.publish(
+          data.boardId,
+          {
+            type: "elements",
+            revision: pushed.revision,
+            elements: pushed.accepted,
+            appState: pushed.appState,
+            fileIds: pushed.fileIds,
+          },
+          data.connectionId,
+        );
+      return { revision: pushed.revision, updatedAt: pushed.updatedAt, rejected: pushed.rejected };
+    }),
+  );
+export const getFilesFn = createServerFn({ method: "POST" })
+  .validator((input: unknown) => FetchFilesInput.parse(input))
+  .handler(({ data }) =>
+    outcome(async () => {
+      const { db, userId } = await authenticated();
+      return service.getFiles(db, userId, data.boardId, data.fileIds);
     }),
   );
 export const renameBoardFn = createServerFn({ method: "POST" })
@@ -83,6 +104,7 @@ export const renameBoardFn = createServerFn({ method: "POST" })
     outcome(async () => {
       const { db, userId } = await authenticated();
       await service.renameBoard(db, userId, data.boardId, data.name);
+      hub.publish(data.boardId, { type: "renamed", name: data.name });
     }),
   );
 export const deleteBoardFn = createServerFn({ method: "POST" })
@@ -91,6 +113,7 @@ export const deleteBoardFn = createServerFn({ method: "POST" })
     outcome(async () => {
       const { db, userId } = await authenticated();
       await service.deleteBoard(db, userId, data.boardId);
+      hub.revoke(data.boardId, "deleted");
     }),
   );
 export const listMembersFn = createServerFn({ method: "GET" })
@@ -115,6 +138,8 @@ export const setMemberRoleFn = createServerFn({ method: "POST" })
     outcome(async () => {
       const { db, userId } = await authenticated();
       await service.setMemberRole(db, userId, data);
+      // The member's tabs reconnect and are authorized again with the new role.
+      hub.revoke(data.boardId, "revoked", data.userId);
     }),
   );
 export const removeMemberFn = createServerFn({ method: "POST" })
@@ -123,5 +148,6 @@ export const removeMemberFn = createServerFn({ method: "POST" })
     outcome(async () => {
       const { db, userId } = await authenticated();
       await service.removeMember(db, userId, data);
+      hub.revoke(data.boardId, "revoked", data.userId);
     }),
   );
