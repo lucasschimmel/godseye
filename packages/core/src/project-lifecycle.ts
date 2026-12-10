@@ -59,8 +59,9 @@ export class ProjectLifecycleEngine {
   private get fresh() {
     return foundationState(this.store, { now: this.options.now });
   }
+  /** Owners read every project; a member reads the projects it holds a grant on (checked below). */
   async view(actor: Actor, projectId: string) {
-    assertOwner(actor);
+    if (actor.kind !== "member") assertOwner(actor);
     return write(this.store, (tx) => lifecycleView(tx, actor, projectId, this.options.now()));
   }
   async exportById(actor: Actor, projectId: string, exportId: string) {

@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### Console accounts and per-project access (ADR-029)
+
+- Roles: _Propriétaire_ (unique, local recovery), _Administrateur_ (whole platform, manages members) and _Membre_ (granted projects only, as _Lecture_ or _Contribution_).
+- _Réglages › Comptes et accès_: invite a person, choose role and projects, copy the one-time activation link (72 h, registers their own passkey), edit, reissue or reset access after a lost key, suspend, reactivate, delete. Every action needs a fresh passkey confirmation and is audited (`account.*`).
+- Each project has an _Accès_ tab to grant or remove members. Members get a reduced console (projects and their own account); project tabs, the rail, the command palette and shortcuts follow the role.
+- _Réglages › Mon compte_ replaces _Accès propriétaire_ and adds the display name.
+- API: members are checked against an explicit route allowlist (403 elsewhere); suspended accounts cannot sign in and lose their sessions.
+- Control API `1.27.0`: `GET/POST /accounts`, `PUT /accounts/:id`, `POST /accounts/:id/{invitation,suspend,reactivate,remove}`, `PUT /owner/profile`; authenticated `/owner/status` adds `account` and `access`. Migration `0036_console_accounts`.
+
+### Hermes navigation
+
+- The CVE archive moves from the main Hermes bar to a sub-section of _Sécurité_ (_Constats_ / _Archive CVE_). `/hermes?vue=archive` links and CVE dossier links keep working.
+
+### Conversation-first Hermes (ADR-028)
+
+- _Nouvelle conversation_: pick the model, then the scope (one environment, a whole project, or all projects), then write; the conversation is created on the first send. No profile has to exist first: the server reuses a matching profile or creates a server-owned one with default limits and no tools. Every provider is listed, and every model or scope that cannot run says why (no reviewed price, no key for this scope, runtime, pause, price ceiling, platform budget).
+- _Changer de modèle_ between turns within the same scope; _Reprendre la conversation_ re-pins a stale server-owned profile.
+- _Tous les projets_ runs only on a key written with `p19-hermes-binding-write.sh --platform`, read-only (no tools, no proposals), with platform grounding by default, and requires a usage budget for API billing. Environment and platform keys never serve each other.
+- `p19-hermes-binding-write.sh --append` adds an entry to an existing provider document under check-and-set and refuses duplicates; the admin session asks for the scope and always appends.
+- Control API `1.26.0`: `GET /agents/conversations/options`, `POST /agents/conversations/:id/model`, new body for `POST /agents/conversations` (legacy body accepted). Migration `0035_conversation_profiles`.
+- Deploy before writing any platform binding entry: older APIs reject the new `scope` field.
+
 ### Reviewed prices and subscription billing (ADR-027)
 
 - Reviewed price catalog shipped with the release: 23 models across OpenAI, Anthropic, Gemini, Mistral and OpenRouter, list prices read on the official pages on 2026-12-07 (expiry 2027-03-07; Gemini 3.8 Flash 2027-01-01). The owner applies it once with `POST /usage/prices/catalog` or the console _Appliquer les tarifs revus_; entries are immutable revisions and re-applying is a no-op.

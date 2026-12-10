@@ -111,7 +111,10 @@ export async function chatOutputs(state: AgentState, tx: DatabaseAccess, task: T
         .select()
         .from(schema.executionPlans)
         .where(eq(schema.executionPlans.id, block.planId));
+      // A platform (read-only concierge) turn never proposes plans: its anchor environment is a
+      // recording place, not a scope it may act on (ADR-028).
       if (
+        task.profileSnapshot.scope === "platform" ||
         !plan?.requiresApproval ||
         plan.projectId !== task.projectId ||
         plan.environmentId !== task.environmentId ||

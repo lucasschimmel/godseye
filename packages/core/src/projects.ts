@@ -10,7 +10,7 @@ import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { desc, eq } from "drizzle-orm";
 import { DomainError, parseInput } from "./errors.js";
 import { appendAudit, existingRequest, fingerprint, write } from "./journal.js";
-import { type Actor, assertOwner, assertProjectAccess } from "./policy.js";
+import { type Actor, assertOwner, assertProjectRead } from "./policy.js";
 import { assertProjectMutable } from "./project-lifecycle-view.js";
 
 const ENVIRONMENT_DEFAULTS = { memoryMiB: 2048, cpuMilliCores: 1000, diskGiB: 20 } as const;
@@ -20,7 +20,7 @@ export async function getProject(
   actor: Actor,
   id: string,
 ): Promise<ProjectView> {
-  assertProjectAccess(actor, id);
+  assertProjectRead(actor, id);
   const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, id));
   if (!project) throw new DomainError("NOT_FOUND", "Project not found", 404);
   const environments = await db
@@ -66,13 +66,16 @@ export async function getProject(
   };
 }
 
+/** Platform authority lists every project; a member lists only the projects it was granted. */
 export async function listProjects(store: Store, actor: Actor): Promise<ProjectView[]> {
-  assertOwner(actor);
+  if (actor.kind !== "member") assertOwner(actor);
   const rows = await store.db
     .select({ id: schema.projects.id })
     .from(schema.projects)
     .orderBy(desc(schema.projects.createdAt));
-  return Promise.all(rows.map(({ id }) => getProject(store.db, actor, id)));
+  const visible =
+    actor.kind === "member" ? rows.filter(({ id }) => actor.projectRoles?.[id]) : rows;
+  return Promise.all(visible.map(({ id }) => getProject(store.db, actor, id)));
 }
 
 export async function createProject(

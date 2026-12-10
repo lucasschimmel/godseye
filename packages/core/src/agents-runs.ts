@@ -8,6 +8,7 @@ import {
   agentReservationMicros,
   agentRunBilling,
 } from "./agents-billing.js";
+import { assertPlatformAdmission } from "./agents-conversation-scope.js";
 import { agentDestination } from "./agents-pricing.js";
 import {
   AGENT_TERMINAL,
@@ -67,6 +68,14 @@ export async function launchAgentTask(
         if (receipt.existing) return taskFor(tx, receipt.existing.resourceId);
         const profile = await profileFor(tx, input.profileId);
         await currentProfile(state, tx, profile);
+        // ADR-028: platform profiles are read-only and need a budget on API billing.
+        await assertPlatformAdmission(tx, profile);
+        if (profile.scope === "platform" && input.toolGrant)
+          throw new DomainError(
+            "AGENT_PLATFORM_READ_ONLY",
+            "A platform conversation cannot grant tools",
+            422,
+          );
         validateTaskToolGrant(state, profile, input.toolGrant);
         if (profile.revision !== input.expectedRevision)
           throw new DomainError("REVISION_CONFLICT", "Agent profile changed", 409);

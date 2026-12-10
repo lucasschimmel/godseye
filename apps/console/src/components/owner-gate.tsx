@@ -9,6 +9,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, Fingerprint, KeyRound, LockKeyhole, LogIn, ShieldCheck } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { accessOf, type ConsoleAccess } from "@/lib/access";
 import { api, resource } from "@/lib/api";
 import { OWNER_SETUP_COMMAND, ownerEntryCopy } from "@/lib/deployment";
 import { forgetOwnerData, ownerAuth } from "@/lib/owner";
@@ -16,6 +17,7 @@ import { Button } from "./ui/button";
 
 const OwnerContext = createContext<{
   status: OwnerAuthenticatedView;
+  access: ConsoleAccess;
   logout: () => Promise<void>;
   refresh: () => Promise<unknown>;
 } | null>(null);
@@ -23,6 +25,13 @@ export function useOwner() {
   const context = useContext(OwnerContext);
   if (!context) throw new Error("Owner context is unavailable");
   return context;
+}
+/** The signed-in account, or null outside the authenticated shell. */
+export function useOptionalOwner() {
+  return useContext(OwnerContext);
+}
+export function useAccess(): ConsoleAccess {
+  return useOwner().access;
 }
 
 export function OwnerGate({ children }: { children: ReactNode }) {
@@ -76,7 +85,7 @@ export function OwnerGate({ children }: { children: ReactNode }) {
     try {
       const result = ticket
         ? await ownerAuth.passkey.addPasskey({
-            name: "Clé propriétaire",
+            name: "Première clé d’accès",
             context: ticket,
             createSession: true,
           })
@@ -93,25 +102,40 @@ export function OwnerGate({ children }: { children: ReactNode }) {
       setBusy(false);
     }
   }
-  if (query.data?.authenticated)
+  if (query.data?.authenticated) {
+    const status = query.data;
+    const logout = async () => {
+      const result = await ownerAuth.signOut();
+      if (result.error) throw new Error("La déconnexion n’a pas abouti.");
+      forgetOwnerData(cache, status);
+      const channel = new BroadcastChannel("godseye-owner-session");
+      channel.postMessage("signed-out");
+      channel.close();
+    };
     return (
       <OwnerContext.Provider
-        value={{
-          status: query.data,
-          refresh: () => query.refetch(),
-          logout: async () => {
-            const result = await ownerAuth.signOut();
-            if (result.error) throw new Error("La déconnexion n’a pas abouti.");
-            forgetOwnerData(cache, query.data);
-            const channel = new BroadcastChannel("godseye-owner-session");
-            channel.postMessage("signed-out");
-            channel.close();
-          },
-        }}
+        value={{ status, access: accessOf(status), refresh: () => query.refetch(), logout }}
       >
+        {ticket && (
+          // An invitation only activates a new account; it cannot be used from another session.
+          <div className="invitation-banner" role="alert">
+            <KeyRound size={16} />
+            <span>
+              Ce lien d’invitation est destiné à un autre compte. Vous êtes connecté·e en tant que{" "}
+              <b>{status.account.name}</b> : déconnectez-vous pour l’activer.
+            </span>
+            <Button size="sm" variant="outline" onClick={() => void logout()}>
+              Se déconnecter
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setTicket("")}>
+              Ignorer
+            </Button>
+          </div>
+        )}
         {children}
       </OwnerContext.Provider>
     );
+  }
   return (
     <div className="owner-entry">
       <div className="owner-entry-brand">
@@ -125,14 +149,14 @@ export function OwnerGate({ children }: { children: ReactNode }) {
           <Fingerprint size={34} strokeWidth={1.3} />
         </span>
         <p className="eyebrow">VOTRE ESPACE PRIVÉ</p>
-        <h1>Accès propriétaire</h1>
+        <h1>{ticket ? "Activer votre compte" : "Connexion"}</h1>
         {!query.data ? (
           <p role="status">{query.isError ? copy.unavailable : "Vérification de votre session…"}</p>
         ) : (
           <>
             <p>
               {ticket
-                ? "Enregistrez une clé d’accès pour terminer l’enrôlement. Votre navigateur vous demandera de confirmer votre identité."
+                ? "Enregistrez la clé d’accès de cet appareil ou une clé de sécurité pour activer votre compte. Votre navigateur vous demandera de confirmer votre identité."
                 : query.data.configured
                   ? "Connectez-vous avec la clé d’accès de votre appareil ou votre clé de sécurité."
                   : copy.firstAccess}
@@ -165,7 +189,7 @@ export function OwnerGate({ children }: { children: ReactNode }) {
         )}
         <div className="owner-entry-note">
           <ShieldCheck size={15} />
-          <span>Authentification par passkey · aucune inscription publique</span>
+          <span>Authentification par passkey · comptes sur invitation uniquement</span>
         </div>
       </section>
       <div className="owner-entry-footer">

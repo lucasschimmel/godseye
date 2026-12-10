@@ -29,6 +29,8 @@ export interface NavItem {
   label: string;
   to: string;
   icon: LucideIcon;
+  /** Also shown to member accounts (project-scoped); everything else is platform-only. */
+  member?: true;
   /** Second key of the "G then X" shortcut. */
   shortcut: string;
 }
@@ -38,7 +40,14 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Pilotage",
     items: [
       { key: "today", label: "Aujourd’hui", to: "/", icon: Inbox, shortcut: "A" },
-      { key: "projects", label: "Projets", to: "/projects", icon: Box, shortcut: "P" },
+      {
+        key: "projects",
+        label: "Projets",
+        to: "/projects",
+        icon: Box,
+        shortcut: "P",
+        member: true,
+      },
       { key: "hermes", label: "Hermes", to: "/hermes", icon: MessageSquare, shortcut: "H" },
     ],
   },
@@ -72,6 +81,7 @@ export const SETTINGS_ITEM: NavItem = {
   to: "/settings",
   icon: SlidersHorizontal,
   shortcut: "R",
+  member: true,
 };
 
 export const ALL_NAV_ITEMS: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), SETTINGS_ITEM];
@@ -82,4 +92,16 @@ export function activeNavItem(pathname: string): NavItem | undefined {
   return ALL_NAV_ITEMS.filter((item) => item.to !== "/").find((item) =>
     pathname.startsWith(item.to),
   );
+}
+
+/** The navigation of an account: members keep only their projects and their settings. */
+export function navGroupsFor(platform: boolean) {
+  if (platform) return NAV_GROUPS;
+  return NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item.member),
+  })).filter((group) => group.items.length > 0);
+}
+export function navItemsFor(platform: boolean) {
+  return platform ? ALL_NAV_ITEMS : ALL_NAV_ITEMS.filter((item) => item.member);
 }

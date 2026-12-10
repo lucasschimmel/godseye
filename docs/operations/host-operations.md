@@ -19,6 +19,7 @@ Guests are reached through the same WireGuard SSH config.
 | `h07-break-glass-drill.sh` | Second-peer path and peer revocation proof |
 | `h08-offhost-credentials.sh` | **Owner:** store the Backblaze key for off-host backups |
 | `h09-offhost-selftest.sh` | Off-host pipeline proof against a local repository |
+| `h11-ipv6-edge-ingress.sh apply\|commit\|rollback\|status` | IPv6 TCP 80/443 forward to the pro edge `/128`; 5-minute auto-rollback until `commit` |
 
 ## 1. Backups (DS09)
 
@@ -79,8 +80,9 @@ Scrub: Debian's `/etc/cron.d/zfsutils-linux` scrubs `rpool` on the second Sunday
 Effective policy, enforced in `/etc/nftables.conf` (`godseye_filter`, `godseye_nat`) plus the drop-only `godseye_guard` table:
 
 - Host input: only UDP/51820 from the Internet and everything from `wg0`; public ICMP and ICMPv6 limited to diagnostic/PMTUD types, echo rate-limited (10 per second); router adverts and redirects dropped; `rpcbind` disabled.
-- Forward: Internet to pro only TCP 80/443 on the shared IPv4 (DNAT); no inbound IPv6 to guests except ICMPv6 errors and rate-limited echo; guests may only source their own subnet/`/128` (anti-spoofing); ULA never leaves the uplink; the single guest-to-guest exception is pro to work TCP/22.
-- Expected scan result from outside (`h05-external-scan.ps1`): `65.108.38.218` has only 80 and 443 open; `2a01:4f9:3080:344e::{2,100,200}` have nothing open; `22, 5432, 6379, 8006, 8080, 8200` closed everywhere.
+- Forward: Internet to pro only TCP 80/443, on the shared IPv4 (DNAT to `10.20.1.10`) and on the pro IPv6 `/128` `::100` (routed untranslated, rule `godseye-edge-ipv6` from `h11-ipv6-edge-ingress.sh`, since 2026-12-10); no other inbound IPv6 to guests except ICMPv6 errors and rate-limited echo; guests may only source their own subnet/`/128` (anti-spoofing); ULA never leaves the uplink; the single guest-to-guest exception is pro to work TCP/22.
+- Expected scan result from outside (`h05-external-scan.ps1 -Ipv6Edge`): `65.108.38.218` and `2a01:4f9:3080:344e::100` have only 80 and 443 open, and `/healthz` answers over IPv6 with a valid certificate; `2a01:4f9:3080:344e::{2,200}` have nothing open; `22, 5432, 6379, 8006, 8080, 8200` closed everywhere.
+- Edge IPv6: the edge container publishes on `[::100]:80/443` over the dual-stack bridge `godseye-edge-net` (`fd47:6f64:7365:100::/64`), converted by `p20-edge-ipv6.sh`; AAAA records for `godseye` and `*.godseye` are created by `p20-publish-aaaa.sh apply` only after the external IPv6 check passes, and removed by `p20-publish-aaaa.sh rollback`. A failed IPv6 check after publication means rolling back the AAAA first (N05).
 - Publishing an AAAA record or any new port needs a recorded justification (N01, N05); add the port in `/etc/nftables.conf`, rerun `h05-external-scan.ps1` and the guest tests, and update the expected list in the script.
 - After any firewall change: `h06-firewall-hardening.sh`-style procedure: schedule a rollback timer first, keep the current SSH session, test from a second session, then cancel the timer.
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ACCESS_HTTP_ENDPOINTS } from "./access-endpoints.js";
+import { ACCOUNT_HTTP_ENDPOINTS } from "./accounts-endpoints.js";
 import { AGENT_CHAT_HTTP_ENDPOINTS } from "./agents-chat-endpoints.js";
 import { AGENT_CHAT_TRANSPORT_ENDPOINTS } from "./agents-chat-transport-endpoints.js";
 import { AGENT_HTTP_ENDPOINTS } from "./agents-endpoints.js";
@@ -48,7 +49,7 @@ import { SECURITY_HTTP_ENDPOINTS } from "./security-endpoints.js";
 import { USAGE_HTTP_ENDPOINTS } from "./usage-endpoints.js";
 import { WATCH_HTTP_ENDPOINTS } from "./watches-endpoints.js";
 
-export const CONTROL_API_VERSION = "1.25.0" as const;
+export const CONTROL_API_VERSION = "1.27.0" as const;
 export const CONTROL_API_HEADER = "x-godseye-api-version" as const;
 export interface ControlEndpoint {
   method: "GET" | "POST" | "PUT";
@@ -70,6 +71,7 @@ export const CONTROL_HTTP_ENDPOINTS = [
   ...OBSERVABILITY_HTTP_ENDPOINTS,
   ...AGENT_CHAT_TRANSPORT_ENDPOINTS,
   ...ACCESS_HTTP_ENDPOINTS,
+  ...ACCOUNT_HTTP_ENDPOINTS,
   ...CODING_HTTP_ENDPOINTS,
   ...ORCHESTRATION_HTTP_ENDPOINTS,
   ...AGENT_HTTP_ENDPOINTS,
@@ -375,4 +377,18 @@ export function endpointParameters(endpoint: ControlEndpoint) {
     name: match[1] ?? "id",
     schema: endpoint.textId ? z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) : HttpId,
   }));
+}
+/** Concrete values of an endpoint's `:name` segments for a request path it already matched. */
+export function endpointPathValues(
+  endpoint: ControlEndpoint,
+  path: string,
+): Record<string, string> {
+  const names = endpoint.path.split("/");
+  const values = controlPath(path).split("/");
+  const result: Record<string, string> = {};
+  names.forEach((segment, index) => {
+    const value = values[index];
+    if (segment.startsWith(":") && value !== undefined) result[segment.slice(1)] = value;
+  });
+  return result;
 }

@@ -4,7 +4,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { Box, Contrast, type LucideIcon, MessageSquarePlus, Plus, Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { resource } from "@/lib/api";
-import { ALL_NAV_ITEMS } from "@/lib/navigation";
+import { navItemsFor } from "@/lib/navigation";
+import { useAccess } from "../owner-gate";
 
 interface Command {
   id: string;
@@ -25,6 +26,7 @@ export function CommandPalette({
   toggleTheme: () => void;
 }) {
   const navigate = useNavigate();
+  const { platform } = useAccess();
   const projects = useQuery({ ...resource<ProjectView[]>("projects", "/projects"), enabled: open });
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
@@ -34,7 +36,7 @@ export function CommandPalette({
     const go = (to: string, search?: Record<string, string>) => () =>
       void navigate({ to, search: search as never });
     return [
-      ...ALL_NAV_ITEMS.map((item) => ({
+      ...navItemsFor(platform).map((item) => ({
         id: `nav-${item.key}`,
         group: "Aller à",
         label: item.label,
@@ -48,20 +50,24 @@ export function CommandPalette({
         icon: Box,
         run: () => void navigate({ to: "/projects/$projectId", params: { projectId: project.id } }),
       })),
-      {
-        id: "new-project",
-        group: "Action",
-        label: "Nouveau projet",
-        icon: Plus,
-        run: go("/projects/new"),
-      },
-      {
-        id: "new-thread",
-        group: "Action",
-        label: "Nouvelle conversation Hermes",
-        icon: MessageSquarePlus,
-        run: go("/hermes", { vue: "conversations" }),
-      },
+      ...(platform
+        ? [
+            {
+              id: "new-project",
+              group: "Action",
+              label: "Nouveau projet",
+              icon: Plus,
+              run: go("/projects/new"),
+            },
+            {
+              id: "new-thread",
+              group: "Action",
+              label: "Nouvelle conversation Hermes",
+              icon: MessageSquarePlus,
+              run: go("/hermes", { vue: "conversations" }),
+            },
+          ]
+        : []),
       {
         id: "theme",
         group: "Action",
@@ -70,7 +76,7 @@ export function CommandPalette({
         run: toggleTheme,
       },
     ];
-  }, [navigate, projects.data, toggleTheme]);
+  }, [navigate, platform, projects.data, toggleTheme]);
   const visible = commands.filter((command) =>
     command.label.toLocaleLowerCase("fr").includes(query.trim().toLocaleLowerCase("fr")),
   );

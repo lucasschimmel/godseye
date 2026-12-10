@@ -1,6 +1,12 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { resolve } from "node:path";
-import { AGENT_PROVIDERS, AgentToolCall, AttemptIntent, AttemptOutcome } from "@godseye/contracts";
+import {
+  AGENT_PROFILE_SCOPES,
+  AGENT_PROVIDERS,
+  AgentToolCall,
+  AttemptIntent,
+  AttemptOutcome,
+} from "@godseye/contracts";
 import { z } from "zod";
 import type {
   AgentObservation,
@@ -18,6 +24,7 @@ import {
 import {
   type SubscriptionCredentials,
   SubscriptionSigninRequired,
+  scopeOf,
 } from "./hermes-subscription-credentials.js";
 
 export { brokerRequest, hasAdmittedPrice } from "./hermes-provider-request.js";
@@ -27,6 +34,8 @@ export const Binding = z
     projectId: z.string().uuid(),
     environmentId: z.string().uuid(),
     role: z.enum(["operations", "security", "research-marketing"]),
+    /** Absent means "environment"; "platform" serves only platform profiles (ADR-028). */
+    scope: z.enum(AGENT_PROFILE_SCOPES).optional(),
     apiKey: z
       .string()
       .min(16)
@@ -195,7 +204,7 @@ export function createHermesProvider(options: HermesProviderOptions): ManagedHer
   }
   const identities = bindings.map(
     (binding) =>
-      `${binding.projectId}:${binding.environmentId}:${binding.role}:${bindingProvider(binding)}`,
+      `${binding.projectId}:${binding.environmentId}:${binding.role}:${bindingProvider(binding)}:${scopeOf(binding)}`,
   );
   if (new Set(identities).size !== identities.length)
     throw new Error("Duplicate scoped Hermes binding");
@@ -206,7 +215,9 @@ export function createHermesProvider(options: HermesProviderOptions): ManagedHer
         value.projectId === profile.projectId &&
         value.environmentId === profile.environmentId &&
         value.role === profile.role &&
-        bindingProvider(value) === bindingProvider(profile),
+        bindingProvider(value) === bindingProvider(profile) &&
+        // A platform key never serves an environment profile, nor the reverse (ADR-028).
+        scopeOf(value) === scopeOf(profile),
     );
   // The model itself is admitted by core against a reviewed price; here only a key must exist.
   // Subscription billing needs an OpenAI plan-usage credential for the same scope instead.
