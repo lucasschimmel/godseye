@@ -7,10 +7,10 @@
 # any cell, secret or listener.
 set -euo pipefail
 
-INNGEST_VERSION="1.52.0"
+INNGEST_VERSION="1.53.0"
 ARCHIVE="inngest_${INNGEST_VERSION}_linux_amd64.tar.gz"
-# GitHub release asset digest observed 2026-11-15 for v1.52.0 (api.github.com releases/tags/v1.52.0).
-INNGEST_SHA256="9a4e96eb9b509da2840e9b1c7db35f651860dae45d0d757c324d59aa1415f3d1"
+# GitHub release asset digest observed 2026-12-10 for v1.53.0 (api.github.com releases/tags/v1.53.0).
+INNGEST_SHA256="9d65fd6968d077ac7350da6260bd7e866b01fe11a5b5493f86d0a28aa79ab0f8"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 INSTALL_ROOT="/opt/godseye"
 TOOL_DIR="${INSTALL_ROOT}/artifacts/tools/inngest-${INNGEST_VERSION}"

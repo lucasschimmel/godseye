@@ -19,8 +19,8 @@ REQUIRED_CONTROLLERS = frozenset({'cpu', 'memory', 'pids'})
 SANDBOXES = ('runsc-systrap', 'rootless-container')
 POLICY = {'taskMemoryMiB': 2048, 'cpuMilliCores': 1000, 'taskPids': 512, 'taskRuntimeSeconds': 180}
 RUNSC = '/usr/bin/runsc'
-# gVisor release-20261109.0, the same apt package (20261109.0) the pro VM runs; verified 2026-11-15.
-PINNED_RUNSC_SHA256 = 'c58f1dc2a3855487bf3bedc2edf074123ad433f1d98fb7f451f56790e87b5c9f'
+# gVisor release-20261207.2, the same apt package (20261207.2) the pro VM runs; verified 2026-12-10.
+PINNED_RUNSC_SHA256 = '8818004cee3f7dba77a0dbe1dbc97d06dfc8fc20be250d7181185a7d050b010a'
 CLI_MANIFEST = 'artifacts/work-vm/cli/manifest.json'
 QUALIFICATION = 'artifacts/work-vm/qualification.json'
 QUALIFICATION_VERSION = 'work-vm-qualification-v1'

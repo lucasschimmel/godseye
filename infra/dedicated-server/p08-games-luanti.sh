@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pinned by manifest-list digest (the :latest tag resolved to this digest on 2026-11-15). Change it only
+# Pinned by manifest-list digest (the 5.18.1-ls56 tag, also :latest, resolved to this digest on 2026-12-10). Change it only
 # after a fresh backup and a restore check; an unpinned reference is refused.
-LUANTI_IMAGE="${GODSEYE_LUANTI_IMAGE:-lscr.io/linuxserver/luanti@sha256:49f780ef18334e7ad22b9bcc25f68a7a3dddd7259c8d48b0671cce2622cc2fec}"
+LUANTI_IMAGE="${GODSEYE_LUANTI_IMAGE:-lscr.io/linuxserver/luanti@sha256:17cb7229c41922c8190fc8c38c05acefc943bd53f6f1f2bfd00a758552ab050c}"
 case "$LUANTI_IMAGE" in
   *@sha256:????????????????????????????????????????????????????????????????) ;;
   *) echo "LUANTI_IMAGE must be pinned by sha256 digest" >&2; exit 1 ;;

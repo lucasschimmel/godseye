@@ -3,7 +3,7 @@
 # Run as root on godseye-pro after owner review. Binds only to a private address.
 set -euo pipefail
 
-ZOT_VERSION="${ZOT_VERSION:-2.1.23}"                 # verified latest on 2026-11-15; re-check before running
+ZOT_VERSION="${ZOT_VERSION:-2.1.24}"                 # verified latest on 2026-12-10; re-check before running
 REGISTRY_BIND="${REGISTRY_BIND:-10.20.1.10}"         # private address only; never 0.0.0.0
 REGISTRY_PORT="${REGISTRY_PORT:-5000}"
 BASE_URL="https://github.com/project-zot/zot/releases/download/v${ZOT_VERSION}"

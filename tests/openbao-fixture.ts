@@ -10,11 +10,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import { privateDirectory } from "../apps/control-api/src/identity/runtime.js";
 
 export const OPENBAO_LAB = {
-  version: "2.7.2",
-  archiveSha256: "b058d30eac461e78e56305d3aa7371c061405a060f364aa20999dc3a309264f4",
-  binarySha256: "aae41e2de4700a8e1475793538f82858cf9ad91fbe29bc91b4ad3ae455f93874",
+  version: "2.7.3",
+  archiveSha256: "969e4872b21eeee7c9b4cd312e77027e624528ca7bc9dc2361311b97e34e6e90",
+  binarySha256: "ae3a3c722ae9608bdfa9ab79026d548954bc727be6a32ff04acf5ed37966ff54",
   executable: resolve(
-    `artifacts/tools/openbao/2.7.2/bin/bao${process.platform === "win32" ? ".exe" : ""}`,
+    `artifacts/tools/openbao/2.7.3/bin/bao${process.platform === "win32" ? ".exe" : ""}`,
   ),
   startupMs: 30_000,
   shutdownMs: 10_000,
@@ -137,7 +137,7 @@ export async function openBaoFixture() {
   try {
     binary = await readFile(OPENBAO_LAB.executable);
     manifest = JSON.parse(
-      await readFile(resolve("artifacts/tools/openbao/2.7.2/manifest.json"), "utf8"),
+      await readFile(resolve("artifacts/tools/openbao/2.7.3/manifest.json"), "utf8"),
     );
   } catch {
     throw new Error("Install the pinned OpenBao lab tool first: bun run bao:install");

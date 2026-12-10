@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const execute = promisify(execFile);
-const version = "2.7.2";
+const version = "2.7.3";
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const platforms = { win32: "windows", linux: "linux", darwin: "darwin" };
 const architectures = { x64: "amd64", arm64: "arm64" };
@@ -128,7 +128,7 @@ async function main() {
   if (
     platform === "windows" &&
     architecture === "amd64" &&
-    binarySha256 !== "aae41e2de4700a8e1475793538f82858cf9ad91fbe29bc91b4ad3ae455f93874"
+    binarySha256 !== "ae3a3c722ae9608bdfa9ab79026d548954bc727be6a32ff04acf5ed37966ff54"
   )
     throw new Error("Pinned Windows OpenBao executable failed SHA256 verification");
   await writeFile(

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Rendered from templates/work-vm-coding-host-install.sh.tmpl with the provenance values verified
-# on 2026-11-15 (docs/operations/evidence/work-vm-coding.md). Run as root ON godseye-work only
+# on 2026-11-15 (docs/operations/evidence/work-vm-coding.md); the runsc values were re-verified on
+# 2026-12-10 against the signed gVisor apt index (release 20261207.2). Run as root ON godseye-work only
 # (VM 300, 10.20.3.10, Debian 13, no nested KVM); it is idempotent and never run by CI or `bun run`.
 #
 # Purpose: prepare the disposable work VM as the coding-runner boundary. Each task later runs in a
@@ -24,13 +25,13 @@ EXPECTED_DEBIAN="13"
 APT_HOME="/var/lib/godseye-coding-apt"
 
 # --- Provenance -------------------------------------------------------------------------------
-# gVisor runsc: the same release the pro VM runs (apt package runsc 20261109.0). The .deb digest equals
+# gVisor runsc: the same release the pro VM runs (apt package runsc 20261207.2). The .deb digest equals
 # the SHA256 in the signed gVisor apt index and in the pro VM's retained package; the extracted binary
 # digest is what scripts/coding_guest_profile.py compares at runtime.
-RUNSC_VERSION="20261109.0"
+RUNSC_VERSION="20261207.2"
 RUNSC_DEB_URL="https://storage.googleapis.com/gvisor/releases/pool/${RUNSC_VERSION}/binary-amd64/runsc.deb"
-RUNSC_DEB_SHA256="44a1c843b12e47956fe3e5d9d1684ad83550b050c578a63e950197ffaef1619b"
-RUNSC_BINARY_SHA256="c58f1dc2a3855487bf3bedc2edf074123ad433f1d98fb7f451f56790e87b5c9f"
+RUNSC_DEB_SHA256="9f09e4ec9f95423480f8059b392b43906943eeccaf50ee553b43527a9db1dcd8"
+RUNSC_BINARY_SHA256="8818004cee3f7dba77a0dbe1dbc97d06dfc8fc20be250d7181185a7d050b010a"
 GVISOR_KEY_URL="https://gvisor.dev/archive.key"
 GVISOR_KEY_FINGERPRINT="6F1DF85E3A71C24918E727D56FC6D554E32BD943"
 # Debian packages come from a dated snapshot so the versions are reproducible. They are already

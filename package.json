@@ -3,10 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "engines": {
     "node": ">=24.0.0 <25",
-    "bun": ">=1.4.4 <1.5"
+    "bun": ">=1.4.5 <1.5"
   },
   "scripts": {
     "postgres:install": "node scripts/install-postgres.mjs",
@@ -91,7 +91,7 @@
     "better-auth": "1.7.20",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.18",
-    "inngest": "4.26.2",
+    "inngest": "4.27.0",
     "pg": "8.23.1",
     "zod": "4.6.7"
   },

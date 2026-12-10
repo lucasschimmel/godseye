@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BAO_VERSION="2.7.2"
+BAO_VERSION="2.7.3"
 ARCHIVE="openbao_${BAO_VERSION}_linux_amd64.tar.gz"
 BASE_URL="https://github.com/openbao/openbao/releases/download/v${BAO_VERSION}"
 

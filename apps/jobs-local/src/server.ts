@@ -25,7 +25,7 @@ async function start() {
   const args = process.argv.slice(2);
   if (args.includes("--help")) {
     process.stdout.write(
-      "Local isolated Inngest demonstration: --demo [--name sample] [--directory private-path] [--engine-port 4510] [--worker-port 4511] [--app-port 4512] [--gateway-port 4513] [--gateway-grpc-port 4514] [--executor-grpc-port 4515]\nUses the project-local Inngest1.52.0 binary, private per-cell embedded engine storage and the Foundation executor. Local process separation does not qualify production container isolation.\n",
+      "Local isolated Inngest demonstration: --demo [--name sample] [--directory private-path] [--engine-port 4510] [--worker-port 4511] [--app-port 4512] [--gateway-port 4513] [--gateway-grpc-port 4514] [--executor-grpc-port 4515]\nUses the project-local Inngest 1.53.0 binary, private per-cell embedded engine storage and the Foundation executor. Local process separation does not qualify production container isolation.\n",
     );
     return;
   }

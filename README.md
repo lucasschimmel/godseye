@@ -24,7 +24,7 @@ E04 verification has passed 31/31 browser journeys (181.393319 seconds JUnit), t
 
 The private repository uses `develop` for ongoing implementation and `main` for releases. See [Git workflow](docs/development/git-workflow.md) for the owner-requested branch, commit and pull-request conventions.
 
-Use Node.js 24 and Bun 1.4.4. Bun manages the workspace, dependency lockfile and script commands; the application and existing test tools still execute on Node.js 24. Docker is not needed for the default PGlite database.
+Use Node.js 24 and Bun 1.4.5. Bun manages the workspace, dependency lockfile and script commands; the application and existing test tools still execute on Node.js 24. Docker is not needed for the default PGlite database.
 
 ```sh
 bun install --frozen-lockfile

@@ -35,7 +35,7 @@ BASE, catalog = installation_catalog()
 
 CODEX = '0.167.0-alpha.4.1'
 CLAUDE = '2.1.215'
-NODE = '24.22.1'
+NODE = '24.24.0'
 GIT = '1:2.53.0-1ubuntu1.1'
 BASH = '5.3-2ubuntu1'
 MAX_DOWNLOAD = 256 * 1024 * 1024
