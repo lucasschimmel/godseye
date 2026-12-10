@@ -80,9 +80,9 @@ export async function ownerAuthFixture(origin = ownerOrigin, env?: NodeJS.Proces
           },
         };
       },
-      async session(ageMilliseconds = 0) {
+      async session(ageMilliseconds = 0, userId: string = identity.ownerId) {
         const context = await identity.auth.$context;
-        const session = await context.internalAdapter.createSession(identity.ownerId);
+        const session = await context.internalAdapter.createSession(userId);
         if (ageMilliseconds > 0) {
           // BetterAuth protects core timestamps from updates; this fixture ages its own DB row.
           await store.db

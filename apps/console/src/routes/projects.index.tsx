@@ -4,6 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Bot, Globe, LayoutGrid, List, Plus, Search, Server } from "lucide-react";
 import { useState } from "react";
 import { Dot, StatusPill } from "@/components/ds/viz";
+import { useAccess } from "@/components/owner-gate";
 import { ProjectTable } from "@/components/project-table";
 import { Failure, Loading, PageHeading } from "@/components/shared";
 import { Button } from "@/components/ui/button";
@@ -73,6 +74,7 @@ function ProjectCard({ project }: { project: ProjectView }) {
 
 function Projects() {
   const projects = useQuery(resource<ProjectView[]>("projects", "/projects"));
+  const access = useAccess();
   const [search, setSearch] = useState("");
   const [layout, setLayout] = useState<"grid" | "list">("grid");
   const filtered = projects.data?.filter(({ name, slug }) =>
@@ -118,11 +120,13 @@ function Projects() {
                 <List size={14} />
               </button>
             </div>
-            <Button asChild>
-              <Link to="/projects/new">
-                <Plus /> Nouveau projet
-              </Link>
-            </Button>
+            {access.platform && (
+              <Button asChild>
+                <Link to="/projects/new">
+                  <Plus /> Nouveau projet
+                </Link>
+              </Button>
+            )}
           </>
         }
       />
@@ -132,6 +136,10 @@ function Projects() {
         <Loading />
       ) : filtered.length === 0 && search ? (
         <p className="faint">Aucun projet ne correspond à « {search} ».</p>
+      ) : filtered.length === 0 && !access.platform ? (
+        <p className="faint">
+          Aucun projet ne vous est encore attribué. Un administrateur peut vous en ouvrir l’accès.
+        </p>
       ) : layout === "list" ? (
         <section className="panel">
           <ProjectTable projects={filtered} />
@@ -141,15 +149,17 @@ function Projects() {
           {filtered.map((project) => (
             <ProjectCard key={project.id} project={project} />
           ))}
-          <Link className="card project-card new" to="/projects/new">
-            <span className="tile">
-              <Plus size={18} />
-            </span>
-            <strong>Nouveau projet</strong>
-            <span className="faint small">
-              Environnements isolés, base dédiée et identités séparées.
-            </span>
-          </Link>
+          {access.platform && (
+            <Link className="card project-card new" to="/projects/new">
+              <span className="tile">
+                <Plus size={18} />
+              </span>
+              <strong>Nouveau projet</strong>
+              <span className="faint small">
+                Environnements isolés, base dédiée et identités séparées.
+              </span>
+            </Link>
+          )}
         </div>
       )}
     </>

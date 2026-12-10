@@ -18,12 +18,13 @@ Do not commit, publish or add enrollment links to logs. A fresh command can prep
 
 ## Routine access
 
-The console uses Better Auth 1.7.20 with resident passkeys and required user verification. There is exactly one pre-created owner identity. Public signup, email/password/social login, identity editing and the native public session-value endpoints are denied. Application end-user identities remain a separate future service boundary.
+The console uses Better Auth 1.7.20 with resident passkeys and required user verification. There is exactly one pre-created owner identity; other console accounts exist only by invitation (see [Console accounts](#console-accounts-and-roles)). Public signup, email/password/social login, identity editing and the native public session-value endpoints are denied. Application end-user identities remain a separate future service boundary.
 
 Sessions use HttpOnly, SameSite Strict cookies, a server-side database lookup and no cookie cache. Sessions expire absolutely after eight hours. Public local status returns only configuration/authentication state; authenticated status and the security page expose selected metadata without raw session values.
 
-Open **Accès propriétaire** in the sidebar to:
+Open **Réglages › Mon compte** to:
 
+- Change your display name.
 - Confirm your identity with a new passkey authentication.
 - Add a second key on another device or a security key.
 - Revoke a selected key or session and inspect session metadata.
@@ -32,6 +33,22 @@ Open **Accès propriétaire** in the sidebar to:
 Key enrollment, revocation and sensitive operation approval require passkey authentication from the preceding five minutes. The broker derives this timestamp/session identity server-side. Browser-supplied owner fields do not grant authority. The final remaining passkey cannot be revoked through the normal UI/API; use the explicit local recovery route to replace it.
 
 Session/passkey database changes create durable audit-outbox events in the same commit. The controller exports these into its audit journal outside the authentication transaction, preserving pending events across a process interruption.
+
+## Console accounts and roles
+
+Decision record: [ADR-029](../adr/ADR-029-console-accounts-and-roles.md).
+
+| Role | Scope |
+|------|-------|
+| Propriétaire | Everything. Unique, created and recovered only with the local commands on this page. |
+| Administrateur | Whole platform; manages member accounts (not other administrators). |
+| Membre | Only the projects granted, as **Lecture** (read) or **Contribution** (edit project and environments, request operations). |
+
+To give someone access, open **Réglages › Comptes et accès**, choose **Inviter une personne**, enter a display name, pick the role and, for a member, the projects. The console shows an activation link **once**: send it through a private channel. It is valid for 72 hours, registers that person's own passkey, and stops working as soon as a passkey exists. Projects can also be shared from the project's **Accès** tab.
+
+From the account list you can edit role and projects, issue a new link (pending accounts), **Réinitialiser l’accès** after a lost key (revokes the person's keys and sessions, then issues a new link), suspend/reactivate (blocks sign-in and ends sessions immediately) or delete the account. Every change needs a passkey confirmation from the last five minutes and is recorded in the audit journal. Nobody can administer their own account or the owner from this page; the owner uses the recovery commands below.
+
+Members see only **Projets** and **Réglages › Mon compte**. Every other API route is refused (403) by an explicit allowlist, so new features stay platform-only until deliberately opened to members.
 
 ## Online recovery
 

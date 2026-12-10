@@ -1,4 +1,13 @@
-import { bigint, boolean, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 export const ownerUser = pgTable("owner_user", {
   id: text("id").primaryKey(),
@@ -68,6 +77,32 @@ export const ownerIdentity = pgTable("owner_identity", {
     .unique()
     .references(() => ownerUser.id),
 });
+/** Console accounts other than the owner: delegated administrators and project members. */
+export const consoleMembers = pgTable("console_members", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => ownerUser.id),
+  role: text("role").$type<"admin" | "member">().notNull(),
+  status: text("status").$type<"active" | "suspended">().notNull(),
+  email: text("email"),
+  revision: integer("revision").notNull().default(0),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+});
+export const consoleProjectGrants = pgTable(
+  "console_project_grants",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => consoleMembers.userId, { onDelete: "cascade" }),
+    projectId: uuid("project_id").notNull(),
+    role: text("role").$type<"viewer" | "editor">().notNull(),
+    grantedBy: text("granted_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.projectId] })],
+);
 export const ownerEvents = pgTable("owner_events", {
   id: uuid("id").primaryKey(),
   ownerId: text("owner_id").notNull(),

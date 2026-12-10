@@ -13,12 +13,15 @@ import {
   Server,
   Settings2,
   Shield,
+  Users,
 } from "lucide-react";
 import { BackendPanel } from "@/components/backend-panel";
 import { DomainsPanel } from "@/components/domains-panel";
 import { Disclosure, Section } from "@/components/ds/layout";
 import { Dot, StatusPill } from "@/components/ds/viz";
 import { LifecyclePanel } from "@/components/lifecycle-panel";
+import { useAccess } from "@/components/owner-gate";
+import { ProjectAccessPanel } from "@/components/project/project-access";
 import { ProjectOverview } from "@/components/project/project-overview";
 import {
   EnvironmentMetadataForm,
@@ -29,6 +32,7 @@ import { RepositoryForm } from "@/components/repository-form";
 import { Failure, Loading, Status } from "@/components/shared";
 import { usePageCrumb } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import type { ConsoleAccess } from "@/lib/access";
 import { api, resource, timestamp } from "@/lib/api";
 import { environmentLabel } from "@/lib/environment-labels";
 import { environmentTone, PROJECT_KIND_LABEL, projectState } from "@/lib/project-status";
@@ -41,8 +45,17 @@ const TABS = {
   backend: { label: "Backend", icon: Database },
   cycle: { label: "Cycle de vie", icon: Shield },
   reglages: { label: "Réglages", icon: Settings2 },
+  acces: { label: "Accès", icon: Users },
 } as const satisfies Record<string, { label: string; icon: LucideIcon }>;
 type Tab = keyof typeof TABS;
+
+/** Tabs each project role can open; the control API enforces the same split. */
+function tabsFor(access: ConsoleAccess, projectId: string): Tab[] {
+  const role = access.projectRole(projectId);
+  if (role === "manage") return Object.keys(TABS) as Tab[];
+  if (role === "editor") return ["apercu", "domaines", "reglages"];
+  return ["apercu", "domaines"];
+}
 
 export const Route = createFileRoute("/projects/$projectId")({
   validateSearch: (search: Record<string, unknown>): { onglet?: Tab; env?: string } => ({
@@ -113,7 +126,7 @@ function DeliveryTab({ project }: { project: ProjectView }) {
   );
 }
 
-function SettingsTab({ project }: { project: ProjectView }) {
+function SettingsTab({ project, platform }: { project: ProjectView; platform: boolean }) {
   return (
     <div className="section-gap">
       <Section title="Informations du projet">
@@ -175,16 +188,19 @@ function SettingsTab({ project }: { project: ProjectView }) {
       <Disclosure label="Créer un aperçu persistant">
         <PreviewEnvironmentForm project={project} />
       </Disclosure>
-      <section className="panel">
-        <RepositoryForm key={project.id} project={project} />
-      </section>
+      {platform && (
+        <section className="panel">
+          <RepositoryForm key={project.id} project={project} />
+        </section>
+      )}
     </div>
   );
 }
 
 function ProjectDetail() {
   const { projectId } = Route.useParams();
-  const { onglet = "apercu", env } = Route.useSearch();
+  const { onglet: requested = "apercu", env } = Route.useSearch();
+  const access = useAccess();
   const query = useQuery(resource<ProjectView>(`project-${projectId}`, `/projects/${projectId}`));
   const cache = useQueryClient();
   const deployment = useDeployment();
@@ -210,6 +226,9 @@ function ProjectDetail() {
     project.environments.find((item) => item.kind === "production") ??
     project.environments[0];
   const Icon = KIND_ICON[project.kind];
+  const tabs = tabsFor(access, project.id);
+  const onglet = tabs.includes(requested) ? requested : "apercu";
+  const canEdit = access.canEditProject(project.id);
   return (
     <>
       <header className="project-hero">
@@ -237,7 +256,7 @@ function ProjectDetail() {
             </p>
           </div>
         </div>
-        <div className="hero-actions">
+        <div className="hero-actions" hidden={!canEdit}>
           <Button
             variant="outline"
             disabled={validation.isPending || project.status === "suspended"}
@@ -271,19 +290,21 @@ function ProjectDetail() {
                 {item.name}
               </Link>
             ))}
-            <Link
-              to="/projects/$projectId"
-              params={{ projectId }}
-              search={{ onglet: "reglages" }}
-              aria-label="Ajouter une preview"
-              title="Ajouter une preview"
-            >
-              <Plus size={13} />
-            </Link>
+            {canEdit && (
+              <Link
+                to="/projects/$projectId"
+                params={{ projectId }}
+                search={{ onglet: "reglages" }}
+                aria-label="Ajouter une preview"
+                title="Ajouter une preview"
+              >
+                <Plus size={13} />
+              </Link>
+            )}
           </nav>
         )}
         <nav className="tabs" aria-label="Sections du projet">
-          {(Object.keys(TABS) as Tab[]).map((key) => {
+          {tabs.map((key) => {
             const TabIcon = TABS[key].icon;
             return (
               <Link
@@ -307,10 +328,11 @@ function ProjectDetail() {
           <p className="faint">Ce projet n’a aucun environnement.</p>
         ))}
       {onglet === "livraison" && <DeliveryTab project={project} />}
-      {onglet === "domaines" && <DomainsPanel project={project} />}
+      {onglet === "domaines" && <DomainsPanel project={project} readOnly={!access.platform} />}
       {onglet === "backend" && <BackendPanel project={project} />}
       {onglet === "cycle" && <LifecyclePanel project={project} />}
-      {onglet === "reglages" && <SettingsTab project={project} />}
+      {onglet === "reglages" && <SettingsTab project={project} platform={access.platform} />}
+      {onglet === "acces" && <ProjectAccessPanel project={project} />}
     </>
   );
 }

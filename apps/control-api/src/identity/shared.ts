@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import type { Actor } from "@godseye/core";
+import type { AccountAccessView } from "@godseye/contracts";
+import type { Actor, ConsoleRole } from "@godseye/core";
 import type { Store } from "@godseye/store";
 import { APIError } from "better-auth/api";
 
@@ -7,6 +8,8 @@ export const OWNER_DEFAULTS = {
   sessionSeconds: 8 * 60 * 60,
   freshMs: 5 * 60_000,
   enrollmentMs: 10 * 60_000,
+  // Invitations travel to another person, so they live longer than the local owner enrollment.
+  invitationMs: 72 * 60 * 60_000,
   rateWindowMs: 60_000,
   attempts: 60,
   proofMs: 30_000,
@@ -14,6 +17,10 @@ export const OWNER_DEFAULTS = {
 } as const;
 export const ticketIdentifier = (ticket: string) =>
   `owner-enrollment:${createHash("sha256").update(ticket).digest("hex")}`;
+/** Digest identifier of a single-use account invitation; its value is the invited account id. */
+export const invitationIdentifier = (ticket: string) =>
+  `account-invitation:${createHash("sha256").update(ticket).digest("hex")}`;
+export const INVITATION_PREFIX = "account-invitation:";
 export interface IdentityOptions {
   origin: string;
   signingKey: string;
@@ -24,6 +31,8 @@ export interface OwnerStatus {
   configured: boolean;
   origin: string;
   owner?: { id: string; name: string };
+  account?: { id: string; name: string; role: ConsoleRole };
+  access?: AccountAccessView;
   session?: { id: string; createdAt: string; expiresAt: string };
 }
 export interface IdentityState {
@@ -38,7 +47,7 @@ export function requireFresh(actor: Actor | null, now: Date) {
   const age = now.getTime() - authenticatedAt;
   if (!actor || !Number.isFinite(age) || age < 0 || age > OWNER_DEFAULTS.freshMs) {
     throw new APIError("FORBIDDEN", {
-      message: "A recent owner passkey authentication is required",
+      message: "A recent passkey authentication is required",
     });
   }
 }

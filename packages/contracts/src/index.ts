@@ -1,4 +1,5 @@
 export * from "./access.js";
+export * from "./accounts.js";
 export * from "./agents.js";
 export * from "./agents-chat.js";
 export * from "./agents-tools.js";
