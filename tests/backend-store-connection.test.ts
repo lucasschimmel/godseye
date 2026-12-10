@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApplicationError } from "../packages/app-backend/src/contracts.js";
 import { openApplicationStore } from "../packages/app-backend/src/store.js";
-import { applicationPoolConfig } from "../packages/app-backend/src/store-connection.js";
+import {
+  applicationPoolConfig,
+  createApplicationPool,
+} from "../packages/app-backend/src/store-connection.js";
 
 const CA = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
 const URL_OK = "postgresql://api_role:s3cret%2Fpw@10.20.0.5:5433/app";
@@ -38,6 +41,25 @@ describe("application store connection policy", () => {
     ["wrong protocol", "mysql://u:p@10.20.0.5:5433/app"],
   ])("rejects %s with verified TLS", (_name, url) => {
     expect(() => applicationPoolConfig(url, { ca: CA }, 1)).toThrow(ApplicationError);
+  });
+  it("survives an idle connection terminated by a database restart", async () => {
+    const pool = createApplicationPool(
+      applicationPoolConfig("postgresql://u:p@127.0.0.1:5432/app", undefined, 1),
+    );
+    const shutdown = Object.assign(
+      new Error("terminating connection due to administrator command"),
+      {
+        code: "57P01",
+      },
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      expect(() => pool.emit("error", shutdown)).not.toThrow();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("57P01"));
+    } finally {
+      warn.mockRestore();
+      await pool.end();
+    }
   });
   it("rejects a non-PEM CA", () => {
     expect(() => applicationPoolConfig(URL_OK, { ca: "not a certificate" }, 1)).toThrow(
