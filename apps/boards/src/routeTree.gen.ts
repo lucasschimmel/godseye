@@ -14,6 +14,8 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppBoardsBoardIdRouteImport } from './routes/_app.boards.$boardId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiBoardsBoardIdEventsRouteImport } from './routes/api/boards/$boardId/events'
+import { Route as ApiBoardsBoardIdPointerRouteImport } from './routes/api/boards/$boardId/pointer'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -39,18 +41,32 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBoardsBoardIdEventsRoute = ApiBoardsBoardIdEventsRouteImport.update({
+  id: '/api/boards/$boardId/events',
+  path: '/api/boards/$boardId/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBoardsBoardIdPointerRoute = ApiBoardsBoardIdPointerRouteImport.update({
+  id: '/api/boards/$boardId/pointer',
+  path: '/api/boards/$boardId/pointer',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
   '/boards/$boardId': typeof AppBoardsBoardIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/boards/$boardId/events': typeof ApiBoardsBoardIdEventsRoute
+  '/api/boards/$boardId/pointer': typeof ApiBoardsBoardIdPointerRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/': typeof AppIndexRoute
   '/boards/$boardId': typeof AppBoardsBoardIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/boards/$boardId/events': typeof ApiBoardsBoardIdEventsRoute
+  '/api/boards/$boardId/pointer': typeof ApiBoardsBoardIdPointerRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -59,12 +75,26 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/boards/$boardId': typeof AppBoardsBoardIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/boards/$boardId/events': typeof ApiBoardsBoardIdEventsRoute
+  '/api/boards/$boardId/pointer': typeof ApiBoardsBoardIdPointerRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/boards/$boardId' | '/api/auth/$'
+  fullPaths:
+    | '/'
+    | '/login'
+    | '/boards/$boardId'
+    | '/api/auth/$'
+    | '/api/boards/$boardId/events'
+    | '/api/boards/$boardId/pointer'
   fileRoutesByTo: FileRoutesByTo
-  to: '/login' | '/' | '/boards/$boardId' | '/api/auth/$'
+  to:
+    | '/login'
+    | '/'
+    | '/boards/$boardId'
+    | '/api/auth/$'
+    | '/api/boards/$boardId/events'
+    | '/api/boards/$boardId/pointer'
   id:
     | '__root__'
     | '/_app'
@@ -72,12 +102,16 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/boards/$boardId'
     | '/api/auth/$'
+    | '/api/boards/$boardId/events'
+    | '/api/boards/$boardId/pointer'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiBoardsBoardIdEventsRoute: typeof ApiBoardsBoardIdEventsRoute
+  ApiBoardsBoardIdPointerRoute: typeof ApiBoardsBoardIdPointerRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -117,6 +151,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/boards/$boardId/events': {
+      id: '/api/boards/$boardId/events'
+      path: '/api/boards/$boardId/events'
+      fullPath: '/api/boards/$boardId/events'
+      preLoaderRoute: typeof ApiBoardsBoardIdEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/boards/$boardId/pointer': {
+      id: '/api/boards/$boardId/pointer'
+      path: '/api/boards/$boardId/pointer'
+      fullPath: '/api/boards/$boardId/pointer'
+      preLoaderRoute: typeof ApiBoardsBoardIdPointerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -136,6 +184,8 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiBoardsBoardIdEventsRoute: ApiBoardsBoardIdEventsRoute,
+  ApiBoardsBoardIdPointerRoute: ApiBoardsBoardIdPointerRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

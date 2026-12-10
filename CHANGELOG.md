@@ -61,6 +61,14 @@
 - Fix: the weekly off-host VM upload (restic to Backblaze) kept two VM sets (about 14 GB), which exceeded the free 10 GB tier; Backblaze then refused every upload and restic could not even take its repository lock. One set is kept now, and the previous one is removed before the new upload.
 - Backup footprint on the free tier: the off-host copy now covers VMs 100 and 200 only (VM 300 keeps its local vzdump), and the control database keeps one full pgBackRest backup, expired by the weekly full.
 
+### Boards (Excalidraw): live co-editing and Godseye integration
+
+- Live co-editing: element-level saving replaces whole-scene optimistic concurrency. Each push carries only the changed elements, the server merges them under a row lock with Excalidraw's version/nonce rule (stale copies never win, concurrent editors of different elements both keep their work) and relays them on a members-only server-sent event stream. Presence, colored cursors and selections, reconnect with resync, 24-hour tombstones for deletions, and immediate stream closure on removal, deletion or role change. The `CONFLICT` reload banner is gone.
+- Godseye look: console design tokens (drift test), shared `godseye-theme` light/dark preference, amber editor skin, Godseye main menu and welcome screen; Excalidraw+, social and AI-service entries removed.
+- Canvas fonts are served by Boards itself instead of `esm.sh`; the editor makes no third-party request.
+- The console sidebar links to Boards (new tab), with the address derived from the console's host.
+- `bun run test:e2e:boards`: two-browser journeys for live editing, viewers and access changes, plus the no-third-party-request check. See [Boards](docs/development/boards.md).
+
 ### Boards (Excalidraw)
 
 - New `apps/boards` workspace: a TanStack Start application embedding the upstream Excalidraw editor, with email/password accounts, several boards per account, owner/editor/viewer sharing and optimistic-concurrency autosave (a stale save is refused, never overwrites). Owner control API unchanged. Local only: it needs a database and volume that the delivery runtime does not yet provide. See [Boards](docs/development/boards.md).

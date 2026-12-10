@@ -66,6 +66,17 @@ test("T33 shows a local overview without inventing infrastructure measurements",
   await page.screenshot({ path: "artifacts/console-desktop.png", fullPage: true });
 });
 
+test("links the sidebar to the local Boards whiteboards in a new tab", async ({ page }) => {
+  await page.goto("/");
+
+  const boards = page
+    .getByRole("navigation", { name: "Navigation principale" })
+    .getByRole("link", { name: /Boards/ });
+
+  await expect(boards).toHaveAttribute("href", "http://localhost:4500/");
+  await expect(boards).toHaveAttribute("target", "_blank");
+});
+
 // T-AC-06: real browser project and repository changes persist across reloads.
 test("T33 registers, validates and reloads a project with its GitHub association", async ({
   page,

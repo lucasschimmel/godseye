@@ -1,6 +1,7 @@
 import geist from "@fontsource-variable/geist/index.css?url";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { THEME_BOOT_SCRIPT } from "../lib/theme";
 import styles from "../styles.css?url";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -8,9 +9,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "color-scheme", content: "dark" },
+      { name: "color-scheme", content: "dark light" },
       { title: "G.O.D.S.E.Y.E — Boards" },
     ],
+    scripts: [{ children: THEME_BOOT_SCRIPT }],
     links: [
       { rel: "stylesheet", href: geist },
       { rel: "stylesheet", href: styles },
@@ -30,7 +32,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 function Root() {
   const { queryClient } = Route.useRouteContext();
   return (
-    <html lang="fr">
+    <html lang="fr" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
