@@ -15,6 +15,11 @@
 # resolver, is refused. AAAA answers are filtered so clients use IPv4. Inbound traffic is governed by
 # g01-guest-firewall.sh (SSH from the Jenkins controller). systemd-resolved stays running with its stub
 # listener off; /etc/resolv.conf points to 127.0.0.1.
+# APT SRV records are turned off (/etc/apt/apt.conf.d/52godseye-egress-no-srv). With SRV lookups on,
+# APT asks for `_https._tcp.deb.debian.org` and connects to the target it returns
+# (debian.map.fastly.net), a name outside the allowlist, so its addresses never reach `allowed4` and the
+# fetch is refused. APT exits 0 on such fetch warnings, which silently left the work VM's Debian indexes
+# stale from 2026-11-16 until 2026-12-10.
 # Known limit: DNS to the allowed upstream resolvers is unrestricted, so DNS tunnelling is not blocked.
 # Domains: work-egress-domains.txt (repository) plus /etc/godseye/work-egress-domains.local and the
 # guest's configured apt mirrors. Rollback copy: /var/lib/godseye/rollback/g03-<timestamp>/.
@@ -34,6 +39,7 @@ DOMAINS_LOCAL="$ETC/work-egress-domains.local"
 DNS_UNIT=/etc/systemd/system/godseye-egress-dns.service
 FW_UNIT=/etc/systemd/system/godseye-egress-fw.service
 RESOLVED_DROPIN=/etc/systemd/resolved.conf.d/20-godseye-no-stub.conf
+APT_NO_SRV=/etc/apt/apt.conf.d/52godseye-egress-no-srv
 ROLLBACK_UNIT=g03-egress-rollback
 WAIT="${GODSEYE_ROLLBACK_SECONDS:-300}"
 UPSTREAM_DNS="${GODSEYE_UPSTREAM_DNS:-185.12.64.1 185.12.64.2}"
@@ -148,6 +154,10 @@ EOF
 [Resolve]
 DNSStubListener=no
 EOF
+  # APT must connect to the allowlisted mirror names, not to SRV targets outside the allowlist.
+  cat >"$APT_NO_SRV" <<'EOF'
+Acquire::EnableSrvRecords "false";
+EOF
   systemctl daemon-reload
 }
 
@@ -218,6 +228,7 @@ case "$MODE" in
     systemctl stop "$ROLLBACK_UNIT.timer" 2>/dev/null || true
     nft delete table inet godseye_egress 2>/dev/null || true
     restore_resolver
+    rm -f "$APT_NO_SRV"
     systemctl disable godseye-egress-fw.service godseye-egress-dns.service 2>/dev/null || true
     echo "WORK_EGRESS_ROLLED_BACK"
     ;;

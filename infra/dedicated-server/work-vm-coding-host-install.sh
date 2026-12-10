@@ -33,6 +33,9 @@ RUNSC_DEB_URL="https://storage.googleapis.com/gvisor/releases/pool/${RUNSC_VERSI
 RUNSC_DEB_SHA256="9f09e4ec9f95423480f8059b392b43906943eeccaf50ee553b43527a9db1dcd8"
 RUNSC_BINARY_SHA256="8818004cee3f7dba77a0dbe1dbc97d06dfc8fc20be250d7181185a7d050b010a"
 GVISOR_KEY_URL="https://gvisor.dev/archive.key"
+# gvisor.dev is not on the work egress allowlist: copy archive.key in from outside the VM and pass
+# GVISOR_KEY_FILE=<path>. Either way the fingerprint below is checked before the key is trusted.
+GVISOR_KEY_FILE="${GVISOR_KEY_FILE:-}"
 GVISOR_KEY_FINGERPRINT="6F1DF85E3A71C24918E727D56FC6D554E32BD943"
 # Debian packages come from a dated snapshot so the versions are reproducible. They are already
 # installed on the work VM; this script only verifies them and installs from the snapshot if absent.
@@ -111,7 +114,11 @@ systemctl start "user@${SERVICE_UID}.service"
 # 3. gVisor runsc, same release as the pro VM. The signing key fingerprint, the .deb digest and the
 #    extracted binary digest are all checked before and after installation.
 work="$(mktemp -d)"; trap 'rm -rf "${work}"' EXIT
-curl -fsSL -o "${work}/gvisor.key" "${GVISOR_KEY_URL}"
+if [ -n "${GVISOR_KEY_FILE}" ]; then
+  install -m 0644 "${GVISOR_KEY_FILE}" "${work}/gvisor.key"
+else
+  curl -fsSL -o "${work}/gvisor.key" "${GVISOR_KEY_URL}" || fail "cannot fetch ${GVISOR_KEY_URL}; set GVISOR_KEY_FILE"
+fi
 actual_fpr="$(gpg --show-keys --with-colons "${work}/gvisor.key" | awk -F: '$1=="fpr"{print $10; exit}')"
 [ "${actual_fpr}" = "${GVISOR_KEY_FINGERPRINT}" ] || fail "gVisor signing key fingerprint differs"
 if [ "$(dpkg-query -W -f '${Version}' runsc 2>/dev/null || true)" != "${RUNSC_VERSION}" ]; then
