@@ -63,6 +63,7 @@
 - Live co-editing: element-level saving replaces whole-scene optimistic concurrency. Each push carries only the changed elements, the server merges them under a row lock with Excalidraw's version/nonce rule (stale copies never win, concurrent editors of different elements both keep their work) and relays them on a members-only server-sent event stream. Presence, colored cursors and selections, reconnect with resync, 24-hour tombstones for deletions, and immediate stream closure on removal, deletion or role change. The `CONFLICT` reload banner is gone.
 - Godseye look: console design tokens (drift test), shared `godseye-theme` light/dark preference, amber editor skin, Godseye main menu and welcome screen; Excalidraw+, social and AI-service entries removed.
 - Canvas fonts are served by Boards itself instead of `esm.sh`; the editor makes no third-party request.
+- The console sidebar links to Boards (new tab), with the address derived from the console's host.
 - `bun run test:e2e:boards`: two-browser journeys for live editing, viewers and access changes, plus the no-third-party-request check. See [Boards](docs/development/boards.md).
 
 ### Boards (Excalidraw)

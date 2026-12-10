@@ -6,8 +6,10 @@ import type {
 } from "@godseye/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Fingerprint, Search } from "lucide-react";
+import { ArrowUpRight, Fingerprint, PenTool, Search } from "lucide-react";
+import { useEffect, useState } from "react";
 import { resource } from "@/lib/api";
+import { boardsUrl } from "@/lib/boards-link";
 import { NAV_GROUPS, type NavItem, type NavKey, SETTINGS_ITEM } from "@/lib/navigation";
 import {
   cpuLoadPercent,
@@ -53,6 +55,24 @@ function HostCard({ server }: { server: ServerObservationView | undefined }) {
         </span>
       ))}
     </Link>
+  );
+}
+
+/** Boards (Excalidraw whiteboards) is a separate application: an external link, new tab. */
+function BoardsLink() {
+  // Resolved after hydration: the address depends on the browser's location.
+  const [href, setHref] = useState<string>();
+  useEffect(() => setHref(boardsUrl(window.location)), []);
+  if (!href) return null;
+  return (
+    <a className="nav-item" href={href} target="_blank" rel="noopener noreferrer">
+      <span className="nav-tile">
+        <PenTool size={16} strokeWidth={1.8} />
+      </span>
+      <span className="nav-label">Boards</span>
+      <ArrowUpRight size={13} aria-hidden="true" className="nav-external" />
+      <span className="sr-only">(nouvel onglet)</span>
+    </a>
   );
 }
 
@@ -142,6 +162,7 @@ export function Rail({
             {group.items.map((item) => (
               <NavLink key={item.key} item={item} badge={badges[item.key] ?? null} />
             ))}
+            {group.label === "Pilotage" && <BoardsLink />}
           </div>
         ))}
       </nav>
