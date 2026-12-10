@@ -147,7 +147,13 @@ export const ReconcileJobRun = z
 export type ReconcileJobRunInput = z.infer<typeof ReconcileJobRun>;
 export const JobEngineStatus = z
   .object({
-    state: z.enum(["unconfigured", "local_fixture", "local_inngest", "unavailable"]),
+    state: z.enum([
+      "unconfigured",
+      "local_fixture",
+      "local_inngest",
+      "local_native",
+      "unavailable",
+    ]),
     reason: z.string().max(240),
     heldEnvironmentIds: z.array(Id),
   })

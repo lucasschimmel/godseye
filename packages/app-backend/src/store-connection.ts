@@ -1,4 +1,4 @@
-import type pg from "pg";
+import pg from "pg";
 import { ApplicationError } from "./contracts.js";
 
 /** Verified TLS (`verify-full` equivalent): CA chain plus hostname check; no URI-level override is honored. */
@@ -60,4 +60,18 @@ export function applicationPoolConfig(
     connectionTimeoutMillis: 5000,
     max,
   };
+}
+
+/**
+ * Creates the pool with a listener for errors on idle clients. When the cell PostgreSQL restarts it
+ * terminates idle connections (SQLSTATE 57P01); pg drops that client and emits `error` on the pool,
+ * which crashes the process when nothing listens. The next checkout opens a fresh connection, so the
+ * event is only reported.
+ */
+export function createApplicationPool(config: pg.PoolConfig): pg.Pool {
+  const pool = new pg.Pool(config);
+  pool.on("error", (error: Error & { code?: string }) => {
+    console.warn(`application database: idle connection closed (${error.code ?? error.name})`);
+  });
+  return pool;
 }

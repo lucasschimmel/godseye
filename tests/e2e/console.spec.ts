@@ -15,9 +15,7 @@ test("T-AC-01 manages owner passkeys and signs out of the private console", asyn
     .getByRole("link", { name: "Réglages", exact: true })
     .click();
   await expect(page.getByRole("heading", { name: "Réglages", level: 1 })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Accès propriétaire", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mon compte", exact: true })).toBeVisible();
   const keyPanel = page
     .getByRole("heading", { name: "Clés d’accès", exact: true })
     .locator("xpath=ancestor::section[1]");
@@ -66,6 +64,17 @@ test("T33 shows a local overview without inventing infrastructure measurements",
   await expect(page.getByRole("link", { name: "Nouveau projet", exact: true })).toBeVisible();
   await expect(page.getByText("Aucun projet pour le moment.", { exact: true })).toBeVisible();
   await page.screenshot({ path: "artifacts/console-desktop.png", fullPage: true });
+});
+
+test("links the sidebar to the local Boards whiteboards in a new tab", async ({ page }) => {
+  await page.goto("/");
+
+  const boards = page
+    .getByRole("navigation", { name: "Navigation principale" })
+    .getByRole("link", { name: /Boards/ });
+
+  await expect(boards).toHaveAttribute("href", "http://localhost:4500/");
+  await expect(boards).toHaveAttribute("target", "_blank");
 });
 
 // T-AC-06: real browser project and repository changes persist across reloads.

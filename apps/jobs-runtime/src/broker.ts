@@ -11,7 +11,7 @@ import {
 import { type Store, schema } from "@godseye/store";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import type { LocalInngestCell } from "../../control-api/src/inngest-config.js";
+import type { LocalJobCell } from "../../control-api/src/job-cells-config.js";
 import type { WorkerChild } from "./child.js";
 import { RpcError } from "./ipc.js";
 
@@ -27,9 +27,13 @@ const OutboxRequest = z
       .strict(),
   })
   .strict();
+/** Cell scope; a missing engine is a legacy Inngest cell. */
+export type BrokerCell = Pick<LocalJobCell, "projectId" | "environmentId"> & {
+  engine?: LocalJobCell["engine"];
+};
 export function createCellBroker(
   store: Store,
-  cell: LocalInngestCell,
+  cell: BrokerCell,
   configurationRevision: number,
   admission: () => boolean = () => true,
 ) {
@@ -87,6 +91,8 @@ export function createCellBroker(
         return jobs.applicationEventSettled(scope, envelope);
       }
       if (method === "cron") {
+        // Native cells own no external calendar; their fires are claimed by Foundation itself.
+        if (cell.engine === "native") throw new RpcError("METHOD_NOT_ALLOWED");
         const input = z
           .object({
             definitionId: z.string().uuid(),

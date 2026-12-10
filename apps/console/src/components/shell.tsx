@@ -2,8 +2,9 @@ import { CONTROL_API_VERSION } from "@godseye/contracts";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Contrast, Menu } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { memberCanOpen } from "@/lib/access";
 import { shellCopy } from "@/lib/deployment";
-import { ALL_NAV_ITEMS, activeNavItem, NAV_GROUPS } from "@/lib/navigation";
+import { activeNavItem, NAV_GROUPS, navItemsFor } from "@/lib/navigation";
 import { FALLBACK_PAGE_LABEL } from "@/lib/route-announcement";
 import { useTheme } from "@/lib/theme";
 import { useDeployment } from "@/lib/use-deployment";
@@ -26,11 +27,29 @@ export function usePageCrumb(tail: string | null) {
 
 const WIDE_ROUTES = ["/hermes"];
 
+/** Shown to a member account instead of a platform page (the API refuses it anyway). */
+function RestrictedPage() {
+  return (
+    <div className="empty-state">
+      <h1>Accès réservé aux administrateurs</h1>
+      <p className="dim">
+        Votre compte donne accès aux projets qui vous ont été attribués. Demandez à un
+        administrateur si vous avez besoin d’un autre accès.
+      </p>
+      <Link className="link" to="/projects">
+        Voir mes projets
+      </Link>
+    </div>
+  );
+}
+
 export function Shell({ children }: { children: ReactNode }) {
-  const { status } = useOwner();
+  const { status, access } = useOwner();
+  const platform = access.platform;
   const deployment = useDeployment();
   const copy = shellCopy(deployment);
   const { pathname } = useLocation();
+  const restricted = !platform && !memberCanOpen(pathname);
   const navigate = useNavigate();
   const { toggle } = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -58,7 +77,7 @@ export function Shell({ children }: { children: ReactNode }) {
       const key = event.key.toUpperCase();
       if (pendingG.current && Date.now() - pendingG.current < 1200) {
         pendingG.current = 0;
-        const item = ALL_NAV_ITEMS.find((candidate) => candidate.shortcut === key);
+        const item = navItemsFor(platform).find((candidate) => candidate.shortcut === key);
         if (item) void navigate({ to: item.to });
         return;
       }
@@ -66,7 +85,11 @@ export function Shell({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [navigate]);
+  }, [navigate, platform]);
+  // A member lands on its projects instead of the platform overview.
+  useEffect(() => {
+    if (!platform && pathname === "/") void navigate({ to: "/projects", replace: true });
+  }, [navigate, pathname, platform]);
 
   const pageLabel = tail ?? active?.label ?? FALLBACK_PAGE_LABEL;
   return (
@@ -120,12 +143,14 @@ export function Shell({ children }: { children: ReactNode }) {
                     {copy.pill}
                   </span>
                 )}
-                <Button variant="outline" size="sm" asChild>
-                  <Link to="/hermes" search={{ vue: "conversations" } as never}>
-                    <span className="agent-dot" aria-hidden="true" />
-                    <span className="agent-label">Demander à </span>Hermes
-                  </Link>
-                </Button>
+                {platform && (
+                  <Button variant="outline" size="sm" asChild>
+                    <Link to="/hermes" search={{ vue: "conversations" } as never}>
+                      <span className="agent-dot" aria-hidden="true" />
+                      <span className="agent-label">Demander à </span>Hermes
+                    </Link>
+                  </Button>
+                )}
                 <Button variant="ghost" size="icon" aria-label="Basculer le thème" onClick={toggle}>
                   <Contrast />
                 </Button>
@@ -137,7 +162,7 @@ export function Shell({ children }: { children: ReactNode }) {
               key={pathname}
               className={WIDE_ROUTES.some((route) => pathname.startsWith(route)) ? "wide" : ""}
             >
-              {children}
+              {restricted ? <RestrictedPage /> : children}
             </main>
             <footer className="app-footer">
               <span>

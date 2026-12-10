@@ -6,6 +6,7 @@ import { createApplicationBackend, openApplicationStore } from "@godseye/app-bac
 import {
   ControlPlane,
   createInngestCell,
+  createNativeCell,
   InfrastructureEngine,
   runFoundationWorker,
   runJobScheduler,
@@ -20,28 +21,41 @@ import {
   startNativeInngest,
 } from "../../control-api/src/inngest-native.js";
 
-/** Explicit standalone demonstration. It does not open the owner controller store or provision a host. */
-async function start() {
-  const args = process.argv.slice(2);
-  if (args.includes("--help")) {
-    process.stdout.write(
-      "Local isolated Inngest demonstration: --demo [--name sample] [--directory private-path] [--engine-port 4510] [--worker-port 4511] [--app-port 4512] [--gateway-port 4513] [--gateway-grpc-port 4514] [--executor-grpc-port 4515]\nUses the project-local Inngest1.52.0 binary, private per-cell embedded engine storage and the Foundation executor. Local process separation does not qualify production container isolation.\n",
-    );
-    return;
-  }
+const HELP = `Local isolated jobs demonstration: --demo [--engine native|inngest] [--name sample] [--directory private-path] [--app-port 4512]
+  --engine native (default): Foundation admits application events directly and claims cron fires itself. No workflow server, keys or extra listeners.
+  --engine inngest: also accepts [--engine-port 4510] [--worker-port 4511] [--gateway-port 4513] [--gateway-grpc-port 4514] [--executor-grpc-port 4515] and uses the project-local Inngest 1.53.0 binary with private per-cell embedded engine storage.
+Both engines execute through the Foundation executor. Local process separation does not qualify production container isolation.
+`;
+const INNGEST_PORTS = [
+  "--engine-port",
+  "--worker-port",
+  "--app-port",
+  "--gateway-port",
+  "--gateway-grpc-port",
+  "--executor-grpc-port",
+] as const;
+const DemoEngine = z.enum(["native", "inngest"]);
+const port = (raw: string | undefined, fallback: number) =>
+  z.coerce
+    .number()
+    .int()
+    .min(1024)
+    .max(65535)
+    .parse(raw ?? fallback);
+/** Strict demo arguments; Inngest listener ports are refused for the native engine. */
+function parseDemoArguments(input: string[]) {
+  const args = [...input];
   if (!args.includes("--demo")) throw new Error("Explicit --demo is required; use --help");
   args.splice(args.indexOf("--demo"), 1);
   const values = new Map<string, string>();
+  const selector = args.indexOf("--engine");
+  const engine = DemoEngine.parse(selector === -1 ? "native" : args[selector + 1]);
   const names = [
+    "--engine",
     "--name",
     "--directory",
-    "--engine-port",
-    "--worker-port",
-    "--app-port",
-    "--gateway-port",
-    "--gateway-grpc-port",
-    "--executor-grpc-port",
-  ];
+    ...(engine === "inngest" ? INNGEST_PORTS : (["--app-port"] as const)),
+  ] as string[];
   for (let index = 0; index < args.length; index += 2) {
     const name = args[index],
       value = args[index + 1];
@@ -53,20 +67,28 @@ async function start() {
     .string()
     .regex(/^[a-z][a-z0-9-]{0,40}$/)
     .parse(values.get("--name") ?? "sample");
-  const ports = names.slice(2).map((key, index) =>
-    z.coerce
-      .number()
-      .int()
-      .min(1024)
-      .max(65535)
-      .parse(values.get(key) ?? 4510 + index),
-  );
+  const ports = INNGEST_PORTS.map((key, index) => port(values.get(key), 4510 + index));
   if (new Set(ports).size !== ports.length)
     throw new Error("Every cell listener requires a distinct port");
-  const [enginePort, workerPort, appPort, gatewayPort, gatewayGrpcPort, executorGrpcPort] = ports;
-  const directory = resolve(values.get("--directory") ?? join(".local", "jobs", name));
+  return { engine, name, directory: values.get("--directory"), ports };
+}
+
+/** Explicit standalone demonstration. It does not open the owner controller store or provision a host. */
+async function start() {
+  const args = process.argv.slice(2);
+  if (args.includes("--help")) {
+    process.stdout.write(HELP);
+    return;
+  }
+  const demo = parseDemoArguments(args);
+  const { engine, name } = demo;
+  const [enginePort, workerPort, appPort, gatewayPort, gatewayGrpcPort, executorGrpcPort] =
+    demo.ports;
+  const directory = resolve(demo.directory ?? join(".local", "jobs", name));
   await privateDirectory(directory);
   const release = await acquireInstance(directory);
+  // Private per-cell material: `auth` signs application sessions for both engines; the event and
+  // signing keys are used only by --engine inngest.
   const material = await openLocalInngestMaterial(directory);
   const controlDirectory = join(directory, "control");
   await privateDirectory(controlDirectory);
@@ -75,12 +97,12 @@ async function start() {
   const listeners: ReturnType<typeof serve>[] = [];
   const pumps: Promise<void>[] = [];
   let backend: Awaited<ReturnType<typeof createApplicationBackend>> | undefined;
-  let native: Awaited<ReturnType<typeof startNativeInngest>> | undefined;
+  let inngestEngine: Awaited<ReturnType<typeof startNativeInngest>> | undefined;
   let shutting: Promise<void> | undefined;
   const close = () => {
     shutting ??= (async () => {
       abort.abort();
-      await native?.close();
+      await inngestEngine?.close();
       for (const server of listeners) {
         if ("closeAllConnections" in server) server.closeAllConnections();
         await new Promise<void>((done) => server.close(() => done()));
@@ -129,7 +151,9 @@ async function start() {
             return undefined;
           return backend.readJobEvent(id);
         },
-        inngestEnvironmentIds: new Set([environment.id]),
+        ...(engine === "inngest"
+          ? { inngestEnvironmentIds: new Set([environment.id]) }
+          : { nativeEnvironmentIds: new Set([environment.id]) }),
         handlers: new Map([
           [
             "application.archive",
@@ -169,15 +193,22 @@ async function start() {
     const authority = { ...scope, producerId: applicationStore.id };
     const baseUrl = `http://127.0.0.1:${enginePort}`,
       sdkUrl = `http://127.0.0.1:${workerPort}/api/inngest`;
-    const cell = createInngestCell({
-      id: `godseye-${name}`,
-      authority,
-      jobs: infrastructure.jobs,
-      baseUrl,
-      sdkUrl,
-      eventKey: material.event,
-      signingKey: material.signing,
-    });
+    const inngestCell =
+      engine === "inngest"
+        ? createInngestCell({
+            id: `godseye-${name}`,
+            authority,
+            jobs: infrastructure.jobs,
+            baseUrl,
+            sdkUrl,
+            eventKey: material.event,
+            signingKey: material.signing,
+          })
+        : undefined;
+    // Native: events are admitted straight into the Foundation journal; no SDK worker or engine.
+    const transport =
+      inngestCell?.transport ??
+      createNativeCell({ authority, jobs: infrastructure.jobs }).transport;
     backend = await createApplicationBackend({
       scope,
       store: applicationStore,
@@ -186,7 +217,7 @@ async function start() {
       baseUrl: `http://127.0.0.1:${appPort}`,
       trustedOrigins: [],
       lifecycle: () => infrastructure.jobs.cellLifecycle(authority),
-      jobs: { transport: cell.transport },
+      jobs: { transport },
       routes(registry) {
         registry.post(
           "/emit",
@@ -203,38 +234,40 @@ async function start() {
         );
       },
     });
-    for (const [fetch, port] of [
-      [cell.app.fetch, workerPort],
-      [backend.app.fetch, appPort],
-    ] as const) {
+    const listen = async (
+      fetch: Parameters<typeof serve>[0]["fetch"],
+      port: number | undefined,
+    ) => {
       const listener = serve({ fetch, hostname: "127.0.0.1", port });
       listeners.push(listener);
       if (!listener.listening) await once(listener, "listening");
-    }
-    const engineDirectory = join(directory, "engine");
-    native = await startNativeInngest({
-      cell: LocalInngestCell.parse({
-        ...scope,
-        enginePort,
-        workerPort,
-        applicationPort: appPort,
-        gatewayPort,
-        gatewayGrpcPort,
-        executorGrpcPort,
-      }),
-      directory: engineDirectory,
-      sdkUrl,
-      material,
-      onFailure() {
-        if (!abort.signal.aborted) {
-          process.exitCode = 1;
-          void close();
-        }
-      },
-    });
+    };
+    if (inngestCell) await listen(inngestCell.app.fetch, workerPort);
+    await listen(backend.app.fetch, appPort);
+    if (inngestCell)
+      inngestEngine = await startNativeInngest({
+        cell: LocalInngestCell.parse({
+          ...scope,
+          enginePort,
+          workerPort,
+          applicationPort: appPort,
+          gatewayPort,
+          gatewayGrpcPort,
+          executorGrpcPort,
+        }),
+        directory: join(directory, "engine"),
+        sdkUrl,
+        material,
+        onFailure() {
+          if (!abort.signal.aborted) {
+            process.exitCode = 1;
+            void close();
+          }
+        },
+      });
     pumps.push(
       runFoundationWorker(infrastructure.foundation, {
-        workerId: `inngest-demo-${name}`,
+        workerId: `${engine}-demo-${name}`,
         signal: abort.signal,
       }),
     );
@@ -257,7 +290,7 @@ async function start() {
         void close();
       });
     process.stdout.write(
-      `Local Inngest cell ${name}\nEngine: ${baseUrl}\nWorker: ${sdkUrl}\nApplication: http://127.0.0.1:${appPort}\nProject: ${scope.projectId}\nEnvironment: ${scope.environmentId}\nProducer: ${authority.producerId}\nRegister an application user with the SDK, then POST /api/app/v1/custom/emit with {payload:{...}}. The standalone demo archives the event and records a Foundation result; it does not execute arbitrary tenant code.\n`,
+      `Local ${engine} jobs cell ${name}\n${inngestCell ? `Engine: ${baseUrl}\nWorker: ${sdkUrl}\n` : "Engine: native (Foundation admission and cron claim)\n"}Application: http://127.0.0.1:${appPort}\nProject: ${scope.projectId}\nEnvironment: ${scope.environmentId}\nProducer: ${authority.producerId}\nRegister an application user with the SDK, then POST /api/app/v1/custom/emit with {payload:{...}}. The standalone demo archives the event and records a Foundation result; it does not execute arbitrary tenant code.\n`,
     );
     for (const signal of ["SIGINT", "SIGTERM"])
       process.once(signal, () => {
@@ -278,7 +311,7 @@ void start().catch((error: unknown) => {
         : error.name
       : "UNKNOWN";
   process.stderr.write(
-    `Local Inngest demonstration failed (${code}); check arguments, private paths and project-local tool installation.\n`,
+    `Local jobs demonstration failed (${code}); check arguments, private paths and, for --engine inngest, the project-local tool installation.\n`,
   );
   process.exitCode = 1;
 });

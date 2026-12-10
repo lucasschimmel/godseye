@@ -14,7 +14,7 @@ import { type BackendFixture, backendFixture } from "./backend-fixture.js";
 import { type JobsFixture, jobsFixture } from "./jobs-helpers.js";
 
 const enabled = process.env.GODSEYE_INNGEST_LAB === "enabled";
-const binary = resolve("artifacts/tools/inngest-1.52.0/inngest.exe");
+const binary = resolve("artifacts/tools/inngest-1.53.0/inngest.exe");
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function unusedPort() {

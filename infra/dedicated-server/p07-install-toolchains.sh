@@ -11,9 +11,9 @@ if ! node --version 2>/dev/null | grep -q '^v24\.'; then
   apt-get install -y nodejs
 fi
 
-# Install pinned Bun 1.4.4
-if [ ! -x /usr/local/bin/bun ] || [ "$(/usr/local/bin/bun --version 2>/dev/null || true)" != "1.4.4" ]; then
-  curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash -s "bun-v1.4.4"
+# Install pinned Bun 1.4.5
+if [ ! -x /usr/local/bin/bun ] || [ "$(/usr/local/bin/bun --version 2>/dev/null || true)" != "1.4.5" ]; then
+  curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash -s "bun-v1.4.5"
 fi
 
 echo "Node: $(node --version)"

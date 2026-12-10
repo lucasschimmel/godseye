@@ -53,6 +53,13 @@ describe("guest hardening scripts", () => {
     expect(script).toContain("reject with icmpx type admin-prohibited");
   });
 
+  it("keeps APT on allowlisted mirror names and removes that setting on rollback", () => {
+    const script = read("g03-work-egress.sh");
+    expect(script).toContain('Acquire::EnableSrvRecords "false";');
+    const rollback = script.slice(script.indexOf("  rollback)"));
+    expect(rollback).toContain('rm -f "$APT_NO_SRV"');
+  });
+
   it("allows only the registries and forges the pipeline needs", () => {
     const domains = read("work-egress-domains.txt")
       .split("\n")

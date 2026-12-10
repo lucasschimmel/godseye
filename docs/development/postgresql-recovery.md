@@ -78,7 +78,7 @@ The backup DTO distinguishes `backup-created`, `archive-healthy`, `restore-verif
 
 ## Explicit native recovery laboratory
 
-Use Node.js 24 and Bun 1.4.4, plus an existing non-root Ubuntu 26.04 amd64 environment with Python 3, `gpg`, `gpgv`, the Ubuntu archive keyring, `dpkg-deb` and OpenSSL. Windows uses the installed WSL `Ubuntu` distribution; `GODSEYE_PG_WSL_DISTRO` selects another compatible installed distribution. Unsupported prerequisites fail explicitly.
+Use Node.js 24 and Bun 1.4.5, plus an existing non-root Ubuntu 26.04 amd64 environment with Python 3, `gpg`, `gpgv`, the Ubuntu archive keyring, `dpkg-deb` and OpenSSL. Windows uses the installed WSL `Ubuntu` distribution; `GODSEYE_PG_WSL_DISTRO` selects another compatible installed distribution. Unsupported prerequisites fail explicitly.
 
 ```sh
 bun run postgres:install

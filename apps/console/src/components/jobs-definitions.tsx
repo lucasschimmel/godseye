@@ -25,7 +25,8 @@ export function JobsDefinitions({
   disabled: boolean;
   post: (path: string, body: unknown) => void | Promise<void>;
 }) {
-  const engineActive = overview.engine.state === "local_fixture";
+  const engineActive =
+    overview.engine.state === "local_fixture" || overview.engine.state === "local_native";
   return (
     <Section label="Définitions de jobs" title="Définitions" count={overview.definitions.length}>
       {!overview.definitions.length ? (

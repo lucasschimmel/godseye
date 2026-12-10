@@ -13,7 +13,7 @@
 #
 # Rollback: systemctl disable --now godseye-cell-helper.socket; remove /etc/systemd/system/godseye-*
 # cell units; umount the volume and drop its fstab line; apt-get remove postgresql-18 postgresql-client-18;
-# remove /opt/pgbackrest-2.60.0; on the host: qm set 100 --delete scsi1 (then destroy the unused disk).
+# remove /opt/pgbackrest-2.60.1; on the host: qm set 100 --delete scsi1 (then destroy the unused disk).
 #
 # Optional inputs: GODSEYE_PG_BIND_ADDRESS (default 127.0.0.1), GODSEYE_PG_SERVERNAME,
 # GODSEYE_PG_PORT_LOW/HIGH, GODSEYE_PG_MOUNT_ROOT, GODSEYE_PG_DISK_SERIAL, GODSEYE_PG_DEVICE,
@@ -28,8 +28,10 @@ MOUNT_ROOT="${GODSEYE_PG_MOUNT_ROOT:-/srv/godseye/pg}"
 DISK_SERIAL="${GODSEYE_PG_DISK_SERIAL:-GODSEYECELLS01}"
 HELPER_BUNDLE="${GODSEYE_PG_HELPER_BUNDLE:-/opt/godseye/dist/cell-helper/cell-helper.mjs}"
 S3_PATH_PREFIX="${GODSEYE_PG_S3_PREFIX:-/cells}"
-PGBACKREST_PACKAGE_VERSION="2.60.0-1.pgdg13+1"
-PGBACKREST_DIR="/opt/pgbackrest-2.60.0"
+PGBACKREST_PACKAGE_VERSION="2.60.1-1.pgdg13+1"
+PGBACKREST_DIR="/opt/pgbackrest-2.60.1"
+# Cells created before 2026-12-10 carry /opt/pgbackrest-2.60.0 in their archive_command: keep that
+# directory until every cell's postgresql.conf has been re-rendered with the path above.
 PGDG_KEY_FINGERPRINT="B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 

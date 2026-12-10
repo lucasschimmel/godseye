@@ -23,7 +23,8 @@ export default defineConfig({
     ],
     testTimeout: 30_000,
     hookTimeout: 60_000,
-    maxWorkers: 2,
+    // A larger CI agent raises this without changing the default on workstations.
+    maxWorkers: Number(process.env.GODSEYE_VITEST_WORKERS) || 2,
     reporters: ["default", "junit"],
     outputFile: { junit: "artifacts/test-results/unit.xml" },
   },

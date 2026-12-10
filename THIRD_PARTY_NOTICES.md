@@ -19,7 +19,7 @@ The optional local coding-runner installers retain separately pinned private too
 assets: OpenAI Codex `0.167.0-alpha.4.1` (platform package metadata: Apache-2.0),
 Anthropic Claude Code `2.1.215` (Anthropic PBC, all rights reserved; subject to
 [upstream terms](https://code.claude.com/docs/en/legal-and-compliance)),
-Node.js `24.22.1` (Node and bundled third-party notices), Git `2.53.0`
+Node.js `24.24.0` (Node and bundled third-party notices), Git `2.53.0`
 (GPL-2.0 and component terms), signed Ubuntu Bash `5.3-2ubuntu1` (actual `5.3.9`,
 GNU GPL and component notices), its libtinfo runtime and the integrity-matched
 Codex-bundled bubblewrap, QEMU `10.2.1` and Linux `7.0.0-30` with their

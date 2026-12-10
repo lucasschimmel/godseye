@@ -1,12 +1,14 @@
 import {
   PLATFORM_BUILD_JOBS,
   PLATFORM_BUILD_LIMIT,
+  type PlatformBuildDetailView,
   type PlatformBuildInfrastructureView,
   type PlatformBuildJobView,
   type PlatformBuildsView,
   type PlatformBuildUnavailableReason,
   type PlatformBuildView,
 } from "@godseye/contracts";
+import { DomainError } from "./errors.js";
 import { type Actor, assertOwner } from "./policy.js";
 
 /** Failure of the build source with a reason that is safe to show to the owner. */
@@ -24,12 +26,27 @@ export interface PlatformBuildSource {
   recentBuilds(job: string, limit: number): Promise<PlatformBuildView[]>;
   /** Agents and queue of the controller; adapters that cannot report them omit it. */
   infrastructure?(): Promise<PlatformBuildInfrastructureView>;
+  /**
+   * Stages and JUnit results of one build. Each part reports its own unavailability, so a
+   * missing plugin never hides the tests (or the other way round).
+   */
+  buildDetail?(
+    job: string,
+    number: number,
+  ): Promise<Omit<PlatformBuildDetailView, "job" | "number">>;
+}
+
+/** Starts a platform job with a separate, build-capable Jenkins identity. */
+export interface PlatformBuildStarter {
+  start(job: string, branch: string | null): Promise<void>;
 }
 
 export interface PlatformBuildsOptions {
   mode: "local" | "server";
   /** Absent until a private Jenkins binding exists. */
   source?: PlatformBuildSource | null;
+  /** Absent unless the separate trigger binding exists; the panel then stays read-only. */
+  starter?: PlatformBuildStarter | null;
   jobs?: readonly string[];
   now?: () => Date;
 }
@@ -67,6 +84,11 @@ export class PlatformBuilds {
 
   constructor(private readonly options: PlatformBuildsOptions) {}
 
+  /** Local or server listener; a local API never reaches the server's Jenkins. */
+  get mode() {
+    return this.options.mode;
+  }
+
   /** True only when a Jenkins binding exists, whatever the controller's current health. */
   get configured() {
     return this.options.mode === "server" && Boolean(this.options.source);
@@ -98,7 +120,39 @@ export class PlatformBuilds {
       observedAt: (this.options.now?.() ?? new Date()).toISOString(),
       jobs,
       ...(infrastructure ? { infrastructure } : {}),
+      triggers: Boolean(this.options.starter),
     };
+  }
+
+  /** Platform jobs this view covers; detail and start requests outside them are refused. */
+  get jobs(): readonly string[] {
+    return this.options.jobs ?? PLATFORM_BUILD_JOBS;
+  }
+
+  /** Starter of the platform jobs, only in server mode with both bindings present. */
+  get starter(): PlatformBuildStarter | null {
+    return this.configured ? (this.options.starter ?? null) : null;
+  }
+
+  /** Owner drill-down of one build: stages and failed tests, each part stated when unreadable. */
+  async detail(actor: Actor, job: string, number: number): Promise<PlatformBuildDetailView> {
+    assertOwner(actor);
+    return this.detailSystem(job, number);
+  }
+
+  /** Same drill-down for the history recorder (no owner session involved). */
+  async detailSystem(job: string, number: number): Promise<PlatformBuildDetailView> {
+    if (!this.jobs.includes(job))
+      throw new DomainError("NOT_FOUND", "Unknown platform build job", 404);
+    if (!Number.isSafeInteger(number) || number < 1)
+      throw new DomainError("NOT_FOUND", "Unknown platform build", 404);
+    const source = this.configured ? this.options.source : null;
+    if (!source) throw new DomainError("CAPABILITY_UNAVAILABLE", "Jenkins is not connected", 503);
+    const unavailable = { state: "unavailable", reason: "ERROR" } as const;
+    const parts = source.buildDetail
+      ? await source.buildDetail(job, number)
+      : { stages: unavailable, tests: unavailable };
+    return { job, number, ...parts };
   }
 
   /**

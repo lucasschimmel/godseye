@@ -101,10 +101,12 @@ describe("migration forward-compatibility guard", () => {
       DROP TABLE security_dossier_entries, security_dossiers, security_bulletins, security_findings,
         security_signals, security_advisories, security_components, security_snapshots,
         security_assets, security_feed_state;
+      DROP TABLE console_project_grants, console_members;
+      DROP TABLE platform_build_records, platform_build_triggers;
       DROP TABLE cell_provisioning;
       DROP INDEX notification_channels_project_idx;
       ALTER TABLE notification_channels DROP COLUMN project_id, DROP COLUMN hint;
-      DELETE FROM control_migrations WHERE name IN ('0028_project_lifecycle_consistency.sql', '0029_cell_provisioning.sql', '0030_notification_adapters.sql', '0031_security_knowledge.sql', '0032_watches.sql', '0033_agent_providers.sql', '0034_agent_billing.sql', '0035_conversation_profiles.sql');
+      DELETE FROM control_migrations WHERE name IN ('0028_project_lifecycle_consistency.sql', '0029_cell_provisioning.sql', '0030_notification_adapters.sql', '0031_security_knowledge.sql', '0032_watches.sql', '0033_agent_providers.sql', '0034_agent_billing.sql', '0035_conversation_profiles.sql', '0036_console_accounts.sql', '0037_platform_build_history.sql');
       INSERT INTO projects(id, name, slug, kind, status, revision, created_at, updated_at)
       VALUES ('11111111-1111-4111-8111-111111111111', 'Suspended', 'suspended', 'web',
                'validated', 3, now(), now());

@@ -66,6 +66,8 @@ export interface JobOptions {
   maxOutboxAttempts?: number;
   /** These cells have exactly one calendar: their registered Inngest cron functions. */
   inngestEnvironmentIds?: ReadonlySet<string>;
+  /** These cells use the native engine: Foundation's own cron claim and direct event admission. */
+  nativeEnvironmentIds?: ReadonlySet<string>;
   /** Loads payload from the source cell's private store; never from the shared control database. */
   applicationEventLoader?: (
     authority: ApplicationEventAuthority,
@@ -76,6 +78,20 @@ const UNCONFIGURED =
   "Durable job engine is unconfigured: definitions are retained but nothing schedules, runs or dispatches";
 const FIXTURE =
   "Explicit local fixture handlers are injected; this is not a deployed Inngest, Redis or worker runtime";
+const INNGEST =
+  "Local Inngest cells are configured; Foundation remains the execution authority. This is not a qualified hosted runtime or a live health attestation.";
+const NATIVE =
+  "Native cells are configured: Foundation claims cron fires and admits application events directly. This is not a live health attestation.";
+const MIXED =
+  "Native and Inngest cells are configured side by side; each cell keeps exactly one calendar. This is not a live health attestation.";
+function engineStatus(state: JobState) {
+  if (!jobsConfigured(state)) return { state: "unconfigured" as const, reason: UNCONFIGURED };
+  const native = state.nativeEnvironmentIds.size > 0;
+  if (state.inngestEnvironmentIds.size)
+    return { state: "local_inngest" as const, reason: native ? MIXED : INNGEST };
+  if (native) return { state: "local_native" as const, reason: NATIVE };
+  return { state: "local_fixture" as const, reason: FIXTURE };
+}
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 const DEFAULT_DISPATCH_TIMEOUT_MS = 60_000;
 /** Per-cell durable jobs and transactional outbox composed on the existing Foundation queue. */
@@ -105,6 +121,7 @@ export class JobEngine {
       aborts: new Map(),
       outboxCalls: new Set(),
       inngestEnvironmentIds: new Set(this.options.inngestEnvironmentIds),
+      nativeEnvironmentIds: new Set(this.options.nativeEnvironmentIds),
       applicationEventLoader: this.options.applicationEventLoader,
       applicationPayloadLoads: new Map(),
     };
@@ -219,19 +236,9 @@ export class JobEngine {
         .limit(200),
       heldEnvironmentIds(this.store.db, this.options.now()),
     ]);
-    const configured = jobsConfigured(this.state);
     return JobsOverview.parse({
       engine: {
-        state: configured
-          ? this.state.inngestEnvironmentIds.size
-            ? "local_inngest"
-            : "local_fixture"
-          : "unconfigured",
-        reason: configured
-          ? this.state.inngestEnvironmentIds.size
-            ? "Local Inngest cells are configured; Foundation remains the execution authority. This is not a qualified hosted runtime or a live health attestation."
-            : FIXTURE
-          : UNCONFIGURED,
+        ...engineStatus(this.state),
         heldEnvironmentIds: held,
       },
       definitions: definitions.map(definitionView),

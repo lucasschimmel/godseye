@@ -96,6 +96,8 @@ export const PlatformBuilds = z.discriminatedUnion("state", [
     jobs: z.array(PlatformBuildJob).max(8),
     /** Absent when the source cannot report agents and queue. */
     infrastructure: PlatformBuildInfrastructure.optional(),
+    /** True when a separate Jenkins identity allowed to start the platform jobs is configured. */
+    triggers: z.boolean().optional(),
   }),
 ]);
 export type PlatformBuildView = z.infer<typeof PlatformBuild>;

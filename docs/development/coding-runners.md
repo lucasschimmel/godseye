@@ -49,7 +49,7 @@ capacity, source proof or current runtime qualification is an unavailable state.
 
 ## Install local assets explicitly
 
-Use Node.js 24 and Bun 1.4.4. The physically qualified execution adapter is
+Use Node.js 24 and Bun 1.4.5. The physically qualified execution adapter is
 Windows with the existing x86_64 Ubuntu WSL2 distribution. Private configuration
 accepts only literal `Ubuntu`; other distributions are refused. Python installer
 portability does not qualify native Linux or Proxmox execution. Those deployment
@@ -120,7 +120,7 @@ inject the spawner and never open a connection.
 The SSH transport runs `scripts/coding_work_vm_control.py` (not the KVM bridge, whose runtime sources and
 receipts stay untouched). `scripts/coding_guest_profile.py` checks Debian 12/13, x86_64, systemd as init,
 unified cgroup v2 with `cpu memory pids`, an unprivileged service user and the pinned runsc digest
-(release-20261109.0, the package the pro VM runs). It reports `available: true` only when
+(release-20261207.2, the package the pro VM runs). It reports `available: true` only when
 `artifacts/work-vm/qualification.json` records every required gate as passed **and** its runsc digest,
 runtime-source hashes and CLI hashes still match; any change makes the evidence stale.
 
@@ -165,7 +165,7 @@ reachable from the work VM; observed from inside the VM) and `owner-acceptance` 
 `artifacts/work-vm/owner-acceptance.json`). The last two cannot be proven by software on the work VM, so the
 runner stays unavailable until the owner supplies them. Real vendor CLI egress/auth stays off.
 
-Pinned assets are Codex `0.167.0-alpha.4.1`, Claude Code `2.1.215`, Node `24.22.1`,
+Pinned assets are Codex `0.167.0-alpha.4.1`, Claude Code `2.1.215`, Node `24.24.0`,
 Git `2.53.0`, QEMU `10.2.1` and Linux `7.0.0-30`. The 19 CLI assets include signed
 Ubuntu Bash `5.3-2ubuntu1` (observed
 `5.3.9`), its libtinfo dependency and Codex’s integrity-matched bundled bubblewrap.

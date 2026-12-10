@@ -12,8 +12,12 @@
 #   network joins       `docker network connect gdy-env-<environmentId> godseye-edge` by the control API
 #
 # Exposure (owner decisions):
-#   * PUBLIC listener  = container ports 80/443 published ONLY on ${PUBLIC_BIND}; the existing host
-#     nftables DNAT of public 80/443 to ${PUBLIC_BIND} is unchanged. Serves POST /hooks/github,
+#   * PUBLIC listener  = container ports 80/443 published ONLY on ${PUBLIC_BIND} and, since 2026-12-10,
+#     on the routed public IPv6 ${PUBLIC_BIND6} of the guest (empty GODSEYE_PUBLIC_BIND6 = IPv4 only).
+#     The host keeps the DNAT of public IPv4 80/443 to ${PUBLIC_BIND}; IPv6 is forwarded untranslated
+#     by host/h11-ipv6-edge-ingress.sh. The edge network is dual-stack (${EDGE_SUBNET6}) so Docker's
+#     ip6tables DNAT, not docker-proxy, carries IPv6 and the edge sees the real client address.
+#     An existing IPv4-only edge is converted by p20-edge-ipv6.sh. Serves POST /hooks/github,
 #     /healthz and the app hosts <app>.${SITE_HOST} (per-host HTTP-01 certificates, no DNS token).
 #   * PRIVATE listener = container port 8443 published ONLY on ${GODSEYE_WG_BIND} as port 443, so the
 #     console and API exist solely on the WireGuard address. Nothing is bound on 0.0.0.0 or host network.
@@ -34,6 +38,7 @@ set -euo pipefail
 SITE_HOST="${GODSEYE_SITE_HOST:-godseye.lucasschimmel.fr}"
 CONSOLE_HOST="${GODSEYE_CONSOLE_HOST:-console.godseye.lucasschimmel.fr}"
 PUBLIC_BIND="${GODSEYE_PUBLIC_BIND:-10.20.1.10}"
+PUBLIC_BIND6="${GODSEYE_PUBLIC_BIND6-2a01:4f9:3080:344e::100}"
 : "${GODSEYE_WG_BIND:?Set GODSEYE_WG_BIND to the WireGuard interface address of this guest (for example 10.99.0.1)}"
 : "${GODSEYE_CADDY_IMAGE:?Set GODSEYE_CADDY_IMAGE to the sha256:<image id> printed by p10-build-edge-caddy-image.sh (or a registry digest reference that already contains the DNS module)}"
 case "$GODSEYE_CADDY_IMAGE" in
@@ -54,6 +59,15 @@ EDGE_CONTAINER="${GODSEYE_EDGE_CONTAINER:-godseye-edge}"
 EDGE_NETWORK="${GODSEYE_EDGE_NETWORK:-godseye-edge-net}"
 EDGE_SUBNET="${GODSEYE_EDGE_SUBNET:-172.30.0.0/24}"
 EDGE_GATEWAY="${GODSEYE_EDGE_GATEWAY:-172.30.0.1}"
+# ULA subnet of the edge bridge, outside the cell pool fd47:6f64:7365:1000::/52.
+EDGE_SUBNET6="${GODSEYE_EDGE_SUBNET6:-fd47:6f64:7365:100::/64}"
+EDGE_GATEWAY6="${GODSEYE_EDGE_GATEWAY6:-fd47:6f64:7365:100::1}"
+PUBLIC_PORTS="-p \"${PUBLIC_BIND}:80:80\" -p \"${PUBLIC_BIND}:443:443\""
+EDGE_NET_V6=()
+if [ -n "$PUBLIC_BIND6" ]; then
+  PUBLIC_PORTS="${PUBLIC_PORTS} -p \"[${PUBLIC_BIND6}]:80:80\" -p \"[${PUBLIC_BIND6}]:443:443\""
+  EDGE_NET_V6=(--ipv6 --subnet "${EDGE_SUBNET6}" --gateway "${EDGE_GATEWAY6}")
+fi
 CADDYFILE_DIR="${CADDYFILE_DIR:-/etc/godseye/caddy}"
 ROUTE_DIR="${ROUTE_DIR:-/etc/godseye/caddy/apps.d}"
 DATA_VOLUME="${GODSEYE_EDGE_DATA_VOLUME:-godseye-edge-data}"     # Let's Encrypt account, certificates, internal CA
@@ -89,7 +103,7 @@ install -d -m 0700 "${ROLLBACK_DIR}"
 echo "Rollback copy: ${ROLLBACK_DIR}"
 
 # Route files are written by the control API (service user) and read by Caddy as the same uid.
-install -d -m 0755 "${CADDYFILE_DIR}"
+install -d -m 0755 "${CADDYFILE_DIR}" "${CADDYFILE_DIR}/sites.d"
 install -d -m 0750 -o "$SERVICE_UID" -g "$SERVICE_GID" "${ROUTE_DIR}"
 
 cat >"${CADDYFILE_DIR}/Caddyfile" <<CADDYEOF
@@ -141,6 +155,10 @@ https://${CONSOLE_HOST}:8443 {
 	}
 }
 
+# --- STATIC SITES: root-owned complete site blocks installed by their own scripts (Boards:
+# p21-install-boards.sh). Mounted read-only with this directory; an empty glob is valid. ---------
+import /etc/caddy/sites.d/*.caddy
+
 # --- APP HOSTS: one complete site block per environment, written atomically by the control API ---
 # A file may also hold the custom-domain blocks of one environment (<environmentId>.domains.caddy).
 import /etc/caddy/apps.d/*.caddy
@@ -156,9 +174,10 @@ https:// {
 CADDYEOF
 chmod 0644 "${CADDYFILE_DIR}/Caddyfile"
 
-# Edge bridge (non-internal: ACME and published ports need it). Fixed subnet so the gateway is known.
+# Edge bridge (non-internal: ACME and published ports need it). Fixed subnets so the gateways are known.
+# Docker cannot add IPv6 to an existing network: p20-edge-ipv6.sh converts an IPv4-only one.
 docker network inspect "${EDGE_NETWORK}" >/dev/null 2>&1 || docker network create --driver bridge \
-  --subnet "${EDGE_SUBNET}" --gateway "${EDGE_GATEWAY}" "${EDGE_NETWORK}"
+  --subnet "${EDGE_SUBNET}" --gateway "${EDGE_GATEWAY}" "${EDGE_NET_V6[@]}" "${EDGE_NETWORK}"
 
 # Host services stay on loopback; expose them on the edge gateway only (peer seen by the API = loopback).
 for port in 4300 4301; do
@@ -221,7 +240,7 @@ docker run -d --name "${EDGE_CONTAINER}" --restart on-failure:5 \\
   --user "${SERVICE_UID}:${SERVICE_GID}" \\
   --cap-drop ALL --cap-add NET_BIND_SERVICE --security-opt no-new-privileges --read-only --tmpfs /tmp \\
   --sysctl net.ipv4.ip_unprivileged_port_start=0 \\
-  -p "${PUBLIC_BIND}:80:80" -p "${PUBLIC_BIND}:443:443" -p "${GODSEYE_WG_BIND}:443:8443" \\
+  ${PUBLIC_PORTS} -p "${GODSEYE_WG_BIND}:443:8443" \\
   -v "${CADDYFILE_DIR}:/etc/caddy:ro" -v "${ROUTE_DIR}:/etc/caddy/apps.d:ro" \\
   -v "${DATA_VOLUME}:/data" -v "${CONFIG_VOLUME}:/config" \\
   "${GODSEYE_CADDY_IMAGE}" caddy run --config /etc/caddy/Caddyfile
@@ -268,6 +287,11 @@ fi
 echo "Public listener (must serve webhook/health only):"
 curl -fsS --resolve "${SITE_HOST}:443:${PUBLIC_BIND}" "https://${SITE_HOST}/healthz" || true
 echo ""
+if [ -n "$PUBLIC_BIND6" ]; then
+  echo "Public IPv6 listener (same contract):"
+  curl -fsS --resolve "${SITE_HOST}:443:[${PUBLIC_BIND6}]" "https://${SITE_HOST}/healthz" || true
+  echo ""
+fi
 echo "Public listener must NOT serve the console certificate/host:"
 curl -sS -o /dev/null -w "%{http_code}\n" --resolve "${CONSOLE_HOST}:443:${PUBLIC_BIND}" "https://${CONSOLE_HOST}/" || true
 echo "Unknown host over HTTP must be 404 (not an empty 200):"

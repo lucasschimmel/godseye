@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRight, Box, GitBranch, Rocket, ShieldCheck } from "lucide-react";
 import { DeliveryPanel } from "@/components/delivery-panel";
 import { Note, Section } from "@/components/ds/layout";
+import { PlatformBuildInsightsPanel } from "@/components/platform-build-insights-panel";
 import { PlatformBuildsPanel } from "@/components/platform-builds-panel";
 import { ReleaseVisibility } from "@/components/release-visibility";
 import { EmptyState, Failure, Loading, PageHeading, Status, Step } from "@/components/shared";
@@ -71,6 +72,7 @@ function Pipelines() {
         </Section>
         <ReleaseVisibility />
         <PlatformBuildsPanel />
+        <PlatformBuildInsightsPanel />
         <DeliveryPanel />
         <Section
           title="Exécutions"

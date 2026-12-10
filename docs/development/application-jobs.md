@@ -20,9 +20,31 @@ and outbox reconciliation need a recent passkey session.
 | --- | --- |
 | `unconfigured` (default) | Definitions are stored; triggers return 503; no tick does work. |
 | `local_fixture` | A handler or sender registry was injected explicitly, including the opt-in local server fixtures. |
-| `local_inngest` | Inngest-backed cells are configured beside trusted Foundation handlers; this is composition metadata, not live health or qualified hosting. |
+| `local_inngest` | At least one Inngest-backed cell is configured (possibly beside native cells) with trusted Foundation handlers; this is composition metadata, not live health or qualified hosting. |
+| `local_native` | Only native cells are configured. Foundation claims their cron fires and admits their application events directly. This state reports engine composition. [ADR-030](../adr/ADR-030-native-job-engine.md) |
 
-`InfrastructureEngine` accepts `jobs: { handlers, senders, timeoutMs, dispatchTimeoutMs, maxOutboxAttempts, inngestEnvironmentIds, applicationEventLoader }`.
+`InfrastructureEngine` accepts `jobs: { handlers, senders, timeoutMs, dispatchTimeoutMs, maxOutboxAttempts, inngestEnvironmentIds, nativeEnvironmentIds, applicationEventLoader }`.
+
+## Native cells (no workflow server)
+
+Each cell selects one engine in `GODSEYE_JOB_CELLS`. A native cell needs only its application port:
+
+```powershell
+$env:GODSEYE_JOB_CELLS='[{"engine":"native","projectId":"11111111-1111-4111-8111-111111111111","environmentId":"22222222-2222-4222-8222-222222222222","applicationPort":4512}]'
+bun run dev
+```
+
+The same preconditions as the Inngest profile below apply (existing environment, enabled and
+`prepared` backend configuration). The runtime opens the cell's application backend and its 1 s
+bridge pump; there is no engine binary, key material, Redis or workflow database. The bridge calls
+`createNativeCell(...).transport`, which admits each committed envelope through
+`ingestApplicationEvent` and acknowledges the source only once the durable receipt exists; failures
+leave the row undelivered for redrive. Cron definitions are claimed by the Foundation scheduler on
+each tick, so registering, pausing or changing a definition takes effect without a restart.
+
+Inngest cells use `"engine":"inngest"` with the six ports described below. The legacy
+`GODSEYE_INNGEST_CELLS` variable is still read (all entries are Inngest cells); setting both
+variables is refused.
 `infrastructure.jobs.tick()` runs one controller iteration (cron scheduling, dispatch, state sync, outbox
 dispatch); `infrastructure.foundation.tick(worker)` is the consumer that executes the handler.
 
@@ -32,17 +54,19 @@ versioned owner-contract change, not evidence that saving configuration started 
 ## Run the independent local demonstration
 
 Use the existing pinned Bun/Node workspace. The project-local installer currently supports Windows
-x64 and verifies the pinned Inngest 1.52.0 archive SHA-256 before extraction; it installs no system
-service. SDK `inngest` 4.26.2 is a separately pinned workspace dependency.
+x64 and verifies the pinned Inngest 1.53.0 archive SHA-256 before extraction; it installs no system
+service. SDK `inngest` 4.27.0 is a separately pinned workspace dependency.
 
 ```sh
 node scripts/install-inngest.mjs
 node --import tsx apps/jobs-local/src/server.ts --help
-node --import tsx apps/jobs-local/src/server.ts --demo --name sample
+node --import tsx apps/jobs-local/src/server.ts --demo --engine inngest --name sample
 ```
 
+The demonstration defaults to `--engine native`, which needs no Inngest binary and refuses the
+Inngest port flags; pass `--engine inngest` for the native Inngest server described here.
 Equivalent workspace aliases are `bun run inngest:install`, `bun run jobs:local --help` and
-`bun run jobs:local --demo --name sample`. `bun run inngest:compose` runs the separate manifest compiler.
+`bun run jobs:local --demo --engine inngest --name sample`. `bun run inngest:compose` runs the separate manifest compiler.
 
 The explicit `--demo` process creates an independent private store under `.local/jobs/sample`, with
 separate `control`, `application` and `engine` directories and retained private runtime material.
@@ -391,9 +415,9 @@ files. Values of the cell/platform variables contain IDs and ports only, never m
 | `GODSEYE_MODE=local` | Explicit local mode; production/remote admission remains refused. |
 | `GODSEYE_JOBS_RUNTIME=autonomous` | Owner HTTP excludes job consumption; the separate CLI is the sole jobs supervisor. |
 | `GODSEYE_JOBS_CONTROL_FILE` | Absolute private helper `control.json`; mutually exclusive with `GODSEYE_DATABASE_URL`. |
-| `GODSEYE_INNGEST_CELLS` | JSON array of existing application cells and six unique ports each. |
-| `GODSEYE_JOBS_PLATFORM` | Independent platform LocalInngestCell object with distinct scope and ports. |
-| `GODSEYE_JOBS_STORAGE_FILE` | Absolute private `storage.json` containing exact bindings for applications **and** platform. |
+| `GODSEYE_JOB_CELLS` | JSON array of existing application cells, each `engine: "native"` (application port only) or `engine: "inngest"` (six unique ports). The legacy `GODSEYE_INNGEST_CELLS` (Inngest only) is still read; never set both. |
+| `GODSEYE_JOBS_PLATFORM` | `{"engine":"native"}` runs lease maintenance (`reconcileExpired`) on a 60 s supervisor timer; otherwise an independent platform LocalInngestCell object with distinct scope and ports. |
+| `GODSEYE_JOBS_STORAGE_FILE` | Absolute private `storage.json` with exact bindings for Inngest cells and an Inngest platform; native cells take none, and a binding for a native cell is refused. |
 | `GODSEYE_JOBS_WORKER_MODULE` | Optional absolute owner-selected first-party module exporting `createWorker({scope})`. |
 
 Start owner HTTP with `bun run dev` and the independent supervisor with `bun run jobs:start`

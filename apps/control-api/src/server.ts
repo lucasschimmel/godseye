@@ -4,6 +4,7 @@ import {
   ciHealthFindings,
   InfrastructureEngine,
   JOBS_ADAPTER_ID,
+  PlatformBuildHistory,
   PlatformBuilds,
   runDeliveryScheduler,
   runFoundationWorker,
@@ -20,7 +21,10 @@ import { configuredCellProviders } from "./cell-providers.js";
 import { codingStartupOptions } from "./coding-startup.js";
 import { configuredComposedCells } from "./composed-cell-runtime.js";
 import { loadConfiguration } from "./config.js";
-import { configuredPlatformBuildSource } from "./delivery/platform-builds-source.js";
+import {
+  configuredPlatformBuildSource,
+  configuredPlatformBuildStarter,
+} from "./delivery/platform-builds-source.js";
 import { configuredDelivery, configuredGithubTransports } from "./delivery/startup.js";
 import { configuredDockerCells } from "./docker-cell-client.js";
 import type { ManagedHermesProvider } from "./hermes-provider.js";
@@ -31,7 +35,8 @@ import {
 } from "./hermes-tool-executor.js";
 import { createOwnerIdentity } from "./identity/index.js";
 import { acquireInstance, loadIdentityMaterial, privateDirectory } from "./identity/runtime.js";
-import { prepareLocalInngest } from "./inngest-runtime.js";
+import { prepareLocalJobCells } from "./inngest-runtime.js";
+import { cellPorts, isNativeCell } from "./job-cells-config.js";
 import { jobsOptions } from "./jobs-fixtures.js";
 import { securityStartupOptions } from "./security-startup.js";
 
@@ -50,7 +55,7 @@ async function start() {
   let watchWorker: Promise<void> | undefined;
   let stopObservability: (() => Promise<void>) | undefined;
   let stopping: Promise<void> | undefined;
-  let inngest: Awaited<ReturnType<typeof prepareLocalInngest>> | undefined;
+  let inngest: Awaited<ReturnType<typeof prepareLocalJobCells>> | undefined;
   let composed: ReturnType<typeof configuredComposedCells>;
   let hermes: ManagedHermesProvider | undefined;
   let hermesTools: ManagedHermesToolExecutor | undefined;
@@ -128,11 +133,11 @@ async function start() {
       origin: config.ownerOrigin,
       signingKey,
     });
-    inngest = await prepareLocalInngest({
+    inngest = await prepareLocalJobCells({
       store,
       rootDirectory: config.rootDir,
       stateDirectory: config.stateDir,
-      cells: config.jobsDetached ? [] : config.inngestCells,
+      cells: config.jobsDetached ? [] : config.jobCells,
     });
     const fixtures = jobsOptions(config.jobsLocalFixtures);
     hermes = configuredHermesProvider();
@@ -145,24 +150,21 @@ async function start() {
       stateDirectory: config.stateDir,
       postgres: cells?.applicationPostgres,
       signal: abort.signal,
-      reservedEnvironments: new Set(config.inngestCells.map((cell) => cell.environmentId)),
-      reservedPorts: [
-        config.apiPort,
-        config.consolePort,
-        ...config.inngestCells.flatMap(
-          ({ projectId: _project, environmentId: _environment, ...ports }) => Object.values(ports),
-        ),
-      ],
+      reservedEnvironments: new Set(config.jobCells.map((cell) => cell.environmentId)),
+      reservedPorts: [config.apiPort, config.consolePort, ...config.jobCells.flatMap(cellPorts)],
     });
     if (composed && config.jobsDetached)
       throw new Error("Composed cells require the embedded application worker");
     if (cells) console.info("Private PostgreSQL cell providers are configured");
     if (composed) console.info("Private composed cell runtime is configured");
-    // One read-only Jenkins view feeds both the console panel and the CI incident detector.
+    // One Jenkins view feeds the console panel, the CI incident detector and the build history.
+    // Starting a job uses a separate build-capable identity; without it the panel stays read-only.
     const platformBuilds = new PlatformBuilds({
       mode: config.mode === "server" ? "server" : "local",
       source: configuredPlatformBuildSource(process.env) ?? null,
+      starter: configuredPlatformBuildStarter(process.env) ?? null,
     });
+    const platformHistory = new PlatformBuildHistory(store, platformBuilds);
     // Read-only token for lockfile inventory; the separate write token only serves pull requests.
     const github = configuredGithubTransports(process.env);
     const projectStore = store;
@@ -211,6 +213,7 @@ async function start() {
           ...(inngest.jobs.inngestEnvironmentIds ?? []),
           ...(composed?.jobs.inngestEnvironmentIds ?? []),
         ]),
+        nativeEnvironmentIds: new Set(inngest.jobs.nativeEnvironmentIds),
         applicationEventLoader: composed
           ? async (authority, id) =>
               (await composed?.jobs.applicationEventLoader(authority, id)) ??
@@ -219,8 +222,11 @@ async function start() {
         ...(config.jobsDetached
           ? {
               detached: true,
-              managedEnvironmentIds: new Set(config.inngestCells.map((cell) => cell.environmentId)),
+              managedEnvironmentIds: new Set(config.jobCells.map((cell) => cell.environmentId)),
               inngestEnvironmentIds: new Set(config.inngestCells.map((cell) => cell.environmentId)),
+              nativeEnvironmentIds: new Set(
+                config.jobCells.filter(isNativeCell).map((cell) => cell.environmentId),
+              ),
             }
           : {}),
       },
@@ -232,12 +238,14 @@ async function start() {
           infrastructure.incidents.evaluateSystem(),
           infrastructure.stopInactiveCells(),
           infrastructure.cells.reconcile(),
+          platformHistory.record(),
         ]);
         for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
       },
       deliver: async () => {
         await infrastructure.incidents.deliver();
         await infrastructure.usage.prune();
+        await platformHistory.prune();
       },
     });
     inngest.bind(infrastructure);
@@ -260,10 +268,7 @@ async function start() {
     deliveryWorker = runDeliveryScheduler(infrastructure.delivery, { signal: abort.signal });
     // The Foundation worker above also consumes the local.jobs adapter; the pump only schedules,
     // dispatches, settles and prunes, and starts solely when the engine is explicitly configured.
-    if (
-      !config.jobsDetached &&
-      (config.jobsLocalFixtures || config.inngestCells.length || composed)
-    )
+    if (!config.jobsDetached && (config.jobsLocalFixtures || config.jobCells.length || composed))
       jobsWorker = runJobScheduler(infrastructure.jobs, { signal: abort.signal });
     const app = createApp(
       new ControlPlane(store),

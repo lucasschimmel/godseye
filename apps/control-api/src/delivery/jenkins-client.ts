@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 const RESPONSE_LIMIT_BYTES = 1024 * 1024;
+/** A full JUnit report lists every passing case too; a few thousand tests fit well below this. */
+const TEST_REPORT_LIMIT_BYTES = 8 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 15000;
 /** Recent builds inspected when looking up an idempotency token; older runs are reconciled as absent. */
 const BUILD_WINDOW = 100;
@@ -76,6 +78,39 @@ const QueueDetailView = z.object({
     z.object({ stuck: z.boolean().optional(), inQueueSince: z.number().nonnegative().optional() }),
   ),
 });
+const TestReportView = z.object({
+  passCount: z.number().int().nonnegative(),
+  failCount: z.number().int().nonnegative(),
+  skipCount: z.number().int().nonnegative(),
+  suites: z.array(
+    z.object({
+      cases: z.array(
+        z.object({
+          className: z.string().nullish(),
+          name: z.string(),
+          status: z.string(),
+          errorDetails: z.string().nullish(),
+        }),
+      ),
+    }),
+  ),
+});
+export type JenkinsTestReport = z.infer<typeof TestReportView>;
+const StagesView = z.object({
+  stages: z.array(
+    z.object({
+      name: z.string(),
+      status: z.string(),
+      startTimeMillis: z.number().int().nonnegative(),
+      durationMillis: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type JenkinsStage = z.infer<typeof StagesView>["stages"][number];
+const CrumbView = z.object({
+  crumbRequestField: z.string().regex(/^[A-Za-z][A-Za-z0-9-]{0,63}$/),
+  crumb: z.string().regex(/^[A-Za-z0-9+/=_-]{1,256}$/),
+});
 const QueueView = z.object({
   items: z.array(z.object({ id: z.number().int(), actions: z.array(z.unknown()) })),
 });
@@ -102,10 +137,76 @@ export class JenkinsClient {
       throw new Error("Jenkins unexpectedly redirected");
     return response;
   }
-  private async json<T>(path: string, schema: z.ZodType<T>, timeoutMs = REQUEST_TIMEOUT_MS) {
+  private async json<T>(
+    path: string,
+    schema: z.ZodType<T>,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+    limitBytes = RESPONSE_LIMIT_BYTES,
+  ) {
     const response = await this.call(path, { headers: { accept: "application/json" } }, timeoutMs);
     if (!response.ok) throw new JenkinsHttpError(response.status);
-    return schema.parse(JSON.parse(await boundedText(response)));
+    return schema.parse(JSON.parse(await boundedText(response, limitBytes)));
+  }
+  /**
+   * JUnit report of one build (passing cases included: Jenkins cannot filter them server-side,
+   * hence the larger bound). A 404 means the build published no report.
+   */
+  async testReport(jobName: string, number: number, timeoutMs: number) {
+    const tree = "passCount,failCount,skipCount,suites[cases[className,name,status,errorDetails]]";
+    return this.json(
+      `/job/${encodeURIComponent(jobName)}/${number}/testReport/api/json?tree=${encodeURIComponent(tree)}`,
+      TestReportView,
+      timeoutMs,
+      TEST_REPORT_LIMIT_BYTES,
+    );
+  }
+  /** Stages of one pipeline build through the pipeline REST API plugin (`wfapi`). */
+  async stages(jobName: string, number: number, timeoutMs: number) {
+    const view = await this.json(
+      `/job/${encodeURIComponent(jobName)}/${number}/wfapi/describe`,
+      StagesView,
+      timeoutMs,
+    );
+    return view.stages;
+  }
+  /**
+   * Starts a job (`buildWithParameters` when parameters are given). The start-only identity signs
+   * in with a password, so Jenkins requires a CSRF crumb bound to the session that issued it.
+   * Jenkins answers 201 with the queue item; any other status is a refusal the caller reports.
+   */
+  async start(jobName: string, parameters: JenkinsParameters, timeoutMs: number) {
+    const crumb = await this.crumb(timeoutMs);
+    const parameterized = Object.keys(parameters).length > 0;
+    const response = await this.call(
+      `/job/${encodeURIComponent(jobName)}/${parameterized ? "buildWithParameters" : "build"}`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          [crumb.field]: crumb.value,
+          ...(crumb.cookie ? { cookie: crumb.cookie } : {}),
+        },
+        body: new URLSearchParams(parameters),
+      },
+      timeoutMs,
+    );
+    if (response.status !== 201) throw new JenkinsHttpError(response.status);
+  }
+  /** Crumb and the session cookie it is bound to. */
+  private async crumb(timeoutMs: number) {
+    const response = await this.call(
+      "/crumbIssuer/api/json",
+      { headers: { accept: "application/json" } },
+      timeoutMs,
+    );
+    if (!response.ok) throw new JenkinsHttpError(response.status);
+    const view = CrumbView.parse(JSON.parse(await boundedText(response)));
+    const cookie = response.headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0]?.trim() ?? "")
+      .filter((value) => /^JSESSIONID[\w.-]*=[^;\s]+$/.test(value))
+      .join("; ");
+    return { field: view.crumbRequestField, value: view.crumb, cookie };
   }
   /** Read-only list of the newest builds of any job on this controller, with a short deadline. */
   async recentBuilds(jobName: string, limit: number, timeoutMs: number) {
@@ -207,7 +308,7 @@ export class JenkinsClient {
     return out;
   }
 }
-async function boundedText(response: Response) {
+async function boundedText(response: Response, limitBytes = RESPONSE_LIMIT_BYTES) {
   const reader = response.body?.getReader();
   if (!reader) throw new Error("Jenkins response body is missing");
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -218,7 +319,7 @@ async function boundedText(response: Response) {
       const chunk = await reader.read();
       if (chunk.done) break;
       bytes += chunk.value.byteLength;
-      if (bytes > RESPONSE_LIMIT_BYTES) {
+      if (bytes > limitBytes) {
         await reader.cancel();
         throw new Error("Jenkins response exceeds its limit");
       }

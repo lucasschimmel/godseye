@@ -2,6 +2,65 @@
 
 ## [Unreleased]
 
+## [0.12.0] - not released yet
+
+### Jenkins insights on the console
+
+- _Plateforme › Livraison › Builds de la plateforme_: each build row opens _Étapes et tests_, with the pipeline stages (status, duration) and the failed JUnit cases with the head of their message. A missing plugin or a build without a test report is stated, never shown as empty.
+- New _Tendances des builds_ panel: success rate over 7 and 30 days, median duration, mean time to recovery, a duration chart of the last 60 builds coloured by result (with an accessible table), flaky tests and most failing tests over 30 days. The controller records each finished platform build in its own database (migration `0037_platform_build_history`, 400-day retention), since Jenkins keeps only 30.
+- _Lancer un build_ for `godseye-platform` and `godseye-platform-candidate` (branch input) when the optional trigger binding exists: fresh passkey required, idempotent, audited (`jenkins.build.started` / `jenkins.build.refused`). The Jenkins identity can only build those two jobs.
+- Control API `1.29.0`: `GET /infrastructure/jenkins/insights`, `GET /infrastructure/jenkins/jobs/:job/builds/:number`, `POST /infrastructure/jenkins/jobs/:job/builds`; the connected Jenkins view adds `triggers`.
+- Jenkins: plugin `pipeline-rest-api` 2.41 (image `plugins.txt` and guest install), start-only identity `JENKINS_TRIGGER_ID` in JCasC with per-job grants. Server steps: `p22-install-jenkins-insight-plugins.sh` (checksum-pinned download, the guest has no `jenkins-plugin-cli`), then `p22-platform-jenkins-trigger.sh`, then restart the control API. `pipeline-graph-view` is not added: its current release needs Jenkins 2.589.
+
+### Native job engine (ADR-030)
+
+- Each job cell selects an engine: `native` or `inngest`. Native cells need no workflow server, keys, Redis or workflow database. Foundation claims their cron fires and the cell's bridge admits application events directly, acknowledging the source only against the durable admission receipt.
+- `GODSEYE_JOB_CELLS` configures cells per engine. The legacy `GODSEYE_INNGEST_CELLS` still means Inngest for every entry. Setting both is refused.
+- Control API `1.28.0` adds the engine state `local_native`. The console labels native cells and keeps manual triggers enabled for them.
+
+### Console accounts and per-project access (ADR-029)
+
+- Roles: _Propriétaire_ (unique, local recovery), _Administrateur_ (whole platform, manages members) and _Membre_ (granted projects only, as _Lecture_ or _Contribution_).
+- _Réglages › Comptes et accès_: invite a person, choose role and projects, copy the one-time activation link (72 h, registers their own passkey), edit, reissue or reset access after a lost key, suspend, reactivate, delete. Every action needs a fresh passkey confirmation and is audited (`account.*`).
+- Each project has an _Accès_ tab to grant or remove members. Members get a reduced console (projects and their own account); project tabs, the rail, the command palette and shortcuts follow the role.
+- _Réglages › Mon compte_ replaces _Accès propriétaire_ and adds the display name.
+- API: members are checked against an explicit route allowlist (403 elsewhere); suspended accounts cannot sign in and lose their sessions.
+- Control API `1.27.0`: `GET/POST /accounts`, `PUT /accounts/:id`, `POST /accounts/:id/{invitation,suspend,reactivate,remove}`, `PUT /owner/profile`; authenticated `/owner/status` adds `account` and `access`. Migration `0036_console_accounts`.
+
+### Boards (Excalidraw): live co-editing and Godseye integration
+
+- Live co-editing: element-level saving replaces whole-scene optimistic concurrency. Each push carries only the changed elements, the server merges them under a row lock with Excalidraw's version/nonce rule (stale copies never win, concurrent editors of different elements both keep their work) and relays them on a members-only server-sent event stream. Presence, colored cursors and selections, reconnect with resync, 24-hour tombstones for deletions, and immediate stream closure on removal, deletion or role change. The `CONFLICT` reload banner is gone.
+- Godseye look: console design tokens (drift test), shared `godseye-theme` light/dark preference, amber editor skin, Godseye main menu and welcome screen; Excalidraw+, social and AI-service entries removed.
+- Canvas fonts are served by Boards itself instead of `esm.sh`; the editor makes no third-party request.
+- The console sidebar links to Boards (new tab), with the address derived from the console's host.
+- `bun run test:e2e:boards`: two-browser journeys for live editing, viewers and access changes, plus the no-third-party-request check. See [Boards](docs/development/boards.md).
+
+### Boards hosting (prepared, not executed)
+
+- `p21-install-boards.sh` hosts `apps/boards` on the pro guest: its own system user and sandboxed unit (`vite preview`, `NODE_ENV=production`, loopback only), a `godseye_boards` database on the backed-up control cluster with a nightly logical dump, a root-only env file for the auth secret and database URL, and a Caddy site with unbuffered server-sent events on `/api/boards/*/events`. Defaults: `boards.godseye.lucasschimmel.fr`, WireGuard-only with a DNS-01 certificate, self-registration closed.
+- `p21-boards-signup-window.sh` opens a self-closing sign-up window; `p21-check-boards.sh` checks TLS, exposure, sign-up policy, sign-in and the live stream through the edge; `bun run test:e2e:boards-hosted` runs the browser journey against the hosted instance.
+- The edge Caddyfile imports root-owned static sites from `sites.d/`; the pro guest firewall lets the edge reach Boards on `172.30.0.1:4500`; platform deploys rebuild and restart Boards where it is installed. Procedure: [Boards hosting](docs/operations/boards-hosting.md).
+
+### Server component versions (2026-12-10)
+
+- Pins follow the servers upgraded on 2026-12-10: OpenBao 2.7.3 (security fixes), Zot 2.1.24, Trivy 0.77.0, Inngest CLI 1.53.0 (installed to `artifacts/tools/inngest-1.53.0`) and SDK `inngest` 4.27.0, Bun 1.4.5, guest Node.js 24.24.0 (security release), gVisor `runsc` 20261207.2, pgBackRest 2.60.1 for cells (`/opt/pgbackrest-2.60.1`), the Luanti image `5.18.1-ls56`, and the local Jenkins image 2.580.3 with plugins fixed for the 2026-11-25 and 2026-12-09 advisories.
+- Cell and isolation fixtures move from `alpine:3.21` (end of life 2026-11-01) to `alpine:3.25`, pinned by digest.
+- The work VM egress allowlist turns APT SRV lookups off: they sent APT to a mirror name outside the allowlist, so Debian indexes on `godseye-work` had silently stayed stale since 2026-11-16. The work VM installer accepts `GVISOR_KEY_FILE` because `gvisor.dev` is not on that allowlist.
+- Fix: an application store pool no longer crashes its process when the cell PostgreSQL restarts and closes idle connections (SQLSTATE 57P01).
+
+### Public edge over IPv6
+
+- The public edge answers on the routed IPv6 and `godseye` / `*.godseye` have AAAA records (applied on the server on 2026-12-10, ledger entry 038).
+- The external observer checks the IPv6 edge and the closed admin ports through Globalping probes.
+
+### CI pipeline (ADR-031, first step)
+
+- Static checks, audit and build run first; tests, browser journeys and the `runsc` laboratory then run in parallel. Boards journeys now run in CI.
+
+## [0.11.0] - 2026-12-09, and earlier releases
+
+Everything below is already on `main` (releases formerly named 1 to 5.6).
+
 ### Hermes navigation
 
 - The CVE archive moves from the main Hermes bar to a sub-section of _Sécurité_ (_Constats_ / _Archive CVE_). `/hermes?vue=archive` links and CVE dossier links keep working.

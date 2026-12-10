@@ -3,14 +3,18 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { type NodePgDatabase, drizzle as postgresDrizzle } from "drizzle-orm/node-postgres";
 import { type PgliteDatabase, drizzle as pgliteDrizzle } from "drizzle-orm/pglite";
-import pg from "pg";
+import type pg from "pg";
 import { ApplicationError, ApplicationScope, type ApplicationScopeInput } from "./contracts.js";
 import { acquireApplicationInstance } from "./instance.js";
 import { APPLICATION_JOBS_MIGRATION } from "./jobs-migration.js";
 import { APPLICATION_MIGRATION } from "./migration.js";
 import { protectApplicationDirectory } from "./private-files.js";
 import * as schema from "./schema.js";
-import { type ApplicationTlsOptions, applicationPoolConfig } from "./store-connection.js";
+import {
+  type ApplicationTlsOptions,
+  applicationPoolConfig,
+  createApplicationPool,
+} from "./store-connection.js";
 
 export type ApplicationDatabase = PgliteDatabase<typeof schema> | NodePgDatabase<typeof schema>;
 export type ApplicationAccess = Pick<
@@ -87,7 +91,7 @@ export async function openApplicationStore(options: {
     );
   const separateMigration = Boolean(options.migrationDatabaseUrl);
   const client = options.databaseUrl
-    ? new pg.Pool(applicationPoolConfig(options.databaseUrl, options.tls, 5))
+    ? createApplicationPool(applicationPoolConfig(options.databaseUrl, options.tls, 5))
     : new PGlite(options.dataDir ?? "memory://");
   const db =
     client instanceof PGlite
@@ -118,7 +122,7 @@ export async function openApplicationStore(options: {
     const hash = migrationHash();
     if (options.migrationDatabaseUrl) {
       // Separate DDL identity: it migrates and seeds the scope row, then is closed before runtime use.
-      const migrator = new pg.Pool(
+      const migrator = createApplicationPool(
         applicationPoolConfig(options.migrationDatabaseUrl, options.tls, 1),
       );
       try {

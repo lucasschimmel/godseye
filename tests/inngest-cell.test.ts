@@ -111,7 +111,9 @@ describe("private cell Inngest worker boundary", () => {
         payload: {},
         occurredAt: fixture.clock.now().toISOString(),
       };
-      await expect(cell.transport.send(event, AbortSignal.timeout(40))).rejects.toBeInstanceOf(
+      // The transport only gives up when the signal aborts (no acknowledgement ever arrives). The budget
+      // must still leave room for the first request on a loaded CI agent: 40 ms did not (Jenkins #43).
+      await expect(cell.transport.send(event, AbortSignal.timeout(1_000))).rejects.toBeInstanceOf(
         Error,
       );
       expect(requests).toBe(1);
