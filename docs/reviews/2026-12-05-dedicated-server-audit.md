@@ -44,7 +44,7 @@ The private console had one owner and one registered passkey. An unauthenticated
 
 IPv6 outbound HTTPS was verified on the host and the professional VM. The new disposable cell had an IPv6 address on its Docker network. Public edge health returned HTTP 200 over IPv4. The public edge hostname had no AAAA record, and direct IPv6 HTTPS to the professional guest failed. Caddy's IPv6 listener, firewall, TLS and external reachability need a passing check before AAAA publication. The target retains IPv4 compatibility. [Networking contract](../spec/networking.md)
 
-*Update 2026-12-10, about 80%:* the IPv6 listener, host forward, TLS and an external IPv6 client check now pass, with the closed-port matrix unchanged. The AAAA records are not published yet; that owner step, then a check by name, would bring the sector to about 90%. [Entry 038](../operations/dedicated-server-execution.md)
+*Update 2026-12-10, about 90%:* the IPv6 listener, host forward, TLS and an external IPv6 client check pass, with the closed-port matrix unchanged. AAAA records for `godseye` and `*.godseye` are published and verified by name; the A records remain. Still open: external IPv6 monitoring, the first certificate issued over IPv6, WireGuard endpoints on IPv6. [Entry 038](../operations/dedicated-server-execution.md)
 
 ## Backups and recovery · 35%
 

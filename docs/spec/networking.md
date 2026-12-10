@@ -1,6 +1,6 @@
 # V1 IPv6-first and shared IPv4 network contract
 
-Status update 2026-12-10: the public edge is qualified over IPv6 (host forward, dual-stack edge bridge, listener, TLS and external closed-port matrix); AAAA publication waits for the owner ([entry 038](../operations/dedicated-server-execution.md)). Rows N02, N04, N05 and N08 now have live evidence for the edge; N03 and N06 remain open.
+Status update 2026-12-10: the public edge is qualified over IPv6 (host forward, dual-stack edge bridge, listener, TLS and external closed-port matrix); AAAA records for `godseye` and `*.godseye` were published after those checks, A records kept ([entry 038](../operations/dedicated-server-execution.md)). Rows N02, N04, N05 and N08 now have live evidence for the edge; N03 and N06 remain open.
 
 Status: proposed, 2026-11-11. Authority: [ADR-002](../adr/ADR-002-professional-vm-and-dual-stack.md). No server configuration or live route has been tested. The goal is **one public IPv4**, with **two maximum** only if an owner-reviewed concrete need exists. IPv6 is preferred where compatible, not assumed universally available.
 
