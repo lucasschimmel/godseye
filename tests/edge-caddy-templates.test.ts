@@ -73,6 +73,44 @@ describe("edge Caddy container install template", () => {
   });
 });
 
+describe("edge IPv6 ingress templates (N02, N05, N08)", () => {
+  const edge6 = read("p20-edge-ipv6.sh");
+  const aaaa = read("p20-publish-aaaa.sh");
+  const forward = read("host/h11-ipv6-edge-ingress.sh");
+
+  it("publishes only the public listener on the guest's routed IPv6 over a dual-stack edge network", () => {
+    expect(install).toContain(
+      '-p \\"[${PUBLIC_BIND6}]:80:80\\" -p \\"[${PUBLIC_BIND6}]:443:443\\"',
+    );
+    expect(install).toContain(
+      'EDGE_NET_V6=(--ipv6 --subnet "${EDGE_SUBNET6}" --gateway "${EDGE_GATEWAY6}")',
+    );
+    expect(install).toContain('${PUBLIC_PORTS} -p "${GODSEYE_WG_BIND}:443:8443"');
+    // The edge ULA subnet stays outside the cell pool fd47:6f64:7365:1000::/52.
+    expect(install).toContain("fd47:6f64:7365:100::/64");
+    expect(edge6).toContain('EDGE_SUBNET6="${GODSEYE_EDGE_SUBNET6:-fd47:6f64:7365:100::/64}"');
+  });
+  it("converts the live edge only with OpenBao unsealed and restores the IPv4 edge on failure", () => {
+    expect(edge6).toContain("OpenBao is not unsealed");
+    expect(edge6).toContain("Other containers on ${EDGE_NETWORK}");
+    expect(edge6).toMatch(/edge_healthy "\[\$\{PUBLIC_BIND6\}\]"; then\n\s+restore "\$RB"/);
+  });
+  it("forwards IPv6 TCP 80/443 to the professional /128 only, behind an auto-rollback timer", () => {
+    expect(forward).toContain(
+      'ip6 daddr ${PRO_V6} tcp dport { 80, 443 } accept comment \\"${TAG}\\"',
+    );
+    expect(forward).toContain('PRO_V6="${GODSEYE_PRO_PUBLIC_V6:-2a01:4f9:3080:344e::100}"');
+    expect(forward.indexOf("systemd-run")).toBeLessThan(forward.indexOf("nft add rule"));
+  });
+  it("publishes AAAA only after an IPv6 health probe, never overwrites and keeps credentials off argv", () => {
+    expect(aaaa).toContain("does not answer on [${TARGET}]:443");
+    expect(aaaa).toContain("left unchanged");
+    expect(aaaa).toContain("-K <(");
+    expect(aaaa).toContain("set -f");
+    expect(aaaa).not.toMatch(/-H\s+"?X-Ovh/);
+  });
+});
+
 describe("edge Caddy image build template", () => {
   it("requires digest-pinned builder and base images", () => {
     expect(build).toContain("GODSEYE_CADDY_BUILDER_IMAGE");
