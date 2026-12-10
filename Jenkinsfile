@@ -1,5 +1,5 @@
 pipeline {
-  agent { label 'godseye-isolated-node24-bun144' }
+  agent { label 'godseye-isolated-node24-bun144 && godseye-linux-userns-node24-bun144' }
   options {
     skipDefaultCheckout(true)
     disableConcurrentBuilds(abortPrevious: true)
@@ -27,37 +27,38 @@ pipeline {
     stage('Install pinned OpenBao laboratory') {
       steps { sh 'bun run bao:install' }
     }
-    stage('Static checks') {
-      steps { sh 'bun run lint && bun run contracts:check && bun run typecheck' }
-    }
-    stage('Security and integration') {
+    stage('Static checks and dependency audit') {
       steps {
+        sh 'bun run lint && bun run contracts:check && bun run typecheck'
         sh 'bun audit --audit-level=high'
-        sh 'bun run test'
       }
     }
+    // The build runs before the parallel branches: some tests rebuild parts of `dist/`.
     stage('Build') {
-      steps { sh 'bun run build && bun run smoke:built' }
+      steps { sh 'bun run build && bun run build:boards && bun run smoke:built' }
     }
-    stage('Isolated Linux runsc laboratory') {
-      agent { label 'godseye-linux-userns-node24-bun144' }
-      steps {
-        checkout scm
-        sh 'test "$(uname -s)" = "Linux" && node --version && test "$(bun --version)" = "1.4.5"'
-        sh 'bun install --frozen-lockfile && bun run runsc:install && bun run test:infra:lab'
-      }
-      post {
-        always {
-          junit allowEmptyResults: false, testResults: 'artifacts/test-results/infra-lab.xml'
-          archiveArtifacts allowEmptyArchive: false, artifacts: 'artifacts/test-results/infra-lab.xml'
+    // Every branch runs to completion so one build reports all failures. They share the workspace and
+    // write distinct report files.
+    stage('Verification') {
+      parallel {
+        stage('Unit and integration') {
+          steps { sh 'bun run test' }
         }
-      }
-    }
-    stage('Browser journeys') {
-      steps {
-        sh 'bun run playwright install chromium'
-        // One isolated application at a time: the full parallel start-up exhausts the 6 GiB agent.
-        sh 'bun run test:e2e:sequential'
+        stage('Browser journeys') {
+          steps {
+            sh 'bun run playwright install chromium'
+            // One isolated application at a time: the full parallel start-up exhausts the 6 GiB agent.
+            // The Boards journeys still run when a console journey fails.
+            sh 'status=0; bun run test:e2e:sequential || status=$?; bun run test:e2e:boards || status=$?; exit $status'
+          }
+        }
+        stage('Isolated Linux runsc laboratory') {
+          steps {
+            sh 'test "$(uname -s)" = "Linux"'
+            sh 'bun run runsc:install && bun run test:infra:lab'
+            sh 'test -s artifacts/test-results/infra-lab.xml'
+          }
+        }
       }
     }
     // The native PostgreSQL and recovery laboratories need an Ubuntu 26.04 amd64 agent and live in
@@ -69,7 +70,7 @@ pipeline {
         if (fileExists('scripts/ci-report.mjs')) { sh 'node scripts/ci-report.mjs' }
       }
       junit allowEmptyResults: true, testResults: 'artifacts/test-results/*.xml'
-      archiveArtifacts allowEmptyArchive: true, artifacts: 'artifacts/test-results/*.xml,artifacts/playwright-results/**,artifacts/playwright/**,artifacts/ci/**'
+      archiveArtifacts allowEmptyArchive: true, artifacts: 'artifacts/test-results/*.xml,artifacts/boards-e2e-results/**,artifacts/playwright-results/**,artifacts/playwright/**,artifacts/ci/**'
       deleteDir()
     }
   }
