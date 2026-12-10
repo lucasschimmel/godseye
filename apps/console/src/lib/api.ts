@@ -91,6 +91,18 @@ const messages: Record<string, string> = {
   PURGE_BLOCKED:
     "La purge est refusée : délai de quarantaine en cours ou ressources physiques restantes.",
   SLUG_MISMATCH: "L’identifiant saisi ne correspond pas à ce projet.",
+  FORBIDDEN: "Votre compte n’a pas accès à cette action.",
+  ACCOUNT_ADMINISTRATION_FORBIDDEN:
+    "Seul le propriétaire gère les administrateurs ; les administrateurs gèrent les membres.",
+  OWNER_ACCOUNT_PROTECTED:
+    "Le compte propriétaire ne se gère que par l’enrôlement et la récupération locaux.",
+  SELF_ADMINISTRATION_FORBIDDEN:
+    "Un autre administrateur doit modifier le rôle ou l’état de votre propre compte.",
+  ACCOUNT_ENROLLED:
+    "Ce compte est déjà activé. Réinitialisez son accès pour émettre une nouvelle invitation.",
+  ACCOUNT_SUSPENDED: "Ce compte est suspendu. Réactivez-le d’abord.",
+  PROJECT_NOT_FOUND: "Un des projets attribués n’existe plus. Actualisez la liste.",
+  IDEMPOTENCY_CONFLICT: "Cette demande a déjà été utilisée avec d’autres paramètres.",
 };
 
 /** A refused API call; `code` is the stable server error code (for example STEP_UP_REQUIRED). */

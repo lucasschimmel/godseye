@@ -7,13 +7,13 @@ import {
   UpdateProject,
   type UpdateProjectInput,
 } from "@godseye/contracts";
-import { type Store, schema } from "@godseye/store";
+import { type DatabaseAccess, type Store, schema } from "@godseye/store";
 import { and, eq, ne } from "drizzle-orm";
 import { DomainError, parseInput } from "./errors.js";
-import { environmentFor, foundationState, recordRequest, requestFor } from "./foundation-data.js";
+import { foundationState, recordRequest, requestFor } from "./foundation-data.js";
 import { validateEnvironmentCapacity } from "./infra-state.js";
 import { appendAudit, write } from "./journal.js";
-import { type Actor, assertOwner } from "./policy.js";
+import { type Actor, assertProjectWrite } from "./policy.js";
 import { assertProjectMutable } from "./project-lifecycle-view.js";
 import { getProject } from "./projects.js";
 
@@ -39,7 +39,7 @@ export async function updateProject(
   input: UpdateProjectInput,
   key: string,
 ) {
-  assertOwner(actor);
+  assertProjectWrite(actor, id);
   const data = parseInput(UpdateProject, input);
   return write(store, async (tx) => {
     const request = await requestFor(tx, actor, key, "project.update", { id, data });
@@ -74,7 +74,7 @@ export async function createEnvironment(
   input: CreateEnvironmentInput,
   key: string,
 ) {
-  assertOwner(actor);
+  assertProjectWrite(actor, projectId);
   const data = parseInput(CreateEnvironment, input);
   return write(store, async (tx) => {
     const request = await requestFor(tx, actor, key, "environment.create", { projectId, data });
@@ -131,7 +131,7 @@ export async function updateEnvironment(
   input: UpdateEnvironmentInput,
   key: string,
 ) {
-  assertOwner(actor);
+  assertProjectWrite(actor, projectId);
   const data = parseInput(UpdateEnvironment, input);
   return write(store, async (tx) => {
     const request = await requestFor(tx, actor, key, "environment.update", {
@@ -142,7 +142,7 @@ export async function updateEnvironment(
     if (request.existing) return getProject(tx, actor, projectId);
     await assertProjectMutable(tx, projectId);
     const project = await getProject(tx, actor, projectId),
-      environment = await environmentFor(tx, actor, projectId, environmentId, true);
+      environment = await projectEnvironment(tx, projectId, environmentId);
     revision(project.revision, data.expectedProjectRevision);
     revision(environment.revision, data.expectedRevision);
     if (project.environments.some((env) => env.id !== environmentId && env.name === data.name))
@@ -204,4 +204,21 @@ export async function updateEnvironment(
     );
     return getProject(tx, actor, projectId);
   });
+}
+/**
+ * The environment row of an already authorized project. Metadata edits accept recovery-held and
+ * closing previews (as before); an environment of another project is refused.
+ */
+async function projectEnvironment(tx: DatabaseAccess, projectId: string, environmentId: string) {
+  const [environment] = await tx
+    .select()
+    .from(schema.environments)
+    .where(eq(schema.environments.id, environmentId));
+  if (!environment || environment.projectId !== projectId)
+    throw new DomainError(
+      "FORBIDDEN",
+      "Environment does not belong to the authorized project",
+      403,
+    );
+  return environment;
 }

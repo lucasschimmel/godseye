@@ -22,6 +22,7 @@ const ALL_PROJECTS = [
   "jobs",
   "lifecycle",
   "agents",
+  "accounts",
   "owner-auth",
 ];
 

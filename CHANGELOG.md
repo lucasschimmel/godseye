@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Console accounts and per-project access (ADR-029)
+
+- Roles: _Propriétaire_ (unique, local recovery), _Administrateur_ (whole platform, manages members) and _Membre_ (granted projects only, as _Lecture_ or _Contribution_).
+- _Réglages › Comptes et accès_: invite a person, choose role and projects, copy the one-time activation link (72 h, registers their own passkey), edit, reissue or reset access after a lost key, suspend, reactivate, delete. Every action needs a fresh passkey confirmation and is audited (`account.*`).
+- Each project has an _Accès_ tab to grant or remove members. Members get a reduced console (projects and their own account); project tabs, the rail, the command palette and shortcuts follow the role.
+- _Réglages › Mon compte_ replaces _Accès propriétaire_ and adds the display name.
+- API: members are checked against an explicit route allowlist (403 elsewhere); suspended accounts cannot sign in and lose their sessions.
+- Control API `1.27.0`: `GET/POST /accounts`, `PUT /accounts/:id`, `POST /accounts/:id/{invitation,suspend,reactivate,remove}`, `PUT /owner/profile`; authenticated `/owner/status` adds `account` and `access`. Migration `0036_console_accounts`.
+
 ### Hermes navigation
 
 - The CVE archive moves from the main Hermes bar to a sub-section of _Sécurité_ (_Constats_ / _Archive CVE_). `/hermes?vue=archive` links and CVE dossier links keep working.

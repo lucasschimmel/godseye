@@ -40,6 +40,8 @@ Boards has accounts, multiple boards per user, autosave and owner, editor and vi
 
 The private console had one owner and one registered passkey. An unauthenticated project request returned HTTP 401. Sensitive commands use fresh passkey confirmation. OpenBao was active and unsealed. The named Proxmox owner account had TOTP. Application user accounts and Boards accounts have separate identity boundaries. Remaining work includes recovery passkey redundancy and testing scoped service identities with a real project. [Owner access](../development/owner-access.md) · [Service access](../development/service-access.md)
 
+*Update 2026-12-10, implemented, not yet deployed:* console accounts beyond the owner. Administrators and members are invited with a one-time passkey activation link, members only reach the projects granted to them (read or edit), and the owner and administrators manage accounts from _Réglages › Comptes et accès_ and each project's _Accès_ tab. Score unchanged until the release runs on the dedicated server with a second real account signed in. [ADR-029](../adr/ADR-029-console-accounts-and-roles.md)
+
 ## IPv6 · 45%
 
 IPv6 outbound HTTPS was verified on the host and the professional VM. The new disposable cell had an IPv6 address on its Docker network. Public edge health returned HTTP 200 over IPv4. The public edge hostname had no AAAA record, and direct IPv6 HTTPS to the professional guest failed. Caddy's IPv6 listener, firewall, TLS and external reachability need a passing check before AAAA publication. The target retains IPv4 compatibility. [Networking contract](../spec/networking.md)

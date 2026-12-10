@@ -48,7 +48,14 @@ function DnsRecord({ type, name, value }: { type: string; name: string; value: s
 }
 
 /** Custom domains per environment: DNS ownership is verified before anything is served. */
-export function DomainsPanel({ project }: { project: ProjectView }) {
+/** `readOnly` (member accounts): the list and DNS targets without verify/remove/add controls. */
+export function DomainsPanel({
+  project,
+  readOnly = false,
+}: {
+  project: ProjectView;
+  readOnly?: boolean;
+}) {
   const view = useQuery(
     resource<ProjectDomainListView>(`domains-${project.id}`, `/projects/${project.id}/domains`),
   );
@@ -112,34 +119,36 @@ export function DomainsPanel({ project }: { project: ProjectView }) {
                   </>
                 }
                 aside={
-                  <>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={mutation.isPending}
-                      onClick={() =>
-                        mutation.mutate({
-                          path: `${base}/${domain.id}/verify`,
-                          body: { expectedRevision: domain.revision },
-                        })
-                      }
-                    >
-                      Vérifier maintenant
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={mutation.isPending}
-                      onClick={() =>
-                        mutation.mutate({
-                          path: `${base}/${domain.id}/remove`,
-                          body: { expectedRevision: domain.revision },
-                        })
-                      }
-                    >
-                      Retirer
-                    </Button>
-                  </>
+                  readOnly ? undefined : (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={mutation.isPending}
+                        onClick={() =>
+                          mutation.mutate({
+                            path: `${base}/${domain.id}/verify`,
+                            body: { expectedRevision: domain.revision },
+                          })
+                        }
+                      >
+                        Vérifier maintenant
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={mutation.isPending}
+                        onClick={() =>
+                          mutation.mutate({
+                            path: `${base}/${domain.id}/remove`,
+                            body: { expectedRevision: domain.revision },
+                          })
+                        }
+                      >
+                        Retirer
+                      </Button>
+                    </>
+                  )
                 }
               >
                 {domain.failure && (
@@ -178,7 +187,7 @@ export function DomainsPanel({ project }: { project: ProjectView }) {
           </span>
         </p>
       )}
-      {target && (
+      {target && !readOnly && (
         <Disclosure label="Ajouter un domaine" defaultOpen={domains.length === 0}>
           <form
             className="ds-form"

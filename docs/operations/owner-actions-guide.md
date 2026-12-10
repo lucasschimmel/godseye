@@ -138,7 +138,7 @@ Désigne 2 projets (prod et dev) pour le soak et confirme le jeu de référence 
 L'assistant ajoute `domains: {cnameTarget, publicIpv4}` au `GODSEYE_DELIVERY_BINDING` et réinstalle l'edge. Toi : dans la page projet, ajoute le nom d'hôte (passkey fraîche). Sous-domaine : CNAME vers `godseye.lucasschimmel.fr` chez le registrar. Apex : enregistrement A vers l'IPv4 publique. Option TXT : `_godseye-challenge.<hôte>` = `godseye-verify=<jeton>`. Clique **Vérifier**. Attendu : statut `active`, certificat émis, 404 sur hôte inconnu. Rien n'a encore été qualifié en réel.
 
 ### 13. Passkeys
-- Sur `https://console.godseye.lucasschimmel.fr` (WireGuard actif) : **Accès propriétaire** (`/security`), **Confirmer mon identité**, ajoute une 2e clé (téléphone) et une clé matérielle. La dernière clé ne peut pas être révoquée par l'interface. Le flux « ajouter une passkey » dans la console est encore du code à faire (inventaire E02.S01).
+- Sur `https://console.godseye.lucasschimmel.fr` (WireGuard actif) : **Réglages › Mon compte** (`/settings`), **Confirmer mon identité**, ajoute une 2e clé (téléphone) et une clé matérielle. La dernière clé ne peut pas être révoquée par l'interface. Le flux « ajouter une passkey » dans la console est encore du code à faire (inventaire E02.S01).
 - Perte de toutes les clés : lien d'enrôlement valable 10 minutes, généré sur le serveur : `ssh -t godseye-pro "bash /opt/godseye-edge-staging/infra/dedicated-server/p07-owner-enroll.sh"`. À lancer uniquement dans ton terminal, jamais via l'assistant. Ne change pas `GODSEYE_PUBLIC_ORIGIN` : cela invalide toutes les passkeys.
 
 ### 14. Jeton API Proxmox scopé (décision)
