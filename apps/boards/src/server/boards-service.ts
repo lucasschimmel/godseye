@@ -6,14 +6,17 @@ import {
   type BoardSummary,
   EMPTY_SCENE,
   type MemberView,
-  type SaveResult,
-  SaveSceneInput,
-  type SaveSceneInput as SaveSceneInputType,
+  PushChangesInput,
+  type PushChangesInput as PushChangesInputType,
+  type PushResult,
   Scene,
+  type SceneAppStateData,
+  type SceneElementData,
 } from "../lib/contracts";
 import type { BoardsDatabase } from "./db";
 import { BoardError } from "./errors";
 import { BOARD_LIMITS } from "./limits";
+import { mergeElements } from "./scene-merge";
 import { type BoardRole, boardFiles, boardMembers, boards, user } from "./schema";
 
 const WRITE_ROLES: readonly BoardRole[] = ["owner", "editor"];
@@ -105,63 +108,137 @@ export async function getBoard(
   };
 }
 
+/** What a push changed, for the caller to relay to the other people on the board. */
+export interface PushOutcome extends PushResult {
+  accepted: SceneElementData[];
+  appState?: SceneAppStateData;
+  /** Images referenced by accepted elements, so that receivers can fetch the ones they lack. */
+  fileIds: string[];
+}
+
+function referencedFileIds(elements: readonly SceneElementData[]): string[] {
+  const ids = new Set<string>();
+  for (const element of elements)
+    if (!element.isDeleted && typeof element.fileId === "string") ids.add(element.fileId);
+  return [...ids];
+}
+
+async function storeFiles(
+  tx: BoardsDatabase,
+  boardId: string,
+  files: readonly BoardFileData[],
+  now: Date,
+): Promise<void> {
+  if (!files.length) return;
+  const [existing] = await tx
+    .select({ total: count() })
+    .from(boardFiles)
+    .where(eq(boardFiles.boardId, boardId));
+  if ((existing?.total ?? 0) + files.length > BOARD_LIMITS.filesPerBoard)
+    throw new BoardError("LIMIT_REACHED", "Image limit reached for this board");
+  // Excalidraw file ids are content hashes, so an existing id never needs rewriting.
+  for (const file of files)
+    await tx
+      .insert(boardFiles)
+      .values({
+        boardId,
+        fileId: file.fileId,
+        mimeType: file.mimeType,
+        dataUrl: file.dataUrl,
+        size: file.dataUrl.length,
+        createdAt: now,
+      })
+      .onConflictDoNothing();
+}
+
 /**
- * Saves a scene with optimistic concurrency: the write only succeeds when the client's base
- * revision is still the current one. A stale client gets CONFLICT and must reload.
+ * Merges a client's changed elements into the stored scene, element by element (see
+ * `mergeElements`). Concurrent editors never block each other and a stale copy never overwrites a
+ * newer element; the board row is locked for the duration so that merges are serialized.
  */
-export async function saveScene(
+export async function pushChanges(
   db: BoardsDatabase,
   userId: string,
-  rawInput: SaveSceneInputType,
-): Promise<SaveResult> {
-  const input = SaveSceneInput.parse(rawInput);
+  rawInput: PushChangesInputType,
+): Promise<PushOutcome> {
+  const input = PushChangesInput.parse(rawInput);
   const role = await roleOf(db, userId, input.boardId);
   requireRole(role, WRITE_ROLES, "edit this board");
-  if (JSON.stringify(input.scene).length > BOARD_LIMITS.sceneBytes)
-    throw new BoardError("LIMIT_REACHED", "Scene is too large");
   for (const file of input.files)
     if (file.dataUrl.length > BOARD_LIMITS.fileBytes * 1.4)
       throw new BoardError("LIMIT_REACHED", "Image is too large");
   return db.transaction(async (tx) => {
-    if (input.files.length) {
-      const [existing] = await tx
-        .select({ total: count() })
-        .from(boardFiles)
-        .where(eq(boardFiles.boardId, input.boardId));
-      if ((existing?.total ?? 0) + input.files.length > BOARD_LIMITS.filesPerBoard)
-        throw new BoardError("LIMIT_REACHED", "Image limit reached for this board");
-    }
+    const [board] = await tx
+      .select({ scene: boards.scene })
+      .from(boards)
+      .where(eq(boards.id, input.boardId))
+      .for("update");
+    if (!board) throw new BoardError("NOT_FOUND", "Board not found");
+    const stored = Scene.safeParse(board.scene);
+    const current = stored.success ? stored.data : EMPTY_SCENE;
     const now = new Date();
-    const updated = await tx
+    const merged = mergeElements(current.elements, input.elements, now.getTime());
+    const scene = { elements: merged.elements, appState: input.appState ?? current.appState };
+    if (scene.elements.length > BOARD_LIMITS.sceneElements)
+      throw new BoardError("LIMIT_REACHED", "Too many elements on this board");
+    if (JSON.stringify(scene).length > BOARD_LIMITS.sceneBytes)
+      throw new BoardError("LIMIT_REACHED", "Scene is too large");
+    await storeFiles(tx, input.boardId, input.files, now);
+    const [row] = await tx
       .update(boards)
-      .set({ scene: input.scene, revision: sql`${boards.revision} + 1`, updatedAt: now })
-      .where(and(eq(boards.id, input.boardId), eq(boards.revision, input.expectedRevision)))
+      .set({ scene, revision: sql`${boards.revision} + 1`, updatedAt: now })
+      .where(eq(boards.id, input.boardId))
       .returning({ revision: boards.revision });
-    const [row] = updated;
-    if (!row) {
-      const [current] = await tx
-        .select({ revision: boards.revision })
-        .from(boards)
-        .where(eq(boards.id, input.boardId));
-      throw new BoardError("CONFLICT", "Board was modified elsewhere", {
-        currentRevision: current?.revision ?? null,
-      });
-    }
-    // Excalidraw file ids are content hashes, so an existing id never needs rewriting.
-    for (const file of input.files)
-      await tx
-        .insert(boardFiles)
-        .values({
-          boardId: input.boardId,
-          fileId: file.fileId,
-          mimeType: file.mimeType,
-          dataUrl: file.dataUrl,
-          size: file.dataUrl.length,
-          createdAt: now,
-        })
-        .onConflictDoNothing();
-    return { revision: row.revision, updatedAt: now.toISOString() };
+    if (!row) throw new BoardError("NOT_FOUND", "Board not found");
+    return {
+      revision: row.revision,
+      updatedAt: now.toISOString(),
+      rejected: merged.rejected,
+      accepted: merged.accepted,
+      appState: input.appState,
+      // Referenced by accepted elements, or newly stored for elements relayed by an earlier push.
+      fileIds: [
+        ...new Set([
+          ...referencedFileIds(merged.accepted),
+          ...input.files.map((file) => file.fileId),
+        ]),
+      ],
+    };
   });
+}
+
+/** Images of a board by id, for a member who received elements that reference them. */
+export async function getFiles(
+  db: BoardsDatabase,
+  userId: string,
+  boardId: string,
+  fileIds: readonly string[],
+): Promise<BoardFileData[]> {
+  await roleOf(db, userId, boardId);
+  const rows = await db
+    .select({
+      fileId: boardFiles.fileId,
+      mimeType: boardFiles.mimeType,
+      dataUrl: boardFiles.dataUrl,
+    })
+    .from(boardFiles)
+    .where(and(eq(boardFiles.boardId, boardId), inArray(boardFiles.fileId, [...fileIds])));
+  return rows as BoardFileData[];
+}
+
+/** The caller's role and the board revision (NOT_FOUND for a non-member), for the live channel. */
+export async function liveAccess(
+  db: BoardsDatabase,
+  userId: string,
+  boardId: string,
+): Promise<{ role: BoardRole; revision: number }> {
+  const role = await roleOf(db, userId, boardId);
+  const [board] = await db
+    .select({ revision: boards.revision })
+    .from(boards)
+    .where(eq(boards.id, boardId));
+  if (!board) throw new BoardError("NOT_FOUND", "Board not found");
+  return { role, revision: board.revision };
 }
 
 export async function renameBoard(

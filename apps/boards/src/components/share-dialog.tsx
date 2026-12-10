@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import type { PresenceEntry } from "../lib/contracts";
 import { OutcomeError, unwrap } from "../lib/outcome";
 import { addMemberFn, listMembersFn, removeMemberFn, setMemberRoleFn } from "../server/api";
 
@@ -10,14 +11,18 @@ export function ShareDialog({
   isOwner,
   currentUserId,
   open,
+  presence,
   onClose,
 }: {
   boardId: string;
   isOwner: boolean;
   currentUserId: string;
   open: boolean;
+  /** Who is on the board right now, to mark members as online. */
+  presence: readonly PresenceEntry[];
   onClose: () => void;
 }) {
+  const online = new Set(presence.map((entry) => entry.userId));
   const dialog = useRef<HTMLDialogElement>(null);
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
@@ -67,6 +72,11 @@ export function ShareDialog({
         {members.data?.map((member) => (
           <li key={member.userId}>
             <span>
+              {online.has(member.userId) && (
+                <span className="online" title="Sur le board en ce moment">
+                  ● <span className="sr-only">en ligne</span>
+                </span>
+              )}
               {member.name} <span className="muted">{member.email}</span>
             </span>
             <span className="row">
