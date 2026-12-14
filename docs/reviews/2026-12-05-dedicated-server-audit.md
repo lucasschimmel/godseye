@@ -1,5 +1,13 @@
 # God's Eye dedicated-server audit — 2026-12-05
 
+## Boards follow-up — 2026-12-14
+
+| Sector | 5 Dec | 14 Dec | Evidence and remaining work |
+|---|---|---|---|
+| Excalidraw Boards | 55% | **90%** | On `v0.12.0` (`882f467`), private WireGuard login passed and public IPv4/IPv6 returned HTTPS 404. P21 passed 17/17 and hosted Playwright passed 1/1. Two sessions verified concurrent edits, reload, viewer restrictions and live revocation. Restart and isolated local restore preserved the board, PNG and permissions. The first scheduled dump and an off-site restore remain pending. B2 rejected pgBackRest and restic could not read its repository. [Execution ledger, entry 043](../operations/dedicated-server-execution.md#entry-043--2026-12-14--boards-private-deployment-and-two-account-acceptance-90) |
+
+## Original snapshot — 2026-12-05
+
 **Operational readiness: 57%.** Proxmox, the private console and the platform's Jenkins pipeline are operating. A disposable development cell reached `ready` during the audit. Full delivery of a real private project remains unverified. Hermes and Boards still require hosted activation, and public HTTPS is available over IPv4 only.
 
 **Immediate priority: off-site recovery is degraded.** PostgreSQL last archived a WAL segment successfully on **22 November at 04:33 CET**. Backblaze rejected later archive requests with `Transaction cap exceeded`. The host's restic jobs also failed. All three VMs had local backups dated 5 December.
