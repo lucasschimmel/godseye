@@ -470,3 +470,43 @@ No UI source changed and no browser suite was rerun; the earlier browser checkpo
 The [final evidence table](../../tests/STRATEGY.md#final-aggregate-gates-for-local-e06-completion)
 records timings and overlapping counts. Host containment/quota/network/capacity and coordinated
 E03/E12 recovery remain separate qualification, with no dedicated-server action or implicit migration.
+
+## Application job workers (ADR-032)
+
+A hosted application runs its own job code with a pull-based worker
+([ADR-032](../adr/ADR-032-application-job-workers.md)). The application process long-polls its
+platform backend (`/api/app/v1/jobs/worker/*`); the platform never calls into the container.
+
+**Declare handlers in code** (see `apps/backend-template/src/jobs.ts`):
+
+```ts
+import { jobWorkerFromEnvironment } from "@godseye/sdk";
+
+const worker = jobWorkerFromEnvironment({
+  "send-welcome": async (task, { signal, effectKey }) => {
+    // task.event?.payload holds the triggering event; pass effectKey as the idempotency key.
+  },
+  "nightly-cleanup": async (task, { signal }) => {},
+});
+worker?.start(); // undefined when jobs are not enabled for this deployment
+// on shutdown: await worker?.stop();
+```
+
+Handler names match `^[a-z][a-z0-9.-]{0,59}$` and are checked when the worker is created. A worker
+only announces the names it can run; it never creates definitions. The owner registers a definition
+(console or API) with `handler: "app.<name>"` and a `cron`, `event` or `manual` trigger.
+
+**Environment** (set by the delivery runtime): `GODSEYE_APP_URL` (bare origin),
+`GODSEYE_PROJECT_ID`, `GODSEYE_ENVIRONMENT_ID` and `GODSEYE_JOBS_TOKEN` (cell worker token, never
+logged). Without the URL or the token the worker is disabled; other partial configuration throws.
+
+**Outcomes.** A handler that resolves completes `succeeded`; one that throws completes `failed` with
+its message (no stack, at most 500 characters). The worker heartbeats every 10 s and aborts the
+handler's `signal` when the platform cancels the task. A task never claimed before its deadline
+fails as `job:worker-unavailable` (retryable, nothing ran). A claimed task that goes silent past the
+heartbeat grace or the deadline becomes `unknown` for a `protected` definition, otherwise `failed`
+(`job:worker-lost`). Network and 5xx errors back off from 1 s to 30 s; 401/403 stops the worker and
+is reported through `onError`.
+
+**Idempotency.** `effectKey` is stable across attempts of one run: use it as the idempotency key of
+every external effect so a retried attempt never repeats it.

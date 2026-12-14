@@ -59,6 +59,8 @@ export interface JobOptions {
   now: () => Date;
   /** Explicit local fixture handlers; absent means the engine is unconfigured. */
   handlers?: ReadonlyMap<string, JobHandler>;
+  /** Cell-scoped handlers outside the static map, e.g. the `app.<name>` worker bridge (ADR-032). */
+  handlerResolver?: (name: string, environmentId: string) => JobHandler | undefined;
   /** Explicit local fixture outbox destinations. */
   senders?: ReadonlyMap<string, OutboxSender>;
   timeoutMs?: (seconds: number) => number;
@@ -114,6 +116,7 @@ export class JobEngine {
       foundation,
       request: foundationState(this.store, { now: this.options.now }),
       handlers: this.options.handlers,
+      handlerResolver: this.options.handlerResolver,
       senders: this.options.senders,
       timeoutMs: this.options.timeoutMs ?? ((seconds) => seconds * 1000),
       dispatchTimeoutMs: this.options.dispatchTimeoutMs ?? DEFAULT_DISPATCH_TIMEOUT_MS,

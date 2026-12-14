@@ -17,6 +17,7 @@ import {
   JOB_TERMINAL_STATES,
   type JobState,
   jobRunFor,
+  resolveHandler,
   runView,
 } from "./jobs-state.js";
 import { appendAudit, write } from "./journal.js";
@@ -88,7 +89,7 @@ async function assertHandler(
       .where(eq(schema.jobWorkerBindings.environmentId, environmentId));
     if (binding?.handlers.includes(handler)) return;
   }
-  if (!state.handlers?.has(handler))
+  if (!resolveHandler(state, handler, environmentId))
     throw new DomainError(
       "CAPABILITY_UNAVAILABLE",
       "Job handler is not registered in the engine",
@@ -165,7 +166,7 @@ export async function ingestJobEvent(state: JobState, actor: Actor, input: JobEv
         definition.paused ||
         definition.trigger.kind !== "event" ||
         definition.trigger.eventType !== data.eventType ||
-        !state.handlers?.has(definition.handler)
+        !resolveHandler(state, definition.handler, definition.environmentId)
       )
         continue;
       const { row } = await createRun(state, tx, {

@@ -14,6 +14,19 @@ export {
   type GodseyeEventMessage,
   parseApplicationEvents,
 } from "./events.js";
+export {
+  createJobWorker,
+  type JobHandlerFn,
+  type JobTask,
+  type JobTaskContext,
+  type JobWorker,
+  type JobWorkerEnvironment,
+  JobWorkerError,
+  type JobWorkerOperation,
+  type JobWorkerOptions,
+  type JobWorkerOverrides,
+  jobWorkerFromEnvironment,
+} from "./jobs.js";
 export { type GodseyeClientOptions, GodseyeHttpError } from "./transport.js";
 
 const User = z.object({

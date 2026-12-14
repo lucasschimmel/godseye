@@ -48,6 +48,16 @@ export interface JobHandler {
   /** Read-only inspection of an uncertain effect; absent means the effect stays unknown. */
   reconcile?(context: JobHandlerContext): Promise<JobHandlerResult>;
 }
+/** Resolves a handler the static map does not hold, per cell (e.g. `app.<name>` bridges, ADR-032). */
+export type JobHandlerResolver = (name: string, environmentId: string) => JobHandler | undefined;
+/** The single handler lookup: the static map first, then the cell-scoped resolver. */
+export function resolveHandler(
+  state: Pick<JobState, "handlers" | "handlerResolver">,
+  name: string,
+  environmentId: string,
+): JobHandler | undefined {
+  return state.handlers?.get(name) ?? state.handlerResolver?.(name, environmentId);
+}
 export interface OutboxIntentInput {
   effectKey: string;
   destination: string;
@@ -83,6 +93,7 @@ export interface JobState {
   foundation: FoundationEngine;
   request: FoundationState;
   handlers?: ReadonlyMap<string, JobHandler>;
+  handlerResolver?: JobHandlerResolver;
   senders?: ReadonlyMap<string, OutboxSender>;
   timeoutMs: (seconds: number) => number;
   dispatchTimeoutMs: number;

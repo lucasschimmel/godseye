@@ -209,6 +209,9 @@ async function start() {
                 ...(composed?.jobs.handlers ?? []),
               ])
             : fixtures?.handlers,
+        handlerResolver: (name: string, environmentId: string) =>
+          inngest?.jobs.handlerResolver?.(name, environmentId) ??
+          composed?.jobs.handlerResolver(name, environmentId),
         inngestEnvironmentIds: new Set([
           ...(inngest.jobs.inngestEnvironmentIds ?? []),
           ...(composed?.jobs.inngestEnvironmentIds ?? []),

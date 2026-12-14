@@ -16,6 +16,7 @@ import {
   type JobState,
   jobsActor,
   outboxView,
+  resolveHandler,
   runView,
 } from "./jobs-state.js";
 import { fingerprint, write } from "./journal.js";
@@ -137,7 +138,7 @@ export async function executeJob(
   reconcile = false,
 ): Promise<EffectOutcomeInput> {
   const loaded = await loadExecution(state, context, !reconcile);
-  const handler = state.handlers?.get(loaded.definition.handler);
+  const handler = resolveHandler(state, loaded.definition.handler, loaded.definition.environmentId);
   if (!handler)
     return { status: "failed", evidenceRef: HANDLER_UNAVAILABLE_EVIDENCE, costMicros: 0 };
   if (reconcile && !handler.reconcile) return { status: "unknown", costMicros: 0 };

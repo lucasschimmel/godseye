@@ -13,6 +13,7 @@ import {
   assertJobsConfigured,
   type JobState,
   jobsActor,
+  resolveHandler,
   runView,
 } from "./jobs-state.js";
 import { appendAudit, fingerprint, write } from "./journal.js";
@@ -68,7 +69,7 @@ export function triggerInngestCron(
       definition.hash !== hash ||
       definition.paused ||
       !state.inngestEnvironmentIds.has(authority.environmentId) ||
-      !state.handlers?.has(definition.handler)
+      !resolveHandler(state, definition.handler, definition.environmentId)
     )
       throw new DomainError("FENCED", "Inngest cron registration is no longer current", 409);
     const { row } = await createRun(state, tx, {
@@ -144,7 +145,7 @@ export function ingestApplicationEvent(
         definition.paused ||
         definition.trigger.kind !== "event" ||
         definition.trigger.eventType !== input.eventType ||
-        !state.handlers?.has(definition.handler)
+        !resolveHandler(state, definition.handler, definition.environmentId)
       )
         continue;
       const { row } = await createRun(state, tx, {

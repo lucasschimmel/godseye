@@ -25,6 +25,7 @@ import {
 } from "./events.js";
 import { registerFileRoutes } from "./file-routes.js";
 import { acquireApplicationInstance } from "./instance.js";
+import { applicationJobWorkerToken, registerJobWorkerRoutes } from "./job-worker-routes.js";
 import { flushApplicationJobs, readApplicationJobEvent } from "./jobs-bridge.js";
 import { prepareApplicationFiles } from "./private-files.js";
 import {
@@ -225,6 +226,7 @@ export async function createApplicationBackend(options: ApplicationBackendOption
     }),
   );
   registerFileRoutes(app, state, auth);
+  registerJobWorkerRoutes(app, state);
   app.get(`${APP_BASE}/events`, (context) => applicationEventStream(state, auth, context.req.raw));
   options.routes?.(applicationRouteRegistry(app, state, auth));
   app.notFound((context) =>
@@ -250,6 +252,8 @@ export async function createApplicationBackend(options: ApplicationBackendOption
     flushJobs: (input?: { signal?: AbortSignal; limit?: number }) =>
       flushApplicationJobs(state, input),
     readJobEvent: (id: string) => readApplicationJobEvent(state, id),
+    /** Worker credential for the delivery runtime only; never log or return it from an API. */
+    jobWorkerToken: () => applicationJobWorkerToken(state.authMaterial, state.scope),
     snapshot: () => state.store.exclusive(() => applicationSnapshot(state)),
     exportRecovery: (input: { directory: string }) => exportApplicationRecovery(state, input),
     importRecovery: (input: { directory: string; sourceAuthMaterial: string }) =>

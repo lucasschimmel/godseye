@@ -122,6 +122,9 @@ export function createComposedCellRuntime(options: {
     runtime,
     jobs: {
       handlers: applicationJobHandlers,
+      /** `app.<name>` bridges live in the running child of that environment only. */
+      handlerResolver: (name: string, environmentId: string) =>
+        running.get(environmentId)?.runtime.jobs.handlerResolver?.(name, environmentId),
       inngestEnvironmentIds: new Set(
         options.cells.filter(isInngestCell).map((cell) => cell.environmentId),
       ),

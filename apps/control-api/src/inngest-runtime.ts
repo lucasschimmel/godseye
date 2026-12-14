@@ -6,10 +6,13 @@ import {
   type LocalApplicationOptions,
   openLocalApplication,
 } from "@godseye/app-backend";
+import { APPLICATION_JOB_HANDLER_PREFIX } from "@godseye/contracts";
 import {
+  type ApplicationTaskBroker,
   applicationLifecycleGuard,
   backendConfiguration,
   type CellJobTransport,
+  createApplicationTaskBroker,
   createInngestCell,
   createNativeCell,
   type InfrastructureEngine,
@@ -83,12 +86,15 @@ export async function prepareLocalJobCells(options: LocalCellsOptions<LocalJobCe
   const engines: Awaited<ReturnType<typeof startNativeInngest>>[] = [];
   const pumps: Promise<void>[] = [];
   const abort = new AbortController();
+  /** One in-memory worker task broker per cell (ADR-032), keyed by environment id. */
+  const brokers = new Map<string, ApplicationTaskBroker>();
   let infrastructure: InfrastructureEngine | undefined;
   let closing: Promise<void> | undefined;
   let started = false;
   const close = () => {
     closing ??= (async () => {
       abort.abort();
+      for (const broker of brokers.values()) broker.close();
       const outcomes = await Promise.allSettled(engines.map((engine) => engine.close()));
       outcomes.push(
         ...(await Promise.allSettled(
@@ -146,6 +152,8 @@ export async function prepareLocalJobCells(options: LocalCellsOptions<LocalJobCe
         ? await openLocalInngestMaterial(directory)
         : undefined;
       let cell: PreparedCell | undefined;
+      const broker = createApplicationTaskBroker();
+      brokers.set(config.environmentId, broker);
       const backend = await openLocalApplication({
         directory: resolve(rootDirectory, "applications", config.projectId, config.environmentId),
         scope: { projectId: config.projectId, environmentId: config.environmentId },
@@ -172,6 +180,7 @@ export async function prepareLocalJobCells(options: LocalCellsOptions<LocalJobCe
                 : Promise.resolve(false),
           },
         },
+        jobWorker: broker,
         routes: options.applicationRoutes,
       });
       cell = { config, backend, directory, material, engineReady: isNativeCell(config) };
@@ -200,10 +209,24 @@ export async function prepareLocalJobCells(options: LocalCellsOptions<LocalJobCe
           return cell?.backend.readJobEvent(id);
         },
         handlers: applicationJobHandlers,
+        handlerResolver: (name, environmentId) =>
+          name.startsWith(APPLICATION_JOB_HANDLER_PREFIX)
+            ? brokers.get(environmentId)?.handler
+            : undefined,
       }
     : {};
   return {
     jobs,
+    /** Worker credential the delivery runtime hands to the cell's process; never log or return it. */
+    jobWorkerToken(environmentId: string) {
+      const cell = prepared.find(({ config }) => config.environmentId === environmentId);
+      if (!cell || closing) throw new Error("Application job cell is unavailable");
+      return cell.backend.jobWorkerToken();
+    },
+    /** Worker announcements of a cell, for console diagnostics. */
+    jobWorkers(environmentId: string) {
+      return brokers.get(environmentId)?.announced() ?? [];
+    },
     evidence(environmentId: string) {
       const cell = prepared.find(({ config }) => config.environmentId === environmentId);
       if (

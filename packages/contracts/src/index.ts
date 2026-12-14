@@ -4,6 +4,7 @@ export * from "./agents.js";
 export * from "./agents-chat.js";
 export * from "./agents-tools.js";
 export * from "./application-events.js";
+export * from "./application-job-worker.js";
 export * from "./backend-configuration.js";
 export * from "./cell-provisioning.js";
 export * from "./coding.js";

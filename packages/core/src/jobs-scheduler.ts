@@ -17,6 +17,7 @@ import {
   jobEnvironmentFilter,
   jobsActor,
   jobsConfigured,
+  resolveHandler,
 } from "./jobs-state.js";
 import { syncJobRuns } from "./jobs-sync.js";
 import { write } from "./journal.js";
@@ -50,7 +51,7 @@ async function scheduleCron(state: JobState, held: Set<string>) {
       state.inngestEnvironmentIds.has(definition.environmentId) ||
       !definition.nextFireAt ||
       held.has(definition.environmentId) ||
-      !state.handlers?.has(definition.handler)
+      !resolveHandler(state, definition.handler, definition.environmentId)
     )
       continue;
     const fire = definition.nextFireAt;
@@ -147,7 +148,12 @@ async function dispatchRuns(state: JobState, held: Set<string>) {
       .select()
       .from(schema.jobDefinitions)
       .where(eq(schema.jobDefinitions.id, run.definitionId));
-    if (!definition || definition.paused || !state.handlers?.has(definition.handler)) continue;
+    if (
+      !definition ||
+      definition.paused ||
+      !resolveHandler(state, definition.handler, definition.environmentId)
+    )
+      continue;
     const [active] = await state.store.db
       .select({ total: count() })
       .from(schema.jobRuns)
@@ -168,8 +174,8 @@ export async function jobsTick(state: JobState, signal?: AbortSignal): Promise<J
     return { scheduled: 0, dispatched: 0, settled: 0, outbox: NO_OUTBOX, pruned: NO_PRUNE };
   const held = new Set(await heldEnvironmentIds(state.store.db, state.now()));
   await consumeJobReconciliations(state);
-  const scheduled = state.handlers ? await scheduleCron(state, held) : 0;
-  const dispatched = state.handlers ? await dispatchRuns(state, held) : 0;
+  const scheduled = state.handlers || state.handlerResolver ? await scheduleCron(state, held) : 0;
+  const dispatched = state.handlers || state.handlerResolver ? await dispatchRuns(state, held) : 0;
   const settled = await syncJobRuns(state);
   const outbox = await dispatchOutbox(state, signal);
   const pruned = await pruneJobs(state);

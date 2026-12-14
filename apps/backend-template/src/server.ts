@@ -3,6 +3,7 @@ import { ApplicationScope } from "@godseye/app-backend";
 import { serve } from "@hono/node-server";
 import { z } from "zod";
 import { createTemplateApplication } from "./application.js";
+import { startTemplateJobWorker } from "./jobs.js";
 
 const args = process.argv.slice(2);
 if (args.includes("--help")) {
@@ -54,10 +55,12 @@ if (args.includes("--help")) {
       `Standalone fixture application listening on http://localhost:${port}; local-only, no controller admission or qualified infrastructure\n`,
     );
   });
+  const jobs = startTemplateJobWorker();
   let closing = false;
   const close = async () => {
     if (closing) return;
     closing = true;
+    await jobs?.stop();
     if ("closeAllConnections" in server) server.closeAllConnections();
     await new Promise<void>((done, reject) =>
       server.close((error) => (error ? reject(error) : done())),

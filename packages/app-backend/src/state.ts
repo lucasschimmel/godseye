@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ApplicationLimitsInput, ApplicationScopeInput } from "./contracts.js";
 import { ApplicationError, ApplicationLimits, ApplicationScope } from "./contracts.js";
 import type { ApplicationRouteRegistry } from "./custom.js";
+import type { ApplicationJobWorkerPort } from "./job-worker-routes.js";
 import type { ApplicationJobsOptions } from "./jobs-bridge.js";
 import type { ApplicationStore } from "./store.js";
 
@@ -41,6 +42,8 @@ export interface ApplicationBackendOptions {
   oauthProviders?: ApplicationOAuthProvider[];
   routes?: (registry: ApplicationRouteRegistry) => void;
   jobs?: ApplicationJobsOptions;
+  /** Platform task broker of this cell; registers the job worker routes (ADR-032). */
+  jobWorker?: ApplicationJobWorkerPort;
 }
 export function applicationState(input: ApplicationBackendOptions) {
   if (
@@ -151,6 +154,7 @@ export function applicationState(input: ApplicationBackendOptions) {
     limits: ApplicationLimits.parse(input.limits ?? {}),
     now: input.now ?? (() => new Date()),
     jobs: input.jobs ? { ...input.jobs } : undefined,
+    jobWorker: input.jobWorker,
     jobBridgeActive: false,
     jobBridgeSettleOffset: 0,
     jobBridgeFlight: undefined as Promise<unknown> | undefined,
