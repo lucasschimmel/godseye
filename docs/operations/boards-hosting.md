@@ -1,7 +1,7 @@
 # Boards hosting on the dedicated server
 
-Status: **prepared, not executed.** The scripts below exist in the repository; none has been run on the
-server yet. Each run must be recorded as a new entry in
+**Deployed privately on 14 December 2026** from `882f467`. Hosted checks and local recovery passed.
+Off-site recovery remains blocked (entry 043). Record each run in
 [dedicated-server-execution.md](dedicated-server-execution.md). Application design:
 [Boards](../development/boards.md).
 
@@ -30,7 +30,7 @@ refuses to install with sign-up open.
 - **private:** the site is served on the edge's private listener (container `:8443`, published only on
   the private address `10.20.1.11:443`). The certificate is issued by Let's Encrypt with DNS-01 through
   OVH, with the same credentials and the same `tls` directive as the console. Because `*.godseye`
-  resolves publicly, the owner must create an A record `boards.godseye.lucasschimmel.fr` → `10.20.1.11`
+  resolves publicly, the zone requires an A record `boards.godseye.lucasschimmel.fr` → `10.20.1.11`
   at OVH (the console's record shields it from the wildcard the same way). No AAAA record is needed.
 - **public:** the site is served on the public listener (IPv4 and IPv6). The wildcard A and AAAA records
   already point there. The certificate is per-host HTTP-01, like application hosts.
@@ -83,9 +83,9 @@ password manager and are passed as environment variables for the run only.
   the role is not superuser and cannot create databases or roles.
 - `godseye-boards-dump.timer` writes a nightly `pg_dump -Fc` to `/var/backups/godseye-boards`
   (14 kept), so Boards alone can be restored without a point-in-time recovery of the control cluster.
-- **Off-site recovery is currently degraded:** pgBackRest archiving to Backblaze B2 has failed since
-  2026-11-22 (see the execution ledger). Until it is repaired, the restore points are the local VM
-  backups and the nightly dumps on the VM disk.
+- **Off-site recovery is currently degraded:** on 14 December, B2 rejected pgBackRest requests
+  with a transaction cap error and restic could not read the repository config. The verified Boards
+  restore used a local dump. Check that any VM backup postdates installation before using it.
 
 Restore Boards alone from a dump:
 
