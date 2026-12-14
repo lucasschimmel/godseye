@@ -9,20 +9,25 @@ import {
   databasePreparationFor,
 } from "../../../packages/core/src/database-state.js";
 import type { configuredCellProviders } from "./cell-providers.js";
-import { type LocalInngestCell, parseInngestCells } from "./inngest-config.js";
-import { applicationJobHandlers, prepareLocalInngest } from "./inngest-runtime.js";
+import { applicationJobHandlers, prepareLocalJobCells } from "./inngest-runtime.js";
+import {
+  isInngestCell,
+  isNativeCell,
+  type LocalJobCell,
+  parseComposedCells,
+} from "./job-cells-config.js";
 import { readPrivateJson } from "./private-json.js";
 
 type Cells = NonNullable<ReturnType<typeof configuredCellProviders>>;
-type Running = Awaited<ReturnType<typeof prepareLocalInngest>>;
+type Running = Awaited<ReturnType<typeof prepareLocalJobCells>>;
 type Scope = Parameters<CellRuntimeProvider["ensure"]>[0];
 
 export function createComposedCellRuntime(options: {
   store: Store;
   rootDirectory: string;
   stateDirectory: string;
-  cells: LocalInngestCell[];
-  readCells?: () => LocalInngestCell[];
+  cells: LocalJobCell[];
+  readCells?: () => LocalJobCell[];
   postgres: Cells["applicationPostgres"];
   signal: AbortSignal;
   applicationRoutes?: LocalApplicationOptions["routes"];
@@ -84,7 +89,7 @@ export function createComposedCellRuntime(options: {
         database.verifiedScope as unknown as DatabaseProviderScope,
         compiledDatabase(preparation),
       );
-      const child = await prepareLocalInngest({
+      const child = await prepareLocalJobCells({
         store: options.store,
         rootDirectory: options.rootDirectory,
         stateDirectory: options.stateDirectory,
@@ -117,7 +122,12 @@ export function createComposedCellRuntime(options: {
     runtime,
     jobs: {
       handlers: applicationJobHandlers,
-      inngestEnvironmentIds: new Set(options.cells.map((cell) => cell.environmentId)),
+      inngestEnvironmentIds: new Set(
+        options.cells.filter(isInngestCell).map((cell) => cell.environmentId),
+      ),
+      nativeEnvironmentIds: new Set(
+        options.cells.filter(isNativeCell).map((cell) => cell.environmentId),
+      ),
       applicationEventLoader: (
         ...args: Parameters<NonNullable<Running["jobs"]["applicationEventLoader"]>>
       ) =>
@@ -147,7 +157,7 @@ export function configuredComposedCells(
   if (!file) return undefined;
   if (!options.postgres) throw new Error("Composed cells require a private PostgreSQL provider");
   const readCells = () => {
-    const cells = parseInngestCells(JSON.stringify(readPrivateJson(file)), options.reservedPorts);
+    const cells = parseComposedCells(JSON.stringify(readPrivateJson(file)), options.reservedPorts);
     if (cells.some((cell) => options.reservedEnvironments.has(cell.environmentId)))
       throw new Error(
         "Composed cells cannot share an environment with the static application runtime",

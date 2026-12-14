@@ -59,6 +59,7 @@ async function proof() {
           signal: controller.signal,
           cells: [
             {
+              engine: "inngest",
               projectId: bound.id,
               environmentId: scope.id,
               enginePort: 49100,

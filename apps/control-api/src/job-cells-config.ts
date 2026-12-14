@@ -51,6 +51,19 @@ export function parseJobCells(
     throw new Error("Local job cells require distinct listener ports and environment identities");
   return cells;
 }
+const ComposedCellInput = z.union([NativeJobCell, InngestJobCell, LocalInngestCell]);
+/**
+ * Composed (hosted) cells select their engine per entry. An entry without `engine` predates the
+ * selection and stays an Inngest cell, so an existing private cells file keeps its behaviour.
+ */
+export function parseComposedCells(raw: string, reservedPorts: number[] = []): LocalJobCell[] {
+  const cells = z
+    .array(ComposedCellInput)
+    .max(20)
+    .parse(parseJson(raw))
+    .map((cell): LocalJobCell => ("engine" in cell ? cell : { ...cell, engine: "inngest" }));
+  return parseJobCells(JSON.stringify(cells), reservedPorts);
+}
 /**
  * `GODSEYE_JOB_CELLS` selects an engine per cell. The legacy `GODSEYE_INNGEST_CELLS` remains
  * accepted (every entry is an Inngest cell); setting both is ambiguous and refused.

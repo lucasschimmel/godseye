@@ -213,7 +213,10 @@ async function start() {
           ...(inngest.jobs.inngestEnvironmentIds ?? []),
           ...(composed?.jobs.inngestEnvironmentIds ?? []),
         ]),
-        nativeEnvironmentIds: new Set(inngest.jobs.nativeEnvironmentIds),
+        nativeEnvironmentIds: new Set([
+          ...(inngest.jobs.nativeEnvironmentIds ?? []),
+          ...(composed?.jobs.nativeEnvironmentIds ?? []),
+        ]),
         applicationEventLoader: composed
           ? async (authority, id) =>
               (await composed?.jobs.applicationEventLoader(authority, id)) ??

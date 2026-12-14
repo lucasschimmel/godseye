@@ -5,6 +5,7 @@ import type { LocalInngestCell } from "../apps/control-api/src/inngest-config.js
 import {
   jobCellsFromEnvironment,
   type NativeJobCell,
+  parseComposedCells,
   parseJobCells,
 } from "../apps/control-api/src/job-cells-config.js";
 
@@ -27,6 +28,42 @@ const inngestCell = (index = 0): LocalInngestCell => ({
 });
 
 describe("per-cell job engine selection", () => {
+  describe("parseComposedCells", () => {
+    it("keeps a legacy entry without engine as an Inngest cell", () => {
+      const legacy = inngestCell();
+
+      const parsed = parseComposedCells(JSON.stringify([legacy]));
+
+      expect(parsed).toEqual([{ ...legacy, engine: "inngest" }]);
+    });
+
+    it("accepts a native hosted cell beside a legacy Inngest entry", () => {
+      const native = nativeCell();
+      const legacy = inngestCell(1);
+
+      const parsed = parseComposedCells(JSON.stringify([native, legacy]));
+
+      expect(parsed.map((cell) => cell.engine)).toEqual(["native", "inngest"]);
+    });
+
+    it("refuses a native entry carrying Inngest listener ports", () => {
+      const invalid = { ...inngestCell(), engine: "native" };
+
+      const parse = () => parseComposedCells(JSON.stringify([invalid]));
+
+      expect(parse).toThrow();
+    });
+
+    it("refuses two hosted cells for one environment", () => {
+      const native = nativeCell();
+      const duplicate = { ...nativeCell(1), environmentId: native.environmentId };
+
+      const parse = () => parseComposedCells(JSON.stringify([native, duplicate]));
+
+      expect(parse).toThrow(/distinct/);
+    });
+  });
+
   describe("parseJobCells", () => {
     it("accepts a native cell that declares only its application listener", () => {
       const cell = nativeCell();
