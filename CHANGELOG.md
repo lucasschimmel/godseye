@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [0.12.0] - not released yet
+## [0.12.0] - 2026-12-10
 
 ### Jenkins insights on the console
 
