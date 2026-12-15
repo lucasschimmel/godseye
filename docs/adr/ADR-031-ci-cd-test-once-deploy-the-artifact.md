@@ -116,4 +116,5 @@ release.
 - The configuration advertises an `ubuntu2604` label on `godseye-work`, while
   `Jenkinsfile.ubuntu-labs` says the agent is Debian 13. Correct the label or provide that agent.
 - Step A was applied on 2026-12-10 (ledger entry 044). The first parallel build on 2 vCPU took about
-  25.5 minutes, against 26 before; measure again on 6 vCPU with 4 workers.
+  25.5 minutes, against 26 before. On 6 vCPU it took 15 min 52 s with 2 workers and 12 min 56 s with 4
+  (entry 044); under 10 minutes needs more CPU or vitest split over two agents.
