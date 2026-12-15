@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.13.0] - not released yet
+
+### Faster CI and pull request checks (ADR-031)
+
+- Build agent `godseye-work`: 6 vCPU (was 2) and one executor, so one heavy build runs at a time. Vitest uses 4 workers on CI (`GODSEYE_VITEST_WORKERS`, default 2 elsewhere). A platform build went from 25 min 30 s to 12 min 56 s with all 2879 tests and 12 browser projects passing (ledger entry 044).
+- Pull request checks, **prepared and not enabled**: job `godseye-platform-prs` (every pull request merged with its target, no forks, commit status `continuous-integration/jenkins/pr-merge`), `p23-install-github-branch-source.sh` and `p23-enable-pr-checks.sh`. They need a GitHub App created by the owner; procedure in [Pull request checks](docs/operations/ci-pr-checks.md).
+- Records: ledger entries 042 to 044 (Boards private hosting, 6 vCPU change), ADR-031 measurements.
+- No application code, API or migration change.
+
 ## [0.12.0] - 2026-12-10
 
 ### Jenkins insights on the console
