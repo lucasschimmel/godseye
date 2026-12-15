@@ -588,3 +588,12 @@ Update 2026-11-16 (entry 023): items 2 (interim, shared key) and 3 are done; onl
 
 - **100% blocked.** At 22:10 UTC, pgBackRest stanza `main` returned status 99, HTTP 403, `Transaction cap exceeded` from B2. Last successful WAL archive was 10 December 07:21:14 UTC, with 65 segments waiting. Both host restic jobs failed. Read-only `restic snapshots` returned `Access Denied` opening the repository config. The backup wrapper attempts initialization on any config read failure, which explains the secondary “already initialized” message. The latest local VM 100 archive predates installation. No off-site Boards restore was possible.
 - **Resume.** Review the B2 transaction cap and host repository read access with the owner. Verify WAL catch-up and a successful scheduled Boards dump. Obtain a fresh off-site backup containing the retained board, restore it in isolation and compare the references above. Do not initialize the existing repository or restore over production.
+
+### Entry 044 — 2026-12-10 — Work VM raised to 6 vCPU (ADR-031, step A)
+
+- **Why:** the first parallel platform build (`godseye-platform-candidate` #27) took about 25.5 minutes on 2 vCPU, close to the 26 minutes of the sequential pipeline.
+- **Before:** VM 300 had 2 vCPU, `cpulimit` 2 (not the 0.5 of the provisioning script) and 6 GiB. No Jenkins build was running.
+- **Change (owner request):** `qm set 300 --cores 6 --cpulimit 6`, then shutdown and start of VM 300. Memory unchanged.
+- **After:** the guest reports 6 CPUs, systemd is `running` and both Jenkins agents reconnected. vCPU committed across guests: 16 of 20 threads; `cpulimit` total 11 of 14 cores.
+- **Measured on 2026-12-14:** with 2 vitest workers, `godseye-platform-candidate` #28 on `develop` `973a03d` took 15 min 52 s (25 min 30 s before), and `godseye-platform` builds on `main` take about 15 min 48 s. Vitest remains the longest branch (about 14 min).
+- **Four workers, measured on 2026-12-15:** `godseye-platform-candidate` #29 on `ci/vitest-workers` (`3176031`, merged as PR #126) took 12 min 56 s, 3 minutes less than #28. All 2879 vitest tests and the 12 browser projects (Boards included) passed, with no out-of-memory kill logged on the agent; peak memory was not measured. The 6 vCPU are saturated by the parallel branches and vitest still finishes last (about 12.5 min), so six workers would gain little. Going under 10 minutes needs more CPU or vitest split over two agents.

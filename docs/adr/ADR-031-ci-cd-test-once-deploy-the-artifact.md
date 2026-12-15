@@ -91,7 +91,9 @@ release.
 2. New `Jenkinsfile`: parallel branches, Boards journeys, per-branch results. Compare test counts
    with build 49 so that nothing is silently lost.
 3. Install `github-branch-source`, add a credential that may write commit statuses (owner), define
-   the multibranch job in `jenkins.yaml`.
+   the multibranch job. Prepared in `infra/jenkins/multibranch.yaml` and two `p23-*` scripts rather
+   than in `jenkins.yaml`, which other scripts apply before the plugin exists; the build agent also
+   drops to one executor. Procedure: [Pull request checks](../operations/ci-pr-checks.md).
 4. Make the status required on `develop` and `main`.
 5. Archive step, promotion job, nightly job, and the new deploy path with a rollback to the previous
    archive.
@@ -115,4 +117,6 @@ release.
 - Durations of the mutation scripts (never measured here).
 - The configuration advertises an `ubuntu2604` label on `godseye-work`, while
   `Jenkinsfile.ubuntu-labs` says the agent is Debian 13. Correct the label or provide that agent.
-- The live work VM has `cpulimit: 2`; the ledger and `p04-provision-guests.sh` say 0.5.
+- Step A was applied on 2026-12-10 (ledger entry 044). The first parallel build on 2 vCPU took about
+  25.5 minutes, against 26 before. On 6 vCPU it took 15 min 52 s with 2 workers and 12 min 56 s with 4
+  (entry 044); under 10 minutes needs more CPU or vitest split over two agents.
