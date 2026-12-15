@@ -1,0 +1,49 @@
+# Pull request verification job (ADR-031). Applied by p23-enable-pr-checks.sh as a separate Configuration
+# as Code file, never from jenkins.yaml: it needs the github-branch-source plugin and the GitHub App
+# credential `godseye-ci-github-app`, which exist only after the owner steps in
+# docs/operations/ci-pr-checks.md.
+#
+# Pull requests opened from branches of this repository only: no fork discovery trait is configured, so a
+# fork's code never reaches the agent. Each pull request is built merged with its target branch. The
+# plugin publishes the commit status `continuous-integration/jenkins/pr-merge`. Jenkins is private and
+# receives no webhook: the folder is rescanned on a timer.
+jobs:
+  - script: >
+      multibranchPipelineJob('godseye-platform-prs') {
+        displayName('godseye-platform-prs')
+        description('Verifies every pull request of this repository, merged with its target branch, with the repository Jenkinsfile. Publishes the commit status that the protected branches require.')
+        branchSources {
+          branchSource {
+            source {
+              github {
+                id('godseye-platform-prs-source')
+                configuredByUrl(false)
+                repoOwner('lucasschimmel')
+                repository('godseye')
+                repositoryUrl('https://github.com/lucasschimmel/godseye')
+                credentialsId('godseye-ci-github-app')
+                traits {
+                  gitHubPullRequestDiscovery {
+                    strategyId(1)
+                  }
+                }
+              }
+            }
+          }
+        }
+        factory {
+          workflowBranchProjectFactory {
+            scriptPath('Jenkinsfile')
+          }
+        }
+        triggers {
+          periodicFolderTrigger {
+            interval('2m')
+          }
+        }
+        orphanedItemStrategy {
+          discardOldItems {
+            numToKeep(20)
+          }
+        }
+      }

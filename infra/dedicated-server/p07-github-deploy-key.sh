@@ -46,7 +46,7 @@ jenkins:
         name: "godseye-work"
         nodeDescription: "Isolated build VM (10.20.3.10)"
         remoteFS: "/home/jenkins-agent/workspace"
-        numExecutors: 2
+        numExecutors: 1
         mode: EXCLUSIVE
         labelString: "godseye-isolated-node24-bun144 godseye-linux-userns-node24-bun144 godseye-ubuntu2604-amd64-node24-bun144"
         retentionStrategy: "always"

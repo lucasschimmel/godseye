@@ -91,7 +91,9 @@ release.
 2. New `Jenkinsfile`: parallel branches, Boards journeys, per-branch results. Compare test counts
    with build 49 so that nothing is silently lost.
 3. Install `github-branch-source`, add a credential that may write commit statuses (owner), define
-   the multibranch job in `jenkins.yaml`.
+   the multibranch job. Prepared in `infra/jenkins/multibranch.yaml` and two `p23-*` scripts rather
+   than in `jenkins.yaml`, which other scripts apply before the plugin exists; the build agent also
+   drops to one executor. Procedure: [Pull request checks](../operations/ci-pr-checks.md).
 4. Make the status required on `develop` and `main`.
 5. Archive step, promotion job, nightly job, and the new deploy path with a rollback to the previous
    archive.
