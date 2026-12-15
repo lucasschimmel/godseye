@@ -138,6 +138,10 @@ TTL/verified PR closure authorizes owned ephemeral preview stop/unpublish, not p
 - **Dependency audit gate:** `bun audit --audit-level=high` in the Jenkinsfile has no waiver. The picomatch waiver (GHSA-fc5q-39xc-vjpf) was removed on 2026-12-05 when the advisory stopped being reported; vulnerable transitive versions pulled in by the boards app are pinned through `overrides` in `package.json`.
 - **Evidence outside Jenkins:** `infra/dedicated-server/p15-archive-ci-evidence.sh` (daily timer `godseye-ci-evidence.timer` on the pro VM) stores per finished build `meta.json`, `console.log`, `test-report.json`, the archived artifacts (raw JUnit XML since the Jenkinsfile archives `artifacts/test-results/*.xml`) and a `MANIFEST.sha256` under `/var/lib/godseye/ci-evidence/<job>/<build>/`, and a `jenkins-config/<stamp>.json` fingerprint (Jenkins version, plugins, controller `numExecutors`/`mode` read from the instance, SHA-256 of each loaded JCasC file). Files are root-owned, group `godseye`, 0640, and contain no credential.
 
+## Pull request checks (ADR-031)
+
+The `godseye-platform-prs` multibranch job builds every pull request of this repository merged with its target branch and publishes a commit status. It is defined in `infra/jenkins/multibranch.yaml`, outside `jenkins.yaml`, and is prepared but not yet enabled on the server: see [Pull request checks](../operations/ci-pr-checks.md).
+
 ## Pipeline layout (ADR-031)
 
 Static checks, the dependency audit and the build run first, one after the other. Then three branches run in parallel in the same workspace and on the same executor: vitest, the browser journeys and the `runsc` laboratory. Each branch runs to completion, so one build reports every failure. The build comes first because some tests rebuild parts of `dist/`.
