@@ -137,6 +137,10 @@ export function createComposedCellRuntime(options: {
         running.get(args[0].environmentId)?.runtime.jobs.applicationEventLoader?.(...args) ??
         Promise.resolve(undefined),
     },
+    /** Worker credential of the environment's running child; undefined while none runs. */
+    jobWorkerToken(environmentId: string): string | undefined {
+      return running.get(environmentId)?.runtime.jobWorkerToken(environmentId);
+    },
     bind(engine: InfrastructureEngine) {
       infrastructure = engine;
     },

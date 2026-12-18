@@ -2,6 +2,7 @@ import type { DeliveryArtifactView } from "@godseye/contracts";
 import type { DeliveryManifest, DeliveryScope, ManagedDeliveryTransport } from "@godseye/core";
 import type { JenkinsBuildBackend } from "./build-backend.js";
 import type { DockerRuntime } from "./docker-runtime.js";
+import type { WorkerEnvironmentSource } from "./worker-environment.js";
 
 /** Jenkins builds, Docker/runsc runs; Caddy swaps traffic. Wrapped by ManagedDeliveryProvider. */
 export class DockerJenkinsTransport implements ManagedDeliveryTransport {
@@ -10,6 +11,8 @@ export class DockerJenkinsTransport implements ManagedDeliveryTransport {
     private readonly runtime: Pick<DockerRuntime, "stage" | "inspect" | "promote"> & {
       cleanup(scope: DeliveryScope, manifest: DeliveryManifest): Promise<void>;
     },
+    /** Application job worker environment (ADR-032); absent keeps containers without it. */
+    private readonly workerEnvironment?: WorkerEnvironmentSource,
   ) {}
   build(scope: DeliveryScope, manifest: DeliveryManifest, guard: () => Promise<void>) {
     return this.builds.build(scope, manifest, guard);
@@ -24,7 +27,7 @@ export class DockerJenkinsTransport implements ManagedDeliveryTransport {
     guard: () => Promise<void>,
   ) {
     await guard();
-    await this.runtime.stage(scope, manifest, artifact);
+    await this.runtime.stage(scope, manifest, artifact, this.workerEnvironment?.(scope));
   }
   readiness(scope: DeliveryScope, manifest: DeliveryManifest) {
     return this.runtime.inspect(scope, manifest);

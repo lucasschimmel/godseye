@@ -15,6 +15,10 @@ import { deliveryQualificationReceipt } from "./qualification-receipt.js";
 import { RegistryClient } from "./registry-client.js";
 import { createTlsProbe } from "./tls-probe.js";
 import { DockerJenkinsTransport } from "./transport.js";
+import {
+  applicationWorkerEnvironment,
+  type WorkerEnvironmentSource,
+} from "./worker-environment.js";
 
 const Path = z.string().min(1).max(512);
 const Host = z.string().regex(/^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/);
@@ -73,9 +77,36 @@ const Delivery = z
         })
         .strict(),
     ]),
+    /**
+     * Opt-in: hand delivered containers the ADR-032 worker environment. Off by default because the
+     * backend is not yet reachable from the internal environment network at the app host origin.
+     */
+    applicationJobWorkers: z.literal(true).optional(),
   })
   .strict();
 const RegistryCredentials = z.object({ user: z.string(), password: z.string() }).strict();
+
+export interface DeliveryWiring {
+  /** Worker credential of an environment's running job cell; undefined without one. */
+  jobWorkerToken?: (environmentId: string) => string | undefined;
+}
+
+/** The worker addresses its backend at the environment's app host, the origin the edge serves. */
+function workerEnvironmentSource(
+  enabled: boolean | undefined,
+  appDomain: string,
+  wiring: DeliveryWiring,
+): WorkerEnvironmentSource | undefined {
+  const token = wiring.jobWorkerToken;
+  if (!enabled || !token) return undefined;
+  return ({ projectId, environmentId }) =>
+    applicationWorkerEnvironment({
+      appUrl: `https://${environmentId}.${appDomain}`,
+      projectId,
+      environmentId,
+      token: token(environmentId),
+    });
+}
 
 export interface ConfiguredDelivery {
   sourceProvider?: ReturnType<typeof createGithubSourceProvider>;
@@ -88,7 +119,10 @@ export interface ConfiguredDelivery {
  * paths to private files, rendered by OpenBao) the engine stays honestly unconfigured. The provider
  * never self-qualifies: qualification is `null` until an independent attestation is supplied.
  */
-export function configuredDelivery(env: NodeJS.ProcessEnv): ConfiguredDelivery {
+export function configuredDelivery(
+  env: NodeJS.ProcessEnv,
+  wiring: DeliveryWiring = {},
+): ConfiguredDelivery {
   const result: ConfiguredDelivery = {};
   if (env.GODSEYE_GITHUB_APP_BINDING) {
     const binding = Github.parse(readPrivateJson(env.GODSEYE_GITHUB_APP_BINDING));
@@ -149,7 +183,11 @@ export function configuredDelivery(env: NodeJS.ProcessEnv): ConfiguredDelivery {
     const { appDomain, ...provider } = binding.provider;
     result.deliveryProvider = new ManagedDeliveryProvider(
       { ...provider, previewDomain: appDomain },
-      new DockerJenkinsTransport(new JenkinsBuildBackend(jenkins, registry), runtime),
+      new DockerJenkinsTransport(
+        new JenkinsBuildBackend(jenkins, registry),
+        runtime,
+        workerEnvironmentSource(binding.applicationJobWorkers, appDomain, wiring),
+      ),
       binding.qualification &&
         deliveryQualificationReceipt(
           binding.qualification.publicKeyPem,

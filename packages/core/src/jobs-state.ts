@@ -104,6 +104,17 @@ export interface JobState {
   nativeEnvironmentIds: ReadonlySet<string>;
   applicationEventLoader?: import("./jobs.js").JobOptions["applicationEventLoader"];
   applicationPayloadLoads: Map<string, Promise<unknown>>;
+  /** Backoff before the automatic retry that follows a failed attempt. */
+  retryDelayMs: (failedAttempt: number) => number;
+  /** Dispatched, still active runs allowed per environment across its definitions. */
+  maxConcurrentPerEnvironment: number;
+  applicationWorkers?: import("./jobs.js").JobOptions["applicationWorkers"];
+  applicationTaskMessage?: import("./jobs.js").JobOptions["applicationTaskMessage"];
+}
+/** Optional per-run diagnostics joined into the view; absent means none is known. */
+export interface JobRunDetails {
+  evidenceRef?: string | null;
+  message?: string | null;
 }
 export const jobsActor = (projectId: string): Actor => ({
   id: JOBS_SCHEDULER_ID,
@@ -136,7 +147,7 @@ export const definitionView = (row: typeof schema.jobDefinitions.$inferSelect) =
     nextFireAt: row.nextFireAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   });
-export const runView = (row: typeof schema.jobRuns.$inferSelect) =>
+export const runView = (row: typeof schema.jobRuns.$inferSelect, details: JobRunDetails = {}) =>
   JobRun.parse({
     id: row.id,
     definitionId: row.definitionId,
@@ -151,6 +162,9 @@ export const runView = (row: typeof schema.jobRuns.$inferSelect) =>
     startedAt: row.startedAt?.toISOString() ?? null,
     finishedAt: row.finishedAt?.toISOString() ?? null,
     reason: row.reason,
+    notBefore: row.notBefore?.toISOString() ?? null,
+    evidenceRef: details.evidenceRef ?? null,
+    message: details.message ?? null,
     createdAt: row.createdAt.toISOString(),
   });
 export const outboxView = (row: typeof schema.jobOutbox.$inferSelect) =>

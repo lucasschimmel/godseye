@@ -17,6 +17,7 @@ import {
   routeUpstream,
 } from "./domain-routes.js";
 import type { RegistryClient } from "./registry-client.js";
+import { type WorkerEnvironment, withEnvFile } from "./worker-environment.js";
 
 export type RuntimeManifest = Pick<
   DeliveryManifest,
@@ -200,7 +201,12 @@ export class DockerRuntime {
     if (result.code !== 0 && !/already exists|already connected/i.test(result.stderr))
       throw new Error("Docker network connect failed");
   }
-  private createArguments(scope: DeliveryScope, manifest: RuntimeManifest, reference: string) {
+  private createArguments(
+    scope: DeliveryScope,
+    manifest: RuntimeManifest,
+    reference: string,
+    envFile: string | null,
+  ) {
     const { limits } = manifest;
     const tmpfs = Math.min(limits.storageGiB * 1024, TMPFS_MAX_MIB);
     const labels = Object.entries(this.labels(scope, manifest.artifactDigest ?? "")).flatMap(
@@ -240,6 +246,7 @@ export class DockerRuntime {
       "max-file=2",
       "--env",
       `PORT=${this.port}`,
+      ...(envFile ? ["--env-file", envFile] : []),
       ...labels,
       reference,
     ];
@@ -248,6 +255,7 @@ export class DockerRuntime {
     scope: DeliveryScope,
     manifest: RuntimeManifest,
     artifact: Pick<DeliveryArtifactView, "digest">,
+    env?: WorkerEnvironment,
   ) {
     return this.serialized(scope.environmentId, async () => {
       await this.ensureNetwork(scope);
@@ -263,7 +271,10 @@ export class DockerRuntime {
       } else {
         if (this.config.previewOnly && (await this.previewContainers(scope)).length >= 2)
           throw new Error("Preview already has two retained runtime containers");
-        await this.dockerOk(this.createArguments(scope, manifest, reference), "create");
+        // Values travel in a short-lived 0600 file, never on the docker command line.
+        await withEnvFile(env, (file) =>
+          this.dockerOk(this.createArguments(scope, manifest, reference, file), "create"),
+        );
         const created = await this.container(containerName(scope));
         if (
           !created ||

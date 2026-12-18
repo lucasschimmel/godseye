@@ -9,6 +9,7 @@ import {
   ReconcileJobRun,
   ReconcileOutbox,
   RegisterJobDefinition,
+  RetryJobRun,
   TriggerJob,
 } from "./jobs.js";
 
@@ -79,6 +80,16 @@ export const JOBS_HTTP_ENDPOINTS = [
     request: ReconcileJobRun,
     response: JobRun,
     success: 200,
+    access: owner,
+    idempotent: true,
+  },
+  {
+    method: "POST",
+    path: "/jobs/runs/:id/retry",
+    operationId: "retryJobRun",
+    request: RetryJobRun,
+    response: JobRun,
+    success: 202,
     access: owner,
     idempotent: true,
   },

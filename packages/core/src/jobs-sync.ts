@@ -28,6 +28,7 @@ function decide(
   executed: boolean,
   fenced: boolean,
   now: Date,
+  retryDelayMs: (failedAttempt: number) => number,
 ): Change | null {
   const status = operation.status;
   if (job.state === "cancel_requested") {
@@ -58,6 +59,7 @@ function decide(
           attempt: job.attempt + 1,
           reason: `RETRY_AFTER_${operation.errorCode ?? (unknown ? "UNKNOWN" : "FAILED")}`,
           startedAt: null,
+          notBefore: new Date(now.getTime() + retryDelayMs(job.attempt)),
         };
       if (unknown)
         return job.state === "unknown" ? null : { state: "unknown", reason: operation.errorCode };
@@ -87,11 +89,12 @@ async function syncOne(state: JobState, jobId: string) {
     if (!definition) return false;
     const executed = !!effect && !NEVER_EXECUTED.has(effect.evidenceRef ?? "");
     const fenced = !run.leaseExpiresAt && !state.aborts.has(job.runId);
-    const change = decide(job, definition, operation, executed, fenced, state.now());
+    const now = state.now();
+    const change = decide(job, definition, operation, executed, fenced, now, state.retryDelayMs);
     if (!change) return false;
     await tx
       .update(schema.jobRuns)
-      .set({ ...change, updatedAt: state.now() })
+      .set({ ...change, updatedAt: now })
       .where(and(eq(schema.jobRuns.id, job.id), eq(schema.jobRuns.state, job.state)));
     return true;
   });

@@ -9,6 +9,7 @@ import {
   DeploymentObservation,
 } from "../../../../packages/core/src/delivery-evidence.js";
 import type { DockerRuntime, RuntimeManifest } from "./docker-runtime.js";
+import { WorkerEnvironment } from "./worker-environment.js";
 
 export const PREVIEW_REQUEST_BYTES = 8192;
 const TIMEOUT_MS = 300_000;
@@ -25,7 +26,9 @@ const manifestSchema = z
 const scope = DeliveryScopeEvidence;
 const fields = { scope, manifest: manifestSchema };
 const requestSchema = z.discriminatedUnion("operation", [
-  z.object({ ...fields, operation: z.literal("stage") }).strict(),
+  z
+    .object({ ...fields, operation: z.literal("stage"), env: WorkerEnvironment.optional() })
+    .strict(),
   z.object({ ...fields, operation: z.literal("inspect") }).strict(),
   z.object({ ...fields, operation: z.literal("promote"), previous: scope.nullable() }).strict(),
   z.object({ ...fields, operation: z.literal("cleanup") }).strict(),
@@ -75,6 +78,13 @@ function authorize(input: PreviewRequest, enrollment: Enrollment | undefined, no
       input.previous.ownership !== scope.ownership)
   )
     throw new PreviewRequestRefused("Previous runtime is outside this preview");
+  if (
+    input.operation === "stage" &&
+    input.env &&
+    ((input.env.GODSEYE_PROJECT_ID ?? projectId) !== projectId ||
+      (input.env.GODSEYE_ENVIRONMENT_ID ?? environmentId) !== environmentId)
+  )
+    throw new PreviewRequestRefused("Worker environment is outside this preview");
   if (input.operation === "cleanup" && manifest.intent !== "cleanup")
     throw new PreviewRequestRefused("Preview cleanup requires cleanup intent");
   if (input.operation !== "stage" && input.operation !== "promote") return;
@@ -103,7 +113,12 @@ export function previewRequestHandler(
     authorize(input.data, enrollments.get(scope.environmentId), now());
     switch (input.data.operation) {
       case "stage":
-        await runtime.stage(scope, manifest, { digest: digest.parse(manifest.artifactDigest) });
+        await runtime.stage(
+          scope,
+          manifest,
+          { digest: digest.parse(manifest.artifactDigest) },
+          input.data.env,
+        );
         return null;
       case "inspect":
         return runtime.inspect(scope, manifest);
@@ -125,14 +140,14 @@ export class SocketPreviewRuntime {
     operation: PreviewRequest["operation"],
     scope: DeliveryScope,
     manifest: RuntimeManifest,
-    previous?: DeliveryScope | null,
+    extra: { previous?: DeliveryScope | null; env?: WorkerEnvironment } = {},
   ) {
     const { projectId, artifactDigest, intent, limits, syntheticDataOnly } = manifest;
     const body = JSON.stringify({
       operation,
       scope,
       manifest: { projectId, artifactDigest, intent, limits, syntheticDataOnly },
-      previous,
+      ...extra,
     });
     return new Promise<unknown>((resolve, reject) => {
       const outgoing = request(
@@ -180,16 +195,17 @@ export class SocketPreviewRuntime {
     scope: DeliveryScope,
     manifest: RuntimeManifest,
     artifact: Pick<DeliveryArtifactView, "digest">,
+    env?: WorkerEnvironment,
   ) {
     if (artifact.digest !== manifest.artifactDigest)
       throw new Error("Delivery artifact digest differs");
-    await this.send("stage", scope, manifest);
+    await this.send("stage", scope, manifest, env ? { env } : {});
   }
   async inspect(scope: DeliveryScope, manifest: RuntimeManifest): Promise<DeploymentInspection> {
     return DeploymentObservation.parse(await this.send("inspect", scope, manifest));
   }
   async promote(scope: DeliveryScope, manifest: RuntimeManifest, previous: DeliveryScope | null) {
-    await this.send("promote", scope, manifest, previous);
+    await this.send("promote", scope, manifest, { previous });
   }
   async cleanup(scope: DeliveryScope, manifest: RuntimeManifest) {
     await this.send("cleanup", scope, manifest);

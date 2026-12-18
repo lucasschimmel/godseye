@@ -75,7 +75,7 @@ export async function createRun(state: JobState, tx: DatabaseAccess, input: NewR
     );
   return { row: existing, created: false };
 }
-async function assertHandler(
+export async function assertHandler(
   state: JobState,
   tx: DatabaseAccess,
   handler: string,

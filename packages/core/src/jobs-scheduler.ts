@@ -1,5 +1,5 @@
 import { schema } from "@godseye/store";
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { DomainError } from "./errors.js";
 import { nextCronFire } from "./jobs-cron.js";
 import { dispatchOutbox, type OutboxTickResult } from "./jobs-outbox.js";
@@ -110,7 +110,7 @@ async function dispatchOne(state: JobState, run: typeof schema.jobRuns.$inferSel
   await write(state.store, async (tx) => {
     await tx
       .update(schema.jobRuns)
-      .set({ runId: queued.id, reason: null, updatedAt: state.now() })
+      .set({ runId: queued.id, reason: null, notBefore: null, updatedAt: state.now() })
       .where(and(eq(schema.jobRuns.id, run.id), eq(schema.jobRuns.attempt, run.attempt)));
   });
   return true;
@@ -129,21 +129,44 @@ async function failDispatch(state: JobState, id: string, error: DomainError) {
       .where(and(eq(schema.jobRuns.id, id), eq(schema.jobRuns.state, "queued")));
   });
 }
-/** Bounded concurrency is checked per definition before any durable plan is created. */
+/** Dispatched, still active runs per environment, counted across every definition of the cell. */
+async function environmentLoad(state: JobState) {
+  const rows = await state.store.db
+    .select({ environmentId: schema.jobRuns.environmentId, total: count() })
+    .from(schema.jobRuns)
+    .where(
+      and(
+        isNotNull(schema.jobRuns.runId),
+        inArray(schema.jobRuns.state, ["queued", "running", "cancel_requested", "reconciling"]),
+        jobEnvironmentFilter(state, schema.jobRuns.environmentId),
+      ),
+    )
+    .groupBy(schema.jobRuns.environmentId);
+  return new Map(rows.map((row) => [row.environmentId, row.total]));
+}
+/**
+ * Bounded concurrency is checked per environment and per definition before any durable plan is
+ * created. Oldest scheduled work goes first; a retry waits until its backoff `notBefore` passed.
+ */
 async function dispatchRuns(state: JobState, held: Set<string>) {
+  const now = state.now();
   const queued = await state.store.db
     .select()
     .from(schema.jobRuns)
     .where(
       and(
         eq(schema.jobRuns.state, "queued"),
+        isNull(schema.jobRuns.runId),
+        or(isNull(schema.jobRuns.notBefore), lte(schema.jobRuns.notBefore, now)),
         jobEnvironmentFilter(state, schema.jobRuns.environmentId),
       ),
     )
-    .orderBy(asc(schema.jobRuns.createdAt));
+    .orderBy(asc(schema.jobRuns.scheduledFor), asc(schema.jobRuns.createdAt));
+  const load = await environmentLoad(state);
   let dispatched = 0;
   for (const run of queued) {
-    if (run.runId || held.has(run.environmentId)) continue;
+    const active = load.get(run.environmentId) ?? 0;
+    if (held.has(run.environmentId) || active >= state.maxConcurrentPerEnvironment) continue;
     const [definition] = await state.store.db
       .select()
       .from(schema.jobDefinitions)
@@ -154,13 +177,15 @@ async function dispatchRuns(state: JobState, held: Set<string>) {
       !resolveHandler(state, definition.handler, definition.environmentId)
     )
       continue;
-    const [active] = await state.store.db
+    const [own] = await state.store.db
       .select({ total: count() })
       .from(schema.jobRuns)
       .where(activeRunsFilter(definition.id, definition.effectPolicy === "protected"));
-    if ((active?.total ?? 0) >= definition.limits.maxConcurrent) continue;
+    if ((own?.total ?? 0) >= definition.limits.maxConcurrent) continue;
     try {
-      if (await dispatchOne(state, run)) dispatched++;
+      if (!(await dispatchOne(state, run))) continue;
+      dispatched++;
+      load.set(run.environmentId, active + 1);
     } catch (error) {
       if (!(error instanceof DomainError)) throw error;
       await failDispatch(state, run.id, error);

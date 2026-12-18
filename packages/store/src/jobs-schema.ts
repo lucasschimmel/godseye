@@ -72,6 +72,7 @@ export const jobRuns = pgTable(
     startedAt: moment("started_at"),
     finishedAt: moment("finished_at"),
     reason: text("reason"),
+    notBefore: moment("not_before"),
     createdAt: moment("created_at").notNull(),
     updatedAt: moment("updated_at").notNull(),
   },

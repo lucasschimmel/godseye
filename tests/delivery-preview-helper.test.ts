@@ -38,9 +38,12 @@ describe("privileged preview operation boundary", () => {
     const { runtime, approved, expiresAt, scope, manifest } = setup();
     const dispatch = previewRequestHandler(runtime, approved, () => expiresAt.getTime() - 1);
     await dispatch({ operation: "stage", scope, manifest });
-    expect(runtime.stage).toHaveBeenCalledExactlyOnceWith(scope, manifest, {
-      digest: manifest.artifactDigest,
-    });
+    expect(runtime.stage).toHaveBeenCalledExactlyOnceWith(
+      scope,
+      manifest,
+      { digest: manifest.artifactDigest },
+      undefined,
+    );
   });
 
   it("rejects a caller-supplied Docker command", async () => {

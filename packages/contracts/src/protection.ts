@@ -130,6 +130,7 @@ export const INCIDENT_KINDS = [
   "accounting",
   "budget",
   "external-uptime",
+  "job",
 ] as const;
 export const AcknowledgeIncident = z.object({ expectedRevision: Revision }).strict();
 export const ResolveIncident = AcknowledgeIncident;

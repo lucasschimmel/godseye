@@ -139,6 +139,9 @@ async function start() {
       stateDirectory: config.stateDir,
       cells: config.jobsDetached ? [] : config.jobCells,
     });
+    const staticJobEnvironments = new Set(
+      config.jobsDetached ? [] : config.jobCells.map((cell) => cell.environmentId),
+    );
     const fixtures = jobsOptions(config.jobsLocalFixtures);
     hermes = configuredHermesProvider();
     hermesTools = configuredHermesToolExecutor(process.env);
@@ -184,7 +187,13 @@ async function start() {
       securityFeeds: security.feeds,
       watches: { inventoryCollectors: security.inventoryCollectors },
       ciHealth: async () => ciHealthFindings(await platformBuilds.observeSystem()),
-      ...configuredDelivery(process.env),
+      ...configuredDelivery(process.env, {
+        jobWorkerToken: (environmentId) =>
+          composed?.jobWorkerToken(environmentId) ??
+          (staticJobEnvironments.has(environmentId)
+            ? inngest?.jobWorkerToken(environmentId)
+            : undefined),
+      }),
       ...cells,
       cellRuntime: composed?.runtime,
       ...(await configuredDockerCells(process.env)),

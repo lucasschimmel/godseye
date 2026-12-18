@@ -104,10 +104,29 @@ export const JobRun = z
     startedAt: Moment.nullable(),
     finishedAt: Moment.nullable(),
     reason: z.string().max(240).nullable(),
+    /** An automatic retry waits until this instant (jittered exponential backoff). */
+    notBefore: Moment.nullable(),
+    /** Short platform evidence identifier of the current attempt's recorded effect. */
+    evidenceRef: z.string().max(256).nullable(),
+    /** Completion message an application worker attached to an `app.*` run, while retained. */
+    message: z.string().max(500).nullable(),
     createdAt: Moment,
   })
   .strict();
 export type JobRunView = z.infer<typeof JobRun>;
+/** Owner retry of a terminal run: a fresh manual run of the same definition, attempt 1. */
+export const RetryJobRun = z.object({ expectedState: z.enum(["failed", "unknown"]) }).strict();
+export type RetryJobRunInput = z.infer<typeof RetryJobRun>;
+/** An application worker as last announced to its cell's task broker (ADR-032). */
+export const JobWorker = z
+  .object({
+    environmentId: Id,
+    workerId: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/),
+    handlers: z.array(z.string().regex(/^[a-z][a-z0-9.-]{0,59}$/)).max(100),
+    lastSeenAt: Moment,
+  })
+  .strict();
+export type JobWorkerView = z.infer<typeof JobWorker>;
 export const OutboxIntent = z
   .object({
     id: Id,
@@ -164,6 +183,7 @@ export const JobsOverview = z
     definitions: z.array(JobDefinition).max(500),
     runs: z.array(JobRun).max(200),
     outbox: z.array(OutboxIntent).max(200),
+    workers: z.array(JobWorker).max(200),
   })
   .strict();
 export type JobsOverviewView = z.infer<typeof JobsOverview>;
